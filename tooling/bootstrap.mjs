@@ -414,8 +414,19 @@ function main(action) {
       "--root",
       output,
     ]);
-  } else if (action === "build") {
-    run(output, ["exec", "vp", "run", "--filter", "@t3tools/web", "--filter", "t3", "build"]);
+  } else if (action === "build" || action === "backend-bundle") {
+    if (action === "build") {
+      run(output, ["exec", "vp", "run", "--filter", "@t3tools/web", "--filter", "t3", "build"]);
+    }
+    run(output, [
+      "--filter",
+      "@t3tools/scripts",
+      "exec",
+      "node",
+      "paperkite/checkBackendBundle.ts",
+      "--dist",
+      NodePath.join(output, "apps/server/dist"),
+    ]);
   } else if (action === "proof") {
     run(
       output,
@@ -449,7 +460,7 @@ function main(action) {
     );
   } else {
     throw new Error(
-      "Use verify, update-plan, compose, lock, setup, check, pr-graph, build, proof, start or dev.",
+      "Use verify, update-plan, compose, lock, setup, check, pr-graph, backend-bundle, build, proof, start or dev.",
     );
   }
 }

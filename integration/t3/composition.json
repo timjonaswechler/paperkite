@@ -12,6 +12,10 @@
     { "source": "integration/t3/server", "target": "apps/server/src/paperkite/integration" },
     { "source": "integration/t3/scripts", "target": "scripts/paperkite" },
     {
+      "source": "integration/t3/patches/claude-agent-sdk@0.3.321.patch",
+      "target": "patches/paperkite-claude-agent-sdk@0.3.321.patch"
+    },
+    {
       "source": "integration/t3/upstream.json",
       "target": "apps/server/src/paperkite/integration/upstream.json"
     },
@@ -32,6 +36,69 @@
     { "source": "package.json", "target": "paperkite/package.json" }
   ],
   "overrides": [
+    {
+      "source": "integration/t3/overrides/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts",
+      "target": "apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "7920a84b4bda7eea79cd4b215c28198ecd25d59f42246dd7509e713291130641",
+      "reason": "Keep Claude tool-search and model-route coverage while asserting that old repository markers do not change folder-local settings."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/provider/Drivers/ClaudeHome.ts",
+      "target": "apps/server/src/provider/Drivers/ClaudeHome.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "918f28e302d791d87679f42d200cc30ee56e07f3ed5311ad9d222630ee9450ed",
+      "reason": "Resolve local Claude settings in the selected project folder instead of reading Git worktree pointers and repository ancestry."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/provider/Drivers/ClaudeSkills.ts",
+      "target": "apps/server/src/provider/Drivers/ClaudeSkills.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "586cc9f14d62836b1c13d8bb82b83e4b2fd5146da0747d47e1a4f3005d19f71c",
+      "reason": "Resolve Claude skills and project-scoped plugins from the selected folder without interpreting repository ancestry or worktree metadata."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/provider/Drivers/ClaudeSkills.test.ts",
+      "target": "apps/server/src/provider/Drivers/ClaudeSkills.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "b1a8cd8834646b471ed12026a9cc78cf4d949866dd95c0b4c7dbab92d76c69b6",
+      "reason": "Verify folder-scoped settings and plugin installs, including independence from old worktree pointers."
+    },
+    {
+      "source": "integration/t3/overrides/packages/provider-acp/src/server/clientTerminals.ts",
+      "target": "packages/provider-acp/src/server/clientTerminals.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "5f5cd3155e9ac74b315f436178ba087d000032fe3458367ac78fa4303f227596",
+      "reason": "Resolve Windows shell commands without discovering Git for Windows through git.exe."
+    },
+    {
+      "source": "integration/t3/overrides/packages/provider-cursor/src/server/workspaceMcpServers.ts",
+      "target": "packages/provider-cursor/src/server/workspaceMcpServers.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "bdffde3a41fe46017cfa911556eaef9f25b6f56c95bf20a5f9cc51c795291807",
+      "reason": "Resolve Cursor MCP configuration from the selected folder without running git rev-parse."
+    },
+    {
+      "source": "integration/t3/overrides/packages/provider-cursor/src/server/adapter.test.ts",
+      "target": "packages/provider-cursor/src/server/adapter.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "8f2c95e9514df261c1519ba3dc333926f609ba286942142e0dfac310dbd91377",
+      "reason": "Exercise folder-scoped Cursor MCP loading from a symlinked directory without invoking Git in the fixture."
+    },
+    {
+      "source": "integration/t3/overrides/packages/shared/src/shell.ts",
+      "target": "packages/shared/src/shell.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e35f8b8be4f99178de75f169b392159fc660395a829af5e51f891f974305a7fc",
+      "reason": "Keep generic process resolution without macOS xcrun Git probes and Windows Git binary discovery."
+    },
+    {
+      "source": "integration/t3/overrides/packages/shared/src/shell.test.ts",
+      "target": "packages/shared/src/shell.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "0a7d3a3cfc098dcaa3ba05c1d08b11548d9aec3279d00706241c38937e00d232",
+      "reason": "Keep platform process and PATH resolution coverage without the removed macOS Git specialization."
+    },
     {
       "source": "integration/t3/overrides/apps/web/src/components/projectScriptEditor.tsx",
       "target": "apps/web/src/components/projectScriptEditor.tsx",
@@ -93,7 +160,7 @@
       "target": "pnpm-workspace.yaml",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "07c5f7f4c3b8dfb8fb4a40f7430ad01ad835f28589ccfd3ffed1116d0906dde5",
-      "reason": "Retire only the removed Git-backed finder dependency's override and patch registration; retain all other upstream versions, patches and dependency security policy."
+      "reason": "Retire the Git-backed finder and pin the Claude SDK history change; preserve upstream dependency versions and security policy."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/workspace/IgnorePatterns.ts",

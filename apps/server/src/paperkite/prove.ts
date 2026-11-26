@@ -279,7 +279,6 @@ const prove = Effect.gen(function* () {
     path.join(workspace, "README.md"),
     "Isolated Paperkite replay proof.\n",
   );
-  yield* run("git", ["-C", workspace, "init", "--quiet", "--initial-branch=main"], homeA);
   const created = yield* api.projects.mutate({
     headers,
     payload: {
@@ -290,6 +289,27 @@ const prove = Effect.gen(function* () {
       workspaceRoot: workspace,
     },
   });
+  yield* fs.writeFileString(path.join(workspace, ".ignore"), "hidden.txt\n");
+  for (const relativePath of ["visible.txt", "hidden.txt"]) {
+    yield* rpc["projects.writeFile"]({ cwd: workspace, relativePath, contents: "folder-proof\n" });
+  }
+  const folderMatches = yield* rpc["projects.searchContents"]({
+    cwd: workspace,
+    query: "folder-proof",
+    limit: 10,
+    caseSensitive: true,
+    wholeWord: false,
+    useRegex: false,
+  });
+  yield* check(
+    folderMatches.matches.length === 1 &&
+      folderMatches.matches[0]?.path === "visible.txt" &&
+      !(yield* fs.exists(path.join(workspace, ".git"))),
+    "folder writes and search do not require a repository",
+  );
+  yield* Console.log("Paperkite proof: folder writes and search use only .ignore");
+  // The test harness creates a repository only to check that replay never creates hidden refs.
+  yield* run("git", ["-C", workspace, "init", "--quiet", "--initial-branch=main"], homeA);
   const pairingResponse = yield* HttpClient.execute(
     HttpClientRequest.post(`${originA}/api/auth/pairing-token`).pipe(
       HttpClientRequest.setHeaders(headers),

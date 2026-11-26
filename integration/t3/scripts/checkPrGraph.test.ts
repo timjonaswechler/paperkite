@@ -4,7 +4,25 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { firstGitOperation } from "./checkBackendBundle.ts";
 import { checkEntry, checkDependencies } from "./checkPrGraph.ts";
+
+it("recognizes emitted Git probes without treating comments or compatibility labels as calls", () => {
+  for (const expression of [
+    'spawnAndCollect("git", make$109("git", ["rev-parse", "--show-toplevel"]));',
+    '_Te(resolvedBinary, ["-c", "core.fsmonitor=", "worktree", "list", "--porcelain"]);',
+    'NodeChildProcess.execFileSync("/usr/bin/xcrun", ["--find", "git"]);',
+    'resolveExecutable("git.exe", "win32", environment);',
+  ]) {
+    expect(firstGitOperation("server.mjs", `// compiled chunk\n${expression}`)).toBe(2);
+  }
+  expect(
+    firstGitOperation(
+      "server.mjs",
+      '// ChildProcess.make("git", ["status"])\nconst oldKind = Literal("git");\nspawn("node", ["--version"]);',
+    ),
+  ).toBeUndefined();
+});
 
 const fixture = Effect.fn("PrGraphTest.fixture")(function* () {
   const fs = yield* FileSystem.FileSystem;

@@ -261,7 +261,7 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
           { concurrency: 16 },
         );
         const present = candidates.filter((entry) => entry !== undefined);
-        const ignored = yield* policy.ignored(present, "search");
+        const ignored = yield* policy.ignored(present);
         for (const entry of present) {
           if (ignored.has(entry.path)) continue;
           if (entries.length >= MAX_INDEX_ENTRIES) {
@@ -340,7 +340,7 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
     // Re-evaluate current metadata even while a slower rescan is using the previous snapshot.
     const policy = yield* makePolicy.pipe(Effect.mapError((cause) => searchError(cause)));
     const ignored = yield* policy
-      .ignored(value.entries, "search")
+      .ignored(value.entries)
       .pipe(Effect.mapError((cause) => searchError(cause)));
     const entries = yield* Effect.forEach(
       value.entries.filter((entry) => !ignored.has(entry.path)),
@@ -492,7 +492,7 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
         if (
           entry.symlink &&
           (yield* policy
-            .ignored([{ path: relative(real), kind: "file" }], "search")
+            .ignored([{ path: relative(real), kind: "file" }])
             .pipe(Effect.mapError((cause) => searchError(cause)))).size > 0
         )
           continue;

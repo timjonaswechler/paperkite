@@ -51,14 +51,11 @@ it.live(
   () =>
     Effect.gen(function* () {
       const f = yield* fixture;
-      yield* f.write(".git/config", "[core]\nexcludesFile = .git/excludes\n");
-      yield* f.write(".git/excludes", "configured.txt\n");
-      yield* f.write(".git/info/exclude", "info.txt\n");
+      yield* f.write(".git/config", "not a valid repository configuration\n");
       yield* f.write(".git/objects/never-open", "needle\n");
-      yield* f.write(".gitignore", "ignored/\n");
-      yield* f.write(".ignore", "custom/\n");
-      for (const name of ["ignored/deep/a.txt", "custom/deep/a.txt", "info.txt", "configured.txt"])
-        yield* f.write(name, "needle\n");
+      yield* f.write(".ignore", "custom/\nprivate.txt\n");
+      yield* f.write("custom/deep/a.txt", "needle\n");
+      yield* f.write("private.txt", "needle\n");
       yield* f.write("src/keep.ts", "none\r\nneedle needle\r\n");
       const visited: string[] = [];
       const wrapped = {
@@ -92,9 +89,7 @@ it.live(
       expect(yield* contents(index)).toEqual(expected);
       expect(yield* contents(index)).toEqual(expected);
       expect(visited.toSorted()).toEqual(["", "src"]);
-      expect((yield* index.list()).entries.map((entry) => entry.path)).not.toContain(
-        "configured.txt",
-      );
+      expect((yield* index.list()).entries.map((entry) => entry.path)).not.toContain("private.txt");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -439,7 +434,7 @@ it.live("fails on unreadable filter metadata rather than leaking the previous sn
     yield* f.write("visible.txt", "needle\n");
     const index = yield* f.index();
     expect((yield* index.list()).entries).toEqual([{ path: "visible.txt", kind: "file" }]);
-    yield* f.write(".git", "invalid metadata pointer\n");
+    yield* f.write(".ignore/a-directory-is-not-a-rule-file");
     expect((yield* index.list().pipe(Effect.flip))._tag).toBe("WorkspaceSearchIndexSearchFailed");
     expect((yield* index.search("visible", 5).pipe(Effect.flip))._tag).toBe(
       "WorkspaceSearchIndexSearchFailed",

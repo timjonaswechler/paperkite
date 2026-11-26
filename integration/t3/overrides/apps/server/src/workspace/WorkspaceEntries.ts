@@ -458,10 +458,7 @@ const make = Effect.gen(function* () {
         if (throughSymlink) return { entries, truncated: false };
         const policy = yield* makeFilePolicy(normalizedCwd).pipe(Effect.mapError(toError));
         const ignored = yield* policy
-          .ignored(
-            entries.map((entry) => ({ ...entry, symlink: symlinkPaths.has(entry.path) })),
-            "browse",
-          )
+          .ignored(entries.map((entry) => ({ ...entry, symlink: symlinkPaths.has(entry.path) })))
           .pipe(Effect.mapError(toError));
         return {
           entries: entries.map((entry) =>
@@ -551,7 +548,7 @@ const make = Effect.gen(function* () {
               ]
             : [],
         );
-        const ignored = yield* policy.ignored(candidates, "browse").pipe(Effect.mapError(toError));
+        const ignored = yield* policy.ignored(candidates).pipe(Effect.mapError(toError));
         candidates.sort((left, right) => {
           const a = left.path + (left.kind === "directory" ? "/" : "");
           const b = right.path + (right.kind === "directory" ? "/" : "");

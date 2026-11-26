@@ -14,7 +14,6 @@ import { vi } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import * as WorkspaceSearchIndex from "./WorkspaceSearchIndex.ts";
@@ -35,10 +34,6 @@ const layerIsolatedHome = Layer.effectContext(
         ...environment,
         HOME: home,
         XDG_CONFIG_HOME: path.join(home, ".config"),
-        GIT_CONFIG_COUNT: "0",
-        GIT_CONFIG_PARAMETERS: "",
-        GIT_CONFIG_NOSYSTEM: "1",
-        GIT_CONFIG_GLOBAL: path.join(home, ".gitconfig"),
       }),
     );
   }),
@@ -48,7 +43,6 @@ const layerTest = Layer.empty.pipe(
   Layer.provideMerge(WorkspaceEntries.layer.pipe(Layer.provide(WorkspacePaths.layer))),
   Layer.provideMerge(WorkspacePaths.layer),
   Layer.provideMerge(WorkspaceSearchIndex.WorkspaceSearchIndexMap.layer),
-  Layer.provideMerge(VcsProcess.layer),
   Layer.provideMerge(layerIsolatedHome),
   Layer.provide(
     ServerConfig.ServerConfig.layerTest(process.cwd(), {
@@ -58,14 +52,11 @@ const layerTest = Layer.empty.pipe(
   Layer.provideMerge(NodeServices.layer),
 );
 
-const makeTempDir = Effect.fn(function* (opts?: { prefix?: string; git?: boolean }) {
+const makeTempDir = Effect.fn(function* (opts?: { prefix?: string }) {
   const fileSystem = yield* FileSystem.FileSystem;
   const dir = yield* fileSystem.makeTempDirectoryScoped({
     prefix: opts?.prefix ?? "t3code-workspace-entries-",
   });
-  if (opts?.git) {
-    yield* git(dir, ["init", "--initial-branch=main"]);
-  }
   return dir;
 });
 
@@ -82,20 +73,6 @@ function writeTextFile(
     yield* fileSystem.writeFileString(absolutePath, contents);
   });
 }
-
-const git = (cwd: string, args: ReadonlyArray<string>, env?: NodeJS.ProcessEnv) =>
-  Effect.gen(function* () {
-    const process = yield* VcsProcess.VcsProcess;
-    const result = yield* process.run({
-      operation: "WorkspaceEntries.test.git",
-      command: "git",
-      cwd,
-      args,
-      ...(env ? { env } : {}),
-      timeoutMs: 10_000,
-    });
-    return result.stdout.trim();
-  });
 
 const searchWorkspaceEntries = (input: {
   cwd: string;
@@ -123,24 +100,18 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
   describe("list", () => {
     it.effect("lists immediate children including ignored and empty directories", () =>
       Effect.gen(function* () {
-        const cwd = yield* makeTempDir({ git: true });
+        const cwd = yield* makeTempDir();
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        yield* writeTextFile(cwd, "tracked.txt");
-        yield* git(cwd, ["add", "tracked.txt"]);
-        yield* writeTextFile(cwd, ".gitignore", "node_modules/\n.env\ntracked.txt\n");
+        yield* writeTextFile(cwd, "ordinary.txt");
+        yield* writeTextFile(cwd, ".ignore", "node_modules/\n.env\n");
         yield* writeTextFile(cwd, ".env", "secret=value");
         yield* writeTextFile(cwd, "node_modules/pkg/index.js");
         yield* writeTextFile(cwd, "src/index.ts");
         yield* fileSystem.makeDirectory(path.join(cwd, "empty"));
-        yield* git(cwd, ["init", "sub"]);
-        yield* writeTextFile(cwd, "sub/.gitignore", "dist/\n");
+        yield* writeTextFile(cwd, ".git/config", "not repository config");
+        yield* writeTextFile(cwd, "sub/.ignore", "dist/\n");
         yield* writeTextFile(cwd, "sub/dist/out.js");
-        const gitlink = yield* git(cwd, ["hash-object", "tracked.txt"]);
-        yield* git(cwd, ["update-index", "--add", "--cacheinfo", `160000,${gitlink},sub`]);
-        // A nested clone that isn't a submodule keeps the outer repository's ignore rules.
-        yield* git(cwd, ["init", "node_modules/pkg"]);
-        yield* git(cwd, ["init", "sub/dist"]);
 
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
         const root = yield* workspaceEntries.list({ cwd, directoryPath: "" });
@@ -150,7 +121,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
             { path: "node_modules", kind: "directory", ignored: true },
             { path: "src", kind: "directory" },
             { path: "empty", kind: "directory" },
-            { path: "tracked.txt", kind: "file" },
+            { path: "ordinary.txt", kind: "file" },
           ]),
         );
         expect(root.entries.some((entry) => entry.path.includes("/"))).toBe(false);
@@ -160,10 +131,9 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
           entries: [{ path: "node_modules/pkg/index.js", kind: "file", ignored: true }],
           truncated: false,
         });
-        // Git refuses pathspecs inside a submodule from the outer repository.
         expect((yield* workspaceEntries.list({ cwd, directoryPath: "sub" })).entries).toEqual(
           expect.arrayContaining([
-            { path: "sub/.gitignore", kind: "file" },
+            { path: "sub/.ignore", kind: "file" },
             { path: "sub/dist", kind: "directory", ignored: true },
           ]),
         );
@@ -182,7 +152,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
       Effect.gen(function* () {
         const platform = yield* HostProcess.Platform;
         if (platform === "win32") return;
-        const cwd = yield* makeTempDir({ git: true });
+        const cwd = yield* makeTempDir();
         const outside = yield* makeTempDir();
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -192,6 +162,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         yield* fileSystem.symlink("real.txt", path.join(cwd, "link.txt"));
         yield* fileSystem.symlink("realdir", path.join(cwd, "linkdir"));
         yield* fileSystem.symlink(outside, path.join(cwd, "outside-link"));
+        yield* writeTextFile(cwd, ".git/HEAD");
         yield* fileSystem.symlink(".git", path.join(cwd, "git-link"));
         yield* fileSystem.symlink("missing", path.join(cwd, "dangling"));
 
@@ -285,16 +256,15 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
       }),
     );
 
-    it.effect("labels the children of wide folders exactly as git does for each child", () =>
+    it.effect("labels the children of wide folders with folder-local rules", () =>
       Effect.gen(function* () {
-        // Above 1,000 children, listing first asks whether the whole folder is ignored.
-        const cwd = yield* makeTempDir({ git: true });
+        const cwd = yield* makeTempDir();
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const platform = yield* HostProcess.Platform;
         yield* writeTextFile(
           cwd,
-          ".gitignore",
+          ".ignore",
           "node_modules/\ndist/\n\\[id\\]/\n*.map\nfoo\n!foo/\n",
         );
         yield* Effect.forEach(
@@ -319,7 +289,6 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         ]) {
           yield* writeTextFile(cwd, relativePath);
         }
-        yield* git(cwd, ["add", "-f", "dist/kept.js", "dist/vendored/index.js", "i/page.tsx"]);
         if (platform !== "win32") {
           yield* fileSystem.symlink(path.join(cwd, "src"), path.join(cwd, "node_modules/link"));
         }
@@ -327,15 +296,12 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
         for (const { directoryPath, ignored, except } of [
           { directoryPath: "node_modules", ignored: true, except: [] },
-          { directoryPath: "dist", ignored: true, except: ["dist/kept.js", "dist/vendored"] },
-          // File filters use literal index paths, not the retired CLI\'s pathspec expansion.
+          { directoryPath: "dist", ignored: true, except: [] },
           { directoryPath: "[id]", ignored: true, except: [] },
           { directoryPath: "src", ignored: false, except: ["src/bundle.map"] },
           ...(platform !== "win32"
             ? [
-                // git refuses to classify paths beyond a symlink, so nothing there is labelled.
                 { directoryPath: "node_modules/link", ignored: false, except: [] },
-                // Leading : is pathspec magic; Git sees foo/pkg-0.js, unignored by !foo/.
                 { directoryPath: ":foo", ignored: false, except: [] },
               ]
             : []),
@@ -440,11 +406,10 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
   describe("listIgnoredFiles", () => {
     it.effect("lists ignored files with sizes and skips wholly ignored folders", () =>
       Effect.gen(function* () {
-        const cwd = yield* makeTempDir({ git: true });
-        yield* writeTextFile(cwd, ".gitignore", "node_modules/\n.env*\n");
+        const cwd = yield* makeTempDir();
+        yield* writeTextFile(cwd, ".ignore", "node_modules/\n.env*\n");
         yield* writeTextFile(cwd, ".env", "A=1");
         yield* writeTextFile(cwd, "apps/web/index.ts", "y");
-        yield* git(cwd, ["add", "apps/web/index.ts"]);
         yield* writeTextFile(cwd, "apps/web/.env.local", "B=22");
         yield* writeTextFile(cwd, "node_modules/pkg/index.js", "x");
 
@@ -461,8 +426,8 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
 
     it.effect("finds ignored files that sort past the listing limit", () =>
       Effect.gen(function* () {
-        const cwd = yield* makeTempDir({ git: true });
-        yield* writeTextFile(cwd, ".gitignore", "*.secret\n");
+        const cwd = yield* makeTempDir();
+        yield* writeTextFile(cwd, ".ignore", "*.secret\n");
         for (let index = 1; index <= 205; index += 1) {
           yield* writeTextFile(cwd, `file-${String(index).padStart(3, "0")}.secret`, "s");
         }
@@ -524,10 +489,10 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
       }),
     );
 
-    it.effect("excludes gitignored paths for git repositories", () =>
+    it.effect("uses .ignore instead of repository exclusions", () =>
       Effect.gen(function* () {
-        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-gitignore-", git: true });
-        yield* writeTextFile(cwd, ".gitignore", ".convex/\nconvex/\nignored.txt\n");
+        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-gitignore-" });
+        yield* writeTextFile(cwd, ".ignore", ".convex/\nconvex/\nignored.txt\n");
         yield* writeTextFile(cwd, "src/keep.ts", "export {};");
         yield* writeTextFile(cwd, "ignored.txt", "ignore me");
         yield* writeTextFile(cwd, ".convex/local-storage/data.json", "{}");
@@ -535,8 +500,14 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         yield* writeTextFile(cwd, ".git/info/exclude", "info-excluded.txt\n");
         yield* writeTextFile(cwd, "info-excluded.txt", "ignore me");
         yield* writeTextFile(cwd, ".git/configured-excludes", "configured-excluded.txt\n");
-        yield* git(cwd, ["config", "core.excludesFile", ".git/configured-excludes"]);
-        yield* writeTextFile(cwd, "configured-excluded.txt", "ignore me");
+        yield* writeTextFile(
+          cwd,
+          ".git/config",
+          "[core]\nexcludesFile = .git/configured-excludes\n",
+        );
+        yield* writeTextFile(cwd, "configured-excluded.txt", "visible");
+        yield* writeTextFile(cwd, ".gitignore", "gitignore-only.txt\n");
+        yield* writeTextFile(cwd, "gitignore-only.txt");
 
         const result = yield* searchWorkspaceEntries({ cwd, query: "", limit: 100 });
         const paths = result.entries.map((entry) => entry.path);
@@ -544,30 +515,11 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         expect(paths).toContain("src");
         expect(paths).toContain("src/keep.ts");
         expect(paths).not.toContain("ignored.txt");
-        expect(paths).not.toContain("info-excluded.txt");
-        expect(paths).not.toContain("configured-excluded.txt");
+        expect(paths).toContain("info-excluded.txt");
+        expect(paths).toContain("configured-excluded.txt");
+        expect(paths).toContain("gitignore-only.txt");
         expect(paths.some((entryPath) => entryPath.startsWith(".convex/"))).toBe(false);
         expect(paths.some((entryPath) => entryPath.startsWith("convex/"))).toBe(false);
-      }),
-    );
-
-    it.effect("excludes tracked paths that match ignore rules", () =>
-      Effect.gen(function* () {
-        const cwd = yield* makeTempDir({
-          prefix: "t3code-workspace-tracked-gitignore-",
-          git: true,
-        });
-        yield* writeTextFile(cwd, ".convex/local-storage/data.json", "{}");
-        yield* writeTextFile(cwd, "src/keep.ts", "export {};");
-        yield* git(cwd, ["add", ".convex/local-storage/data.json", "src/keep.ts"]);
-        yield* writeTextFile(cwd, ".gitignore", ".convex/\n");
-
-        const result = yield* searchWorkspaceEntries({ cwd, query: "", limit: 100 });
-        const paths = result.entries.map((entry) => entry.path);
-
-        expect(paths).toContain("src");
-        expect(paths).toContain("src/keep.ts");
-        expect(paths.some((entryPath) => entryPath.startsWith(".convex/"))).toBe(false);
       }),
     );
 
@@ -598,35 +550,19 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
     it.effect("skips symlinks that ignore rules hide or that leave the workspace", () =>
       Effect.gen(function* () {
         if ((yield* HostProcess.Platform) === "win32") return;
-        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-symlinks-", git: true });
+        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-symlinks-" });
         const outside = yield* makeTempDir({ prefix: "t3code-workspace-symlinks-outside-" });
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         yield* writeTextFile(cwd, "src/index.ts", "export {};");
-        yield* writeTextFile(cwd, ".ignore", "custom-link\n");
+        yield* writeTextFile(cwd, ".ignore", "custom-link\nignored-link\nignored-file-link.ts\n");
         yield* fileSystem.symlink("src", path.join(cwd, "custom-link"));
-        yield* fileSystem.symlink("src/index.ts", path.join(cwd, "tracked-link.ts"));
+        yield* fileSystem.symlink("src/index.ts", path.join(cwd, "ignored-file-link.ts"));
         yield* fileSystem.symlink("src", path.join(cwd, "ignored-link"));
         yield* fileSystem.symlink("src", path.join(cwd, "kept-link"));
         yield* fileSystem.symlink(outside, path.join(cwd, "outside-link"));
-        yield* git(cwd, ["add", "tracked-link.ts"]);
-        yield* writeTextFile(cwd, ".gitignore", "tracked-link.ts\nignored-link\n");
-        // A submodule path makes `git check-ignore` refuse the whole batch without --no-index.
-        const submodule = path.join(cwd, "vendor/sub");
-        yield* writeTextFile(submodule, "a.ts", "export {};");
-        yield* git(submodule, ["init"]);
-        yield* git(submodule, ["add", "a.ts"]);
-        yield* git(submodule, [
-          "-c",
-          "user.name=t",
-          "-c",
-          "user.email=t@t",
-          "commit",
-          "-m",
-          "init",
-        ]);
-        yield* git(cwd, ["add", "vendor/sub"]);
-        yield* fileSystem.symlink("a.ts", path.join(submodule, "sublink.ts"));
+        yield* writeTextFile(cwd, "nested/a.ts", "export {};");
+        yield* fileSystem.symlink("a.ts", path.join(cwd, "nested/sublink.ts"));
 
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
         const searched = yield* searchWorkspaceEntries({ cwd, query: "link", limit: 100 });
@@ -635,22 +571,21 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         for (const entries of [searched.entries, listed.entries]) {
           const paths = entries.map((entry) => entry.path);
           expect(paths).toContain("kept-link");
-          expect(paths).toContain("vendor/sub/sublink.ts");
+          expect(paths).toContain("nested/sublink.ts");
           expect(paths).not.toContain("custom-link");
-          expect(paths).not.toContain("tracked-link.ts");
+          expect(paths).not.toContain("ignored-file-link.ts");
           expect(paths).not.toContain("ignored-link");
           expect(paths).not.toContain("outside-link");
         }
       }),
     );
-    it.effect("lets the nearest .ignore rule decide a symlink, ahead of git's rules", () =>
+    it.effect("lets the nearest .ignore rule decide a symlink", () =>
       Effect.gen(function* () {
         if ((yield* HostProcess.Platform) === "win32") return;
-        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-symlinks-", git: true });
+        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-symlinks-" });
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        yield* writeTextFile(cwd, ".gitignore", "*keep*\n");
-        yield* writeTextFile(cwd, ".ignore", "!*keep*\n*hide*\n");
+        yield* writeTextFile(cwd, ".ignore", "*hide*\n");
         yield* writeTextFile(cwd, "sub/.ignore", "!*hide*\n");
         yield* writeTextFile(cwd, "keep-real.ts", "export {};");
         yield* writeTextFile(cwd, "sub/hide-real.ts", "export {};");
@@ -675,13 +610,12 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
     it.effect("matches .ignore rules against whole names and treats folder links as links", () =>
       Effect.gen(function* () {
         if ((yield* HostProcess.Platform) === "win32") return;
-        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-symlinks-", git: true });
+        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-symlinks-" });
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         yield* writeTextFile(cwd, "src/index.ts", "export {};");
-        yield* writeTextFile(cwd, ".gitignore", "blink\n");
         // `!link` must not re-include `blink`, and `folder-link/` does not apply to a link.
-        yield* writeTextFile(cwd, ".ignore", "!link\nfolder-link/\n");
+        yield* writeTextFile(cwd, ".ignore", "blink\n!link\nfolder-link/\n");
         yield* fileSystem.symlink("src", path.join(cwd, "blink"));
         yield* fileSystem.symlink("src", path.join(cwd, "folder-link"));
         yield* writeTextFile(cwd, "sub/blink", "regular");
@@ -698,27 +632,12 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         }
       }),
     );
-    it.effect("leaves hidden nested checkouts out of exact path searches", () =>
+    it.effect("leaves excluded nested folders out of exact path searches", () =>
       Effect.gen(function* () {
-        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-worktree-", git: true });
-        const env = {
-          ...process.env,
-          GIT_AUTHOR_NAME: "Test",
-          GIT_AUTHOR_EMAIL: "test@example.com",
-          GIT_COMMITTER_NAME: "Test",
-          GIT_COMMITTER_EMAIL: "test@example.com",
-        };
-        yield* writeTextFile(cwd, ".gitignore", ".worktrees/\nignored-by-gitignore.txt\n");
-        yield* git(cwd, ["add", ".gitignore"]);
-        yield* git(cwd, ["commit", "-m", "init"], env);
-        yield* git(cwd, ["worktree", "add", "-b", "x", ".worktrees/x"]);
-        yield* writeTextFile(cwd, ".worktrees/x/src/foo.py", "print(1)");
-
+        const cwd = yield* makeTempDir();
+        yield* writeTextFile(cwd, ".ignore", "private-output/\nignored-by-ignore.txt\n");
+        yield* writeTextFile(cwd, "private-output/project/src/foo.py", "print(1)");
         yield* writeTextFile(cwd, "docs/readme.txt", "visible");
-        yield* writeTextFile(cwd, "ignored-by-gitignore.txt", "hidden");
-        yield* writeTextFile(cwd, ".git/info/exclude", "ignored-by-info.txt\n");
-        yield* writeTextFile(cwd, "ignored-by-info.txt", "hidden");
-        yield* writeTextFile(cwd, ".ignore", "ignored-by-ignore.txt\n");
         yield* writeTextFile(cwd, "ignored-by-ignore.txt", "hidden");
 
         const exact = yield* searchWorkspaceEntries({
@@ -792,14 +711,12 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
       }),
     );
 
-    it.effect("honors case sensitivity and gitignore rules", () =>
+    it.effect("honors case sensitivity and .ignore rules", () =>
       Effect.gen(function* () {
-        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-content-ignore-", git: true });
-        yield* writeTextFile(cwd, ".gitignore", "ignored.txt\n");
+        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-content-ignore-" });
+        yield* writeTextFile(cwd, ".ignore", "ignored.txt\n");
         yield* writeTextFile(cwd, "src/keep.ts", "square\nSquare\n");
         yield* writeTextFile(cwd, "ignored.txt", "Square\n");
-        yield* writeTextFile(cwd, ".git/info/exclude", "info-excluded.txt\n");
-        yield* writeTextFile(cwd, "info-excluded.txt", "Square\n");
 
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
         const result = yield* workspaceEntries.searchContents({
@@ -1064,7 +981,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
       "refreshes exclusion metadata before returning already indexed content or paths",
       () =>
         Effect.gen(function* () {
-          const cwd = yield* makeTempDir({ git: true });
+          const cwd = yield* makeTempDir();
           yield* writeTextFile(cwd, "private.txt", "needle");
           const entries = yield* WorkspaceEntries.WorkspaceEntries;
           const content = entries.searchContents({
@@ -1078,7 +995,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
           const names = entries.search({ cwd, query: "private", limit: 10 });
           expect((yield* content).matches.map((match) => match.path)).toEqual(["private.txt"]);
           expect((yield* names).entries.map((entry) => entry.path)).toEqual(["private.txt"]);
-          yield* writeTextFile(cwd, ".git/info/exclude", "private.txt\n");
+          yield* writeTextFile(cwd, ".ignore", "private.txt\n");
           yield* entries.refresh(cwd);
           expect((yield* content).matches).toEqual([]);
           expect((yield* names).entries).toEqual([]);

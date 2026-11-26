@@ -12,6 +12,7 @@
     "setup": "node tooling/bootstrap.mjs setup",
     "check": "node tooling/bootstrap.mjs check",
     "check:pr-graph": "node tooling/bootstrap.mjs pr-graph",
+    "check:backend-bundle": "node tooling/bootstrap.mjs backend-bundle",
     "test": "node --test tooling/bootstrap.test.mjs",
     "build": "node tooling/bootstrap.mjs build",
     "proof": "node tooling/bootstrap.mjs proof",
