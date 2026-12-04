@@ -1,11 +1,11 @@
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { type ThreadRef } from "@t3tools/contracts/single-server";
+import { threadKey as threadRefKey } from "@t3tools/client-runtime/single-server/references";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import type { DraftId } from "../composerDraftStore";
 import { useQuietThreadShell, useQuietThreadVisibleTurnItems, useProject } from "../state/entities";
 import { useTurnItemDetail } from "../state/queries";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { projectRef as makeProjectRef } from "@t3tools/client-runtime/single-server/references";
 import { toolCallDiff } from "../lib/toolCallDiff";
 import {
   buildFileDiffEntries,
@@ -19,15 +19,15 @@ import { DiffPanelLoadingState } from "../components/DiffPanelShell";
 import { useDocumentComparisonStore } from "./DocumentComparisonStore";
 
 export default function DocumentComparisonPanel(props: {
-  threadRef: ScopedThreadRef;
-  composerDraftTarget: ScopedThreadRef | DraftId;
+  threadRef: ThreadRef;
+  composerDraftTarget: ThreadRef | DraftId;
 }) {
   const gt = useGT();
   const messages = useMessages();
   const theme = useRenderedAppearance();
   const layout = useClientSettings((settings) => settings.diffLayout);
   const target = useDocumentComparisonStore(
-    (state) => state.byThreadKey[scopedThreadKey(props.threadRef)],
+    (state) => state.byThreadKey[threadRefKey(props.threadRef)],
   );
   const items = useQuietThreadVisibleTurnItems(target ? props.threadRef : null);
   const row = target
@@ -42,14 +42,11 @@ export default function DocumentComparisonPanel(props: {
       ? {
           ...target,
           revision,
-          environmentId: props.threadRef.environmentId,
         }
       : null,
   );
   const shell = useQuietThreadShell(props.threadRef);
-  const project = useProject(
-    shell ? scopeProjectRef(props.threadRef.environmentId, shell.projectId) : null,
-  );
+  const project = useProject(shell ? makeProjectRef(shell.projectId) : null);
   const preview =
     detail.data?.item?.type === "file_change"
       ? toolCallDiff(detail.data.item, project?.workspaceRoot, messages)
@@ -70,7 +67,6 @@ export default function DocumentComparisonPanel(props: {
       {preview?.truncated ? <p>{gt("Recorded content is truncated.")}</p> : null}
       {files.length > 0 ? (
         <AnnotatableCodeView
-          environmentId={props.threadRef.environmentId}
           projectId={shell?.projectId}
           codeViewKey={target ? target.itemId + ":" + revision : "empty"}
           className="h-full min-h-0 overflow-auto"

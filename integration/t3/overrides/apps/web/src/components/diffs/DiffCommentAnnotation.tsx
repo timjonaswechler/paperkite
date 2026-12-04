@@ -1,31 +1,26 @@
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/single-server";
 import { T, useGT, useMessages } from "gt-react";
 import { reviewCommentRangeText } from "~/lib/composerContextRecords";
 import { MessageCircle, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
-import type { PullRequestCompletionScope } from "~/components/pullRequest/PullRequestMarkdownTextarea";
 import {
   SpeechTextField,
   TextFieldSpeechControls,
   type TextFieldSpeech,
 } from "~/speech/useTextFieldSpeech";
 import { textDirection } from "~/textDirection";
-
 import { isCommentSubmitShortcut } from "./commentSubmitShortcut";
-
 interface DiffCommentSecondaryAction {
   readonly label: string;
   readonly icon?: ReactNode;
   readonly allowEmpty?: boolean;
   readonly onAction: (text: string) => void;
 }
-
 interface DiffCommentAnnotationProps {
   /** With an environment, the draft can be dictated; its project supplies vocabulary. */
-  environmentId?: EnvironmentId | undefined;
+
   projectId?: ProjectId | null | undefined;
   ownerKey?: string;
   kind: "draft" | "comment";
@@ -40,12 +35,8 @@ interface DiffCommentAnnotationProps {
   pending?: boolean;
   secondaryAction?: DiffCommentSecondaryAction;
   focusOnMount?: boolean;
-  /** Set only for pull request comments, where `@` completes the repository's users. */
-  completionScope?: PullRequestCompletionScope | null;
 }
-
 export function DiffCommentAnnotation({
-  environmentId,
   projectId,
   ownerKey,
   kind,
@@ -72,11 +63,12 @@ export function DiffCommentAnnotation({
   useLayoutEffect(() => {
     if (kind !== "draft" || !focusOnMount) return;
     const frame = window.requestAnimationFrame(() => {
-      textareaRef.current?.focus({ preventScroll: true });
+      textareaRef.current?.focus({
+        preventScroll: true,
+      });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [focusOnMount, kind]);
-
   if (kind === "comment") {
     return (
       <div
@@ -107,7 +99,6 @@ export function DiffCommentAnnotation({
       </div>
     );
   }
-
   const submit = (
     speech: TextFieldSpeech | undefined,
     action: (text: string) => void,
@@ -189,15 +180,16 @@ export function DiffCommentAnnotation({
           disabled={speech?.preparing || pending || (!speech?.blocksSubmission && !trimmedText)}
           onClick={() => submit(speech, onComment)}
         >
-          {submitLabel ?? gt("Comment", { $context: "verb, submit button" })}
+          {submitLabel ??
+            gt("Comment", {
+              $context: "verb, submit button",
+            })}
         </Button>
       </div>
     </div>
   );
-
-  return environmentId ? (
+  return (
     <SpeechTextField
-      environmentId={environmentId}
       projectId={projectId}
       ownerKey={ownerKey ?? rangeLabel}
       text={displayedText}
@@ -207,7 +199,5 @@ export function DiffCommentAnnotation({
     >
       {renderDraft}
     </SpeechTextField>
-  ) : (
-    renderDraft()
   );
 }

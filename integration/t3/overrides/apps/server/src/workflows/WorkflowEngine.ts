@@ -1,5 +1,6 @@
 // The workflow service on Effect's workflow engine. Loaded only when workflows are enabled: the
 // engine's modules are not worth their load time on a server that registers none.
+import { ThreadId } from "@t3tools/contracts/single-server";
 import * as Cause from "effect/Cause";
 import {
   ClusterWorkflowEngine,
@@ -795,7 +796,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
           name: wait.name,
           request: WorkflowStore.jsonValue(wait.request_json ?? "null"),
           askedAt: wait.opened_at,
-          thread,
+          thread: thread === null ? null : { threadId: ThreadId.make(thread.threadId) },
         })),
     ),
   );
@@ -1050,7 +1051,6 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
           attempts: Number(step.attempts),
           detail: step.detail,
           threadId: step.thread_id,
-          environmentId: step.environment_id,
           result: step.result_json === null ? null : WorkflowStore.jsonValue(step.result_json),
           said: step.said,
           startedAt: step.started_at,

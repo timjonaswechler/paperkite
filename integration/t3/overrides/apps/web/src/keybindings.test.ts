@@ -956,10 +956,11 @@ describe("composer and pull request shortcuts", () => {
     }
   });
 
-  it("keeps a supported shortcut when a newer saved Git binding uses the same chord", () => {
+  it("keeps a supported shortcut when newer saved Git or host bindings use the same chord", () => {
     const bindings = compile([
       { shortcut: modShortcut("b"), command: "sidebar.toggle" },
       { shortcut: modShortcut("b"), command: "composer.branch" },
+      { shortcut: modShortcut("b"), command: "composer.cycleHost" },
     ]);
     assert.strictEqual(
       resolveShortcutCommand(event({ key: "b", metaKey: true }), bindings, {

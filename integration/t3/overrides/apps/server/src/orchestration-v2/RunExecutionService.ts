@@ -25,7 +25,7 @@ import {
   type RunAttemptId,
   type ThreadId,
   type TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/single-server";
 import * as Context from "effect/Context";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -46,7 +46,7 @@ import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderAdapter from "@t3tools/provider-core/server/single-server/ProviderAdapter";
 import { PROVIDER_STOP_REASON_SIGNAL } from "@t3tools/provider-core/server/subagentProjection";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
@@ -645,7 +645,6 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly attempt: OrchestrationV2RunAttempt;
   readonly attemptId: RunAttemptId;
-  readonly baseline?: Effect.Effect<void>;
   readonly providerTurnOrdinal: number;
   readonly nativeThreadHasTurns?: boolean;
   readonly resume?: boolean;
@@ -678,20 +677,10 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
 }
 
-type RunBaselineInput = Pick<
-  RunExecutionServiceV2StartRootRunInput,
-  "appThread" | "run" | "checkpointScope"
->;
-
 export interface RunExecutionServiceV2Shape {
   readonly startRootRun: (
     input: RunExecutionServiceV2StartRootRunInput,
   ) => Effect.Effect<void, RunExecutionServiceV2Error>;
-  /**
-   * Starts the run's baseline capture on a child fiber so it overlaps provider session startup.
-   * Pass the returned effect to `startRootRun`, which awaits it before prompting the provider.
-   */
-  readonly forkBaseline: (input: RunBaselineInput) => Effect.Effect<Effect.Effect<void>>;
 }
 
 export class RunExecutionServiceV2 extends Context.Service<
@@ -1079,7 +1068,6 @@ export const layer: Layer.Layer<
     );
 
     return RunExecutionServiceV2.of({
-      forkBaseline: () => Effect.succeed(Effect.void),
       startRootRun: Effect.fn("RunExecutionService.startRootRun")(function* (input) {
         const rootTurnOrigin: ProviderUsageAnalytics.ProviderTurnOrigin = {
           createdBy: input.message.createdBy,
@@ -1198,7 +1186,14 @@ export const layer: Layer.Layer<
         };
         const eventSubscription =
           input.session.subscribeEvents === undefined
-            ? { events: input.session.events, close: Effect.void }
+            ? {
+                events: input.session.events,
+                hasPendingControls: Effect.succeed(false),
+                ...(input.session.eventsWithControl === undefined
+                  ? {}
+                  : { eventsWithControl: input.session.eventsWithControl }),
+                close: Effect.void,
+              }
             : yield* input.session.subscribeEvents;
         const inheritedBackgroundTurnItems = yield* (
           input.loadInheritedBackgroundTurnItems?.() ?? Effect.succeed([])
@@ -1976,18 +1971,21 @@ export const layer: Layer.Layer<
         });
         const providerEventFiber = yield* eventSink
           .consumeProviderEvents(
-            eventSubscription.events.pipe(
+            (eventSubscription.eventsWithControl ?? eventSubscription.events).pipe(
               Stream.merge(Stream.fromQueue(idleFlushTicks), { haltStrategy: "left" }),
             ),
             (event) =>
               event.type === "idle_flush"
                 ? flushIdleAssistantText(event.at)
-                : Effect.gen(function* () {
-                    yield* ingestEvent(yield* routeEvent(event));
-                  }),
+                : event.type === "continuation.requested"
+                  ? event.dispatch
+                  : Effect.gen(function* () {
+                      yield* ingestEvent(yield* routeEvent(event));
+                    }),
             Effect.gen(function* () {
               if (yield* agentTurnsSettled) yield* endPreviewActivity;
-              return yield* shouldStopProviderEventIngestion;
+              if (!(yield* shouldStopProviderEventIngestion)) return false;
+              return !(yield* eventSubscription.hasPendingControls ?? Effect.succeed(false));
             }),
             Ref.get(rootTerminalSeen).pipe(Effect.map((seen) => !seen)),
             { threadId: input.run.threadId, delegated: isDelegatedAppThread(input.appThread) },

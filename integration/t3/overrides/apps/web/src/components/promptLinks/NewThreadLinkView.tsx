@@ -1,54 +1,63 @@
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { Project } from "@t3tools/client-runtime/single-server/state/models";
+import { type NewThreadLink } from "@t3tools/shared/promptLinks";
+import {
+  projectRef as makeProjectRef,
+  threadRef as makeThreadRef,
+} from "@t3tools/client-runtime/single-server/references";
 import {
   findPromptLinkProjects,
   resolvePromptLinkModelSelection,
 } from "@t3tools/client-runtime/prompt-links";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-
-import { type NewThreadLink } from "@t3tools/shared/promptLinks";
 import { useAtomValue } from "@effect/atom-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-
 import { T, useGT } from "gt-react";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
-
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { isElectron } from "~/env";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useScratchProject } from "~/hooks/useScratchProject";
 import { useProjects, useThreadShells } from "~/state/entities";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { usePrimaryEnvironmentId } from "~/state/environments";
-import { environmentPresentations } from "~/state/presentation";
-import { allReachableShellsLiveAtom } from "~/state/shell";
-
+import { serverProvidersAtom } from "~/state/server";
+import { serverProjectSnapshotReadyAtom } from "~/state/shell";
 import { sortScopedProjectsForSidebar } from "../Sidebar.logic";
 import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { placeLinkedPrompt } from "./linkedPrompt";
-
 type LinkState =
-  | { readonly status: "opening" }
-  | { readonly status: "opened" }
-  | { readonly status: "failed"; readonly message: string; readonly title?: string }
+  | {
+      readonly status: "opening";
+    }
+  | {
+      readonly status: "opened";
+    }
+  | {
+      readonly status: "failed";
+      readonly message: string;
+      readonly title?: string;
+    }
   | {
       readonly status: "pull-request-checkout";
-      readonly project: EnvironmentProject;
+      readonly project: Project;
     };
-
 type LinkLaunch =
   | {
       readonly kind: "thread";
-      readonly thread: Pick<ReturnType<typeof useThreadShells>[number], "environmentId" | "id">;
+      readonly thread: Pick<ReturnType<typeof useThreadShells>[number], "id">;
     }
-  | { readonly kind: "draft"; readonly project: EnvironmentProject }
-  | { readonly kind: "scratch" }
-  | { readonly kind: "settled" };
-
+  | {
+      readonly kind: "draft";
+      readonly project: Project;
+    }
+  | {
+      readonly kind: "scratch";
+    }
+  | {
+      readonly kind: "settled";
+    };
 const openedLinkKeys = new Set<string>();
-
 export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const gt = useGT();
   return link.kind === "pull-request" ? (
@@ -57,58 +66,61 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
     <NewPromptThreadLinkView link={link} />
   );
 }
-
 function NewPromptThreadLinkView({
   link,
 }: {
-  readonly link: Extract<NewThreadLink, { kind: "new" }>;
+  readonly link: Extract<
+    NewThreadLink,
+    {
+      kind: "new";
+    }
+  >;
 }) {
-  const locationKey = useLocation({ select: (location) => location.state.__TSR_key ?? "" });
+  const locationKey = useLocation({
+    select: (location) => location.state.__TSR_key ?? "",
+  });
   const gt = useGT();
   const navigate = useNavigate();
-  const ready = useAtomValue(allReachableShellsLiveAtom);
+  const ready = useAtomValue(serverProjectSnapshotReadyAtom);
   const projects = useProjects();
   const threads = useThreadShells();
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const handleNewThread = useNewThreadHandler();
-  const { scratchEnvironmentId, openScratchProject } = useScratchProject();
+  const { openScratchProject } = useScratchProject();
   const [state, setState] = useState<LinkState>(() =>
-    openedLinkKeys.has(locationKey) ? { status: "opened" } : { status: "opening" },
+    openedLinkKeys.has(locationKey)
+      ? {
+          status: "opened",
+        }
+      : {
+          status: "opening",
+        },
   );
   const [started, setStarted] = useState(false);
   const [launch, setLaunch] = useState<LinkLaunch | null>(null);
   const launchedRef = useRef<LinkLaunch | null>(null);
-
   const recentProjects = () =>
     sortScopedProjectsForSidebar(
       projects.filter((project) => project.isScratch !== true),
       threads,
       "updated_at",
     );
-
-  const lastActiveEnvironmentId = () => {
-    let latest: (typeof threads)[number] | undefined;
-    for (const thread of threads) {
-      if (latest === undefined || thread.updatedAt > latest.updatedAt) latest = thread;
-    }
-    return latest?.environmentId ?? primaryEnvironmentId;
-  };
-
-  const openDraft = async (project: EnvironmentProject, extraPrompt?: string) => {
-    const opened = await handleNewThread(scopeProjectRef(project.environmentId, project.id), {
+  const openDraft = async (project: Project, extraPrompt?: string) => {
+    const opened = await handleNewThread(makeProjectRef(project.id), {
       replace: true,
     }).catch(() => null);
     if (opened === null) {
-      setState({ status: "failed", message: gt("T3 Code could not open a new thread.") });
+      setState({
+        status: "failed",
+        message: gt("T3 Code could not open a new thread."),
+      });
       return;
     }
-    setState({ status: "opened" });
+    setState({
+      status: "opened",
+    });
     const notes: Array<string> = [];
     if (link.kind === "new" && link.provider !== null) {
-      const providers =
-        appAtomRegistry
-          .get(environmentPresentations.providersByEnvironmentAtom)
-          .get(project.environmentId) ?? [];
+      const providers = appAtomRegistry.get(serverProvidersAtom);
       const resolved = resolvePromptLinkModelSelection(providers, {
         provider: link.provider,
         model: link.model,
@@ -124,11 +136,16 @@ function NewPromptThreadLinkView({
           resolved === null
             ? gt(
                 "The link asked for {provider}, which is not set up here, so your default model is used.",
-                { provider: link.provider },
+                {
+                  provider: link.provider,
+                },
               )
             : gt(
                 "The link asked for {model}, which {provider} does not offer here, so its default model is used.",
-                { model: link.model, provider: link.provider },
+                {
+                  model: link.model,
+                  provider: link.provider,
+                },
               ),
         );
       }
@@ -137,47 +154,55 @@ function NewPromptThreadLinkView({
     if (text.length === 0) return;
     placeLinkedPrompt(
       opened.draftId,
-      { text, hiddenCharacters: link.prompt?.hiddenCharacters ?? 0 },
+      {
+        text,
+        hiddenCharacters: link.prompt?.hiddenCharacters ?? 0,
+      },
       notes,
     );
   };
-
   const openScratchDraft = async () => {
-    const environmentId = scratchEnvironmentId(lastActiveEnvironmentId());
-    const project = environmentId === null ? null : await openScratchProject(environmentId);
+    const project = await openScratchProject();
     if (project === null) {
       setState({
         status: "failed",
-        message: gt("None of your machines can start a thread without a project right now."),
+        message: gt("The server cannot start a thread without a project right now."),
       });
       return;
     }
     await openDraft(project);
   };
-
   if (ready && state.status === "opening" && !started) {
     setStarted(true);
     const repository = link.repository;
     const project =
       repository === null ? undefined : findPromptLinkProjects(recentProjects(), repository)[0];
     if (repository === null) {
-      setLaunch({ kind: "scratch" });
+      setLaunch({
+        kind: "scratch",
+      });
     } else if (project === undefined) {
-      setLaunch({ kind: "scratch" });
+      setLaunch({
+        kind: "scratch",
+      });
     } else {
-      setLaunch({ kind: "draft", project });
+      setLaunch({
+        kind: "draft",
+        project,
+      });
     }
   }
-
   const runLaunch = useEffectEvent((next: LinkLaunch) => {
     openedLinkKeys.add(locationKey);
     switch (next.kind) {
       case "thread": {
-        const threadRef = scopeThreadRef(next.thread.environmentId, next.thread.id);
+        const threadRef = makeThreadRef(next.thread.id);
         if (link.prompt !== null) placeLinkedPrompt(threadRef, link.prompt);
         void navigate({
-          to: "/$environmentId/$threadId",
-          params: { environmentId: next.thread.environmentId, threadId: next.thread.id },
+          to: "/threads/$threadId",
+          params: {
+            threadId: next.thread.id,
+          },
           replace: true,
         });
         return;
@@ -198,7 +223,6 @@ function NewPromptThreadLinkView({
     launchedRef.current = launch;
     runLaunch(launch);
   }, [launch]);
-
   switch (state.status) {
     case "opening":
       return <LinkPage title={gt("Opening the link...")} />;
@@ -211,7 +235,9 @@ function NewPromptThreadLinkView({
             onClick={() => {
               openedLinkKeys.delete(locationKey);
               setStarted(false);
-              setState({ status: "opening" });
+              setState({
+                status: "opening",
+              });
             }}
           >
             <T>Open it again</T>
@@ -229,7 +255,6 @@ function NewPromptThreadLinkView({
       return null;
   }
 }
-
 function LinkPage({
   title,
   description,

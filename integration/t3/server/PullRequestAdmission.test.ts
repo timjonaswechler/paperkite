@@ -2,7 +2,6 @@ import { expect, it } from "@effect/vitest";
 import {
   AuthOrchestrationReadScope,
   AuthSourceControlWriteScope,
-  EnvironmentId,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   WS_METHODS,
@@ -211,11 +210,17 @@ it.effect(
           .handle("t3_environment_links", {})
           .pipe(Effect.flatMap(Stream.runDrain), Effect.flip),
       ).toMatchObject({ _tag: "OrchestratorMcpFailure", code: "capability_denied" });
-      expect(
-        yield* ready
-          .handle("read_file", { environmentId: "remote" })
-          .pipe(Effect.flatMap(Stream.runDrain), Effect.flip),
-      ).toMatchObject({ _tag: "OrchestratorMcpFailure", code: "capability_denied" });
+      for (const environmentId of ["remote", "primary"]) {
+        expect(
+          yield* ready
+            .handle("read_file", { environmentId })
+            .pipe(Effect.flatMap(Stream.runDrain), Effect.result),
+        ).toMatchObject({
+          _tag: "Failure",
+          failure: { _tag: "OrchestratorMcpFailure", code: "capability_denied" },
+        });
+      }
+      expect(handled).toEqual([]);
       yield* ready.handle("read_file", {}).pipe(Effect.flatMap(Stream.runDrain));
       yield* ready
         .handle("create_workspace", { workspaceStrategy: { type: "root" } })
@@ -224,7 +229,6 @@ it.effect(
     }).pipe(
       Effect.provideService(Runtime.Profile, profile),
       Effect.provideService(McpInvocationContext.McpInvocationContext, {
-        environmentId: EnvironmentId.make("local"),
         capabilities: new Set<McpInvocationContext.McpCapability>(),
         issuedAt: 0,
         requestNamespace: "fixture",

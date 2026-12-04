@@ -15,9 +15,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import packageJson from "../../package.json" with { type: "json" };
-import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { resolveServerInstallation } from "../cli/invocation.ts";
-import { readAgentActivityPublishingActive } from "../cloud/config.ts";
 import { resolveServerSelfUpdateCapability } from "../cloud/selfUpdate.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
@@ -191,11 +189,10 @@ export const make = Effect.gen(function* () {
   const paperkiteGitHub = yield* PaperkiteRuntime.githubEnabled;
   const paperkiteSourceControl = yield* PaperkiteRuntime.sourceControlEnabled;
   const paperkiteIssues = yield* PaperkiteRuntime.issuesEnabled;
+  const nativeSdkAuthentication = (yield* PaperkiteRuntime.Profile) === undefined;
   const paperkitePairing = yield* PaperkiteRuntime.pairingEnabled;
-  const paperkiteEnvironments = yield* PaperkiteRuntime.environmentsEnabled;
   const path = yield* Path.Path;
   const serverConfig = yield* ServerConfig.ServerConfig;
-  const secrets = yield* ServerSecretStore.ServerSecretStore;
   const identity = yield* ServerEnvironmentIdentity;
   const hostPlatform = yield* HostProcess.Platform;
   const hostArchitecture = yield* HostProcess.Architecture;
@@ -233,11 +230,11 @@ export const make = Effect.gen(function* () {
       github: paperkiteGitHub,
       sourceControl: paperkiteSourceControl,
       pairing: paperkitePairing,
-      additionalEnvironments: paperkiteEnvironments,
+      additionalEnvironments: false,
       repositoryIdentity: paperkiteGit,
       connectionProbe: true,
       attachmentUploads: true,
-      accessTokenRenewal: true,
+      accessTokenRenewal: nativeSdkAuthentication,
       questionAttachments: true,
       fileAttachments: { maxUploadBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES },
       pullRequests: paperkitePullRequests,
@@ -309,15 +306,16 @@ export const make = Effect.gen(function* () {
       ...(serverSelfUpdate === "boot-service" ? { serverUpdateStaging: true } : {}),
       ...(desktopAppUpdate ? { desktopAppUpdate: true, desktopAppChannelSwitch: true } : {}),
       serverBrowser: true,
-      peerLinks: paperkiteEnvironments,
+      peerLinks: false,
+      agentActivityPublishing: false,
       mcpModeLimitHeader: true,
       linkFence: true,
-      linkThreadStream: paperkiteEnvironments,
-      linkClientPairing: paperkiteEnvironments && paperkitePairing,
-      linkPairingForLink: paperkiteEnvironments && paperkitePairing,
+      linkThreadStream: false,
+      linkClientPairing: false,
+      linkPairingForLink: false,
       mcpApprovalCodes: paperkitePairing,
-      peerLinkPairingCodes: paperkiteEnvironments && paperkitePairing,
-      mcpHostedApproval: true,
+      peerLinkPairingCodes: false,
+      mcpHostedApproval: nativeSdkAuthentication,
       shellThreadFamilies: true,
       shellOlderSettled: true,
       agentFeedback: true,
@@ -326,13 +324,7 @@ export const make = Effect.gen(function* () {
 
   return ServerEnvironment.of({
     getEnvironmentId: Effect.succeed(environmentId),
-    // Publishing opt-in and relay links change at runtime; read the capability per request.
-    getDescriptor: readAgentActivityPublishingActive(secrets).pipe(
-      Effect.map((agentActivityPublishing) => ({
-        ...descriptor,
-        capabilities: { ...descriptor.capabilities, agentActivityPublishing },
-      })),
-    ),
+    getDescriptor: Effect.succeed(descriptor),
   });
 });
 

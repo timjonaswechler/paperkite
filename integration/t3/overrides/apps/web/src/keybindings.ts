@@ -26,6 +26,7 @@ import { projectScriptIdFromCommand } from "./projectScripts";
 import { getKeyboardLayoutMap } from "./keyboardLayout";
 
 const RETIRED_GIT_SHORTCUTS = new Set([
+  "composer.cycleHost",
   "composer.branch",
   "composer.previousWorktree",
   "composer.workspace",

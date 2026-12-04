@@ -1,12 +1,11 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { workflowReferenceLabel } from "@t3tools/client-runtime/workflows";
-import { EnvironmentId, ThreadId, type WorkflowRunReference } from "@t3tools/contracts";
+import { threadRef as makeThreadRef } from "@t3tools/client-runtime/single-server/references";
+import { workflowReferenceLabel } from "@t3tools/client-runtime/single-server/workflows";
+import { ThreadId, type WorkflowRunReference } from "@t3tools/contracts/single-server";
 import { useGT } from "gt-react";
 import { BotIcon, Maximize2Icon, XIcon } from "lucide-react";
-
 import { cn } from "../../lib/utils";
-import { useEnvironmentQuery } from "../../state/query";
-import { serverEnvironment } from "../../state/server";
+import { useServerQuery } from "../../state/query";
+import { server } from "../../state/server";
 import { Button } from "../ui/button";
 import {
   activeWorkflowPaneIndex,
@@ -30,31 +29,43 @@ import WorkflowThreadPane, {
  * shows is mounted, so a pane with a chat and two pull requests renders one of them.
  */
 export default function WorkflowPane({
-  environmentId,
   runId,
   state,
   onChange,
 }: {
-  readonly environmentId: EnvironmentId;
   readonly runId: string | null;
   readonly state: WorkflowPaneState;
   readonly onChange: (next: WorkflowPaneState) => void;
 }) {
   const gt = useGT();
-  const detail = useEnvironmentQuery(
-    runId === null ? null : serverEnvironment.workflowRun({ environmentId, input: { runId } }),
+  const detail = useServerQuery(
+    runId === null
+      ? null
+      : server.workflowRun({
+          runId,
+        }),
   );
   const openThreadPage = useOpenThreadPage();
-  const openReferencePage = referencePageOpener(environmentId);
+  const openReferencePage = referencePageOpener();
   const tabs = state.pane ?? [];
   const activeIndex = activeWorkflowPaneIndex(state);
   const active = tabs[activeIndex];
-  const threadOf = (tab: Extract<WorkflowPaneTab, { thread: string }>) =>
-    scopeThreadRef(
-      tab.env === undefined ? environmentId : EnvironmentId.make(tab.env),
-      ThreadId.make(tab.thread),
-    );
-  const referenceOf = (tab: Extract<WorkflowPaneTab, { kind: string }>) =>
+  const threadOf = (
+    tab: Extract<
+      WorkflowPaneTab,
+      {
+        thread: string;
+      }
+    >,
+  ) => makeThreadRef(ThreadId.make(tab.thread));
+  const referenceOf = (
+    tab: Extract<
+      WorkflowPaneTab,
+      {
+        kind: string;
+      }
+    >,
+  ) =>
     detail.data?.references.find(
       (reference) => reference.kind === tab.kind && reference.key === tab.key,
     ) ?? null;
@@ -67,7 +78,6 @@ export default function WorkflowPane({
         : activeReference === null
           ? null
           : openReferencePage(activeReference);
-
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-(--workspace-topbar-height) shrink-0 items-center gap-1 border-b ps-2 pe-2">
@@ -78,9 +88,7 @@ export default function WorkflowPane({
         >
           {tabs.map((tab, index) => (
             <div
-              key={
-                "thread" in tab ? `thread:${tab.env ?? ""}:${tab.thread}` : `${tab.kind}:${tab.key}`
-              }
+              key={"thread" in tab ? `thread:${tab.thread}` : `${tab.kind}:${tab.key}`}
               className={cn(
                 "flex max-w-56 min-w-0 shrink-0 items-center rounded-md text-xs",
                 index === activeIndex
@@ -142,14 +150,10 @@ export default function WorkflowPane({
       </div>
       <div role="tabpanel" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {active === undefined ? null : "thread" in active ? (
-          <WorkflowThreadPane
-            key={`${active.env ?? ""}:${active.thread}`}
-            threadRef={threadOf(active)}
-          />
+          <WorkflowThreadPane key={active.thread} threadRef={threadOf(active)} />
         ) : activeReference !== null ? (
           <WorkflowReferencePanel
             key={`${active.kind}:${active.key}`}
-            environmentId={environmentId}
             reference={activeReference}
           />
         ) : (
@@ -161,7 +165,6 @@ export default function WorkflowPane({
     </div>
   );
 }
-
 function ReferenceTabLabel({
   reference,
   fallback,

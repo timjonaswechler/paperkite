@@ -1,29 +1,55 @@
-import type { ClientSettings } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/single-server";
 import { msg } from "gt-react";
 
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_ITEMS = [
-  { id: "openIn", label: msg("Open in editor"), defaultVisible: true },
-  { id: "scripts", label: msg("Project scripts"), defaultVisible: true },
+  {
+    id: "openIn",
+    label: msg("Open in editor"),
+    defaultVisible: true,
+  },
+  {
+    id: "scripts",
+    label: msg("Project scripts"),
+    defaultVisible: true,
+  },
   {
     id: "servers",
-    label: msg("Servers", { $context: "thread details item: running dev servers" }),
+    label: msg("Servers", {
+      $context: "thread details item: running dev servers",
+    }),
     defaultVisible: true,
   },
-  { id: "automations", label: msg("Automations"), defaultVisible: true },
+  {
+    id: "automations",
+    label: msg("Automations"),
+    defaultVisible: true,
+  },
   {
     id: "lineage",
-    label: msg("Lineage", { $context: "thread details item: parent and child agents" }),
+    label: msg("Lineage", {
+      $context: "thread details item: parent and child agents",
+    }),
     defaultVisible: true,
   },
-  { id: "sideChats", label: msg("Side chats"), defaultVisible: true },
-  { id: "usage", label: msg("Usage limits"), defaultVisible: false },
-  { id: "context", label: msg("Context window"), defaultVisible: false },
+  {
+    id: "sideChats",
+    label: msg("Side chats"),
+    defaultVisible: true,
+  },
+  {
+    id: "usage",
+    label: msg("Usage limits"),
+    defaultVisible: false,
+  },
+  {
+    id: "context",
+    label: msg("Context window"),
+    defaultVisible: false,
+  },
 ] as const;
-
 export type ThreadDetailsItemId = (typeof THREAD_DETAILS_ITEMS)[number]["id"];
 export type ThreadDetailsVisibility = Readonly<Record<ThreadDetailsItemId, boolean>>;
-
 type ThreadDetailsItem = (typeof THREAD_DETAILS_ITEMS)[number];
 type ThreadDetailsItemSettings = Pick<
   ClientSettings,
@@ -36,7 +62,6 @@ function defaultVisible(item: ThreadDetailsItem, settings: ThreadDetailsItemSett
     ? settings.threadDetailsUsageEnabled
     : item.defaultVisible;
 }
-
 export function resolveThreadDetailsVisibility(
   settings: ThreadDetailsItemSettings,
 ): ThreadDetailsVisibility {
@@ -55,9 +80,13 @@ export function setThreadDetailsItem(
   visible: boolean,
 ): ClientSettings["threadDetailsItems"] {
   const { [item.id]: _previous, ...rest } = settings.threadDetailsItems;
-  return visible === defaultVisible(item, settings) ? rest : { ...rest, [item.id]: visible };
+  return visible === defaultVisible(item, settings)
+    ? rest
+    : {
+        ...rest,
+        [item.id]: visible,
+      };
 }
-
 export function isDefaultThreadDetailsVisibility(visibility: ThreadDetailsVisibility) {
   return THREAD_DETAILS_ITEMS.every((item) => visibility[item.id] === item.defaultVisible);
 }

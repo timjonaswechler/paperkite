@@ -4,12 +4,13 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
   CommandId,
-  EnvironmentHttpApi,
+  PaperkiteEnvironmentHttpApi as EnvironmentHttpApi,
   ORCHESTRATION_PROTOCOL_VERSION,
   ProjectId,
   ThreadId,
-  PaperkiteWsRpcGroup as WsRpcGroup,
-} from "@t3tools/contracts";
+  WsRpcGroup,
+  WS_METHODS,
+} from "@t3tools/contracts/single-server";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { RuntimeStatus } from "@paperkite/contracts/runtime";
 import * as Cause from "effect/Cause";
@@ -46,13 +47,6 @@ const decodeStartedThread = Schema.decodeEffect(
 );
 
 const isProductDisabled = Schema.is(Schema.Struct({ reason: Schema.Literal("feature-disabled") }));
-const isTaggedError = Schema.is(Schema.Struct({ _tag: Schema.String }));
-const isPairingDisabled = Schema.is(
-  Schema.TaggedStruct("EnvironmentFeatureUnavailableError", {
-    feature: Schema.Literal("pairing"),
-  }),
-);
-
 const prove = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -68,6 +62,20 @@ const prove = Effect.gen(function* () {
   const homeA = path.join(parent, "a");
   const homeB = path.join(parent, "b");
   yield* Isolation.resolve(root, homeA);
+  const retiredCloudState = [
+    ["cloud-linked-user-id", "paperkite-proof-retained-account"],
+    ["cloud-relay-url", "http://127.0.0.1:1"],
+    ["cloud-relay-environment-credential", "paperkite-proof-not-a-real-credential"],
+    ["cloud-cli-desired-link", "1"],
+    ["cloud-publish-agent-activity", "1"],
+  ] as const;
+  for (const home of [homeA, homeB]) {
+    const secrets = path.join(home, "userdata", "secrets");
+    yield* fs.makeDirectory(secrets, { recursive: true });
+    for (const [name, value] of retiredCloudState) {
+      yield* fs.writeFileString(path.join(secrets, `${name}.bin`), value);
+    }
+  }
   const command = (file: string, args: ReadonlyArray<string>, home: string) =>
     ChildProcess.make(file, args, {
       cwd: root,
@@ -151,7 +159,7 @@ const prove = Effect.gen(function* () {
       Stream.runForEach((line) =>
         line.startsWith("Connection string: ")
           ? Deferred.succeed(ready, line.slice("Connection string: ".length))
-          : Effect.void,
+          : Console.log(line),
       ),
       Effect.forkScoped,
     );
@@ -167,28 +175,32 @@ const prove = Effect.gen(function* () {
   const originA = yield* launch(homeA, "proof");
   const originB = yield* launch(homeB, "native");
   yield* check(originA !== originB, "independent listeners");
-  const token = yield* cli(["auth", "session", "issue", "--token-only"]);
-  const headers = { authorization: `Bearer ${token}` };
-  const response = (origin: string, authenticated: boolean) =>
-    HttpClient.execute(
+  const headers = {};
+  const response = (origin: string) =>
+    HttpClient.execute(HttpClientRequest.get(`${origin}/api/paperkite/runtime`));
+  for (const origin of [originA, originB]) {
+    const result = yield* response(origin);
+    yield* check(
+      result.status === 200 && result.headers["set-cookie"] === undefined,
+      "public runtime without cookies or credentials",
+    );
+    const blocked = yield* HttpClient.execute(
       HttpClientRequest.get(`${origin}/api/paperkite/runtime`).pipe(
-        HttpClientRequest.setHeaders(authenticated ? headers : {}),
+        HttpClientRequest.setHeader("origin", "https://foreign.example.test"),
       ),
     );
-  yield* check(
-    (yield* response(originA, false)).status === 401,
-    "runtime endpoint requires native authentication",
-  );
-  yield* check(
-    (yield* response(originB, true)).status === 401,
-    "instance A token rejected by instance B",
-  );
-  const nativeToken = yield* cli(["auth", "session", "issue", "--token-only"], homeB);
-  const nativeStatus = yield* HttpClient.execute(
-    HttpClientRequest.get(`${originB}/api/paperkite/runtime`).pipe(
-      HttpClientRequest.setHeader("authorization", `Bearer ${nativeToken}`),
-    ),
-  ).pipe(
+    yield* check(
+      blocked.status === 403 && blocked.headers["access-control-allow-origin"] === undefined,
+      "foreign browser origin refused",
+    );
+    const socket = yield* HttpClient.execute(
+      HttpClientRequest.get(
+        `${origin}/ws?orchestrationProtocol=${ORCHESTRATION_PROTOCOL_VERSION}`,
+      ).pipe(HttpClientRequest.setHeader("origin", "null")),
+    );
+    yield* check(socket.status === 403, "sandboxed browser websocket refused");
+  }
+  const nativeStatus = yield* response(originB).pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
     Effect.flatMap(HttpClientResponse.schemaBodyJson(RuntimeStatus)),
   );
@@ -198,31 +210,23 @@ const prove = Effect.gen(function* () {
       !nativeStatus.capabilities.pullRequests,
     "native profile starts without PR services and retains settlement",
   );
-  const status = yield* response(originA, true).pipe(
+  const status = yield* response(originA).pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
     Effect.flatMap(HttpClientResponse.schemaBodyJson(RuntimeStatus)),
   );
   yield* check(
     status.application === "paperkite" &&
       status.profile === "proof" &&
-      !status.capabilities.threadSettlement &&
+      status.capabilities.threadSettlement &&
       !status.capabilities.pullRequests &&
       !status.capabilities.git,
     "owned runtime status",
-  );
-  const { ticket } = yield* HttpClient.execute(
-    HttpClientRequest.post(`${originA}/api/auth/websocket-ticket`).pipe(
-      HttpClientRequest.setHeaders(headers),
-    ),
-  ).pipe(
-    Effect.flatMap(HttpClientResponse.filterStatusOk),
-    Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Struct({ ticket: Schema.String }))),
   );
   const protocol = yield* Layer.build(
     RpcClient.layerProtocolSocket().pipe(
       Layer.provide(
         Socket.layerWebSocket(
-          `${originA.replace(/^http/, "ws")}/ws?orchestrationProtocol=${ORCHESTRATION_PROTOCOL_VERSION}&wsTicket=${encodeURIComponent(ticket)}`,
+          `${originA.replace(/^http/, "ws")}/ws?orchestrationProtocol=${ORCHESTRATION_PROTOCOL_VERSION}`,
         ),
       ),
       Layer.provide(RpcSerialization.layerJson),
@@ -232,8 +236,13 @@ const prove = Effect.gen(function* () {
   const rpc = yield* RpcClient.make(WsRpcGroup).pipe(Effect.provideContext(protocol));
   const config = yield* rpc["server.getConfig"]({});
   yield* check(
-    config.environment.capabilities.threadSettlement === false &&
-      config.environment.capabilities.threadAutoSettlement === false &&
+    config.auth.policy === "unsafe-no-auth" &&
+      config.auth.bootstrapMethods.length === 0 &&
+      config.auth.sessionMethods.length === 0 &&
+      config.environment.capabilities.accessTokenRenewal === false &&
+      config.environment.capabilities.mcpHostedApproval === false &&
+      config.environment.capabilities.threadSettlement === true &&
+      config.environment.capabilities.threadAutoSettlement === true &&
       config.environment.capabilities.git === false &&
       config.environment.capabilities.github === false &&
       config.environment.capabilities.sourceControl === false &&
@@ -245,6 +254,9 @@ const prove = Effect.gen(function* () {
       config.environment.capabilities.pullRequests === false &&
       config.environment.capabilities.pullRequestChecks === false &&
       config.environment.capabilities.linkedThreadRefreshes === false &&
+      config.environment.capabilities.agentActivityPublishing === false &&
+      config.environment.capabilities.peerLinks === false &&
+      config.environment.capabilities.linkThreadStream === false &&
       config.environment.capabilities.threadPullRequests === false &&
       config.environment.capabilities.threadPullRequestWatch === false &&
       config.environment.capabilities.threadPullRequestLinking === false &&
@@ -310,37 +322,59 @@ const prove = Effect.gen(function* () {
   yield* Console.log("Paperkite proof: folder writes and search use only .ignore");
   // The test harness creates a repository only to check that replay never creates hidden refs.
   yield* run("git", ["-C", workspace, "init", "--quiet", "--initial-branch=main"], homeA);
-  const pairingResponse = yield* HttpClient.execute(
-    HttpClientRequest.post(`${originA}/api/auth/pairing-token`).pipe(
-      HttpClientRequest.setHeaders(headers),
-      HttpClientRequest.bodyJsonUnsafe({}),
-    ),
-  );
-  const pairingError = yield* pairingResponse.json;
-  yield* check(
-    pairingResponse.status === 503 && isPairingDisabled(pairingError),
-    "device pairing unavailable without changing local authentication",
-  );
-  // Proof's separate managed policy already refuses Connect; exercise the product gate in native.
-  const connectResponse = yield* HttpClient.execute(
-    HttpClientRequest.post(`${originB}/api/t3-connect/mint-credential`).pipe(
-      HttpClientRequest.bodyJsonUnsafe({ proof: "fixture" }),
-    ),
-  );
-  const connectError = yield* connectResponse.json;
-  yield* check(
-    connectResponse.status === 503 && isPairingDisabled(connectError),
-    `Connect pairing unavailable (HTTP ${connectResponse.status}, ${isTaggedError(connectError) ? connectError._tag : "unknown error"})`,
-  );
+  for (const [method, route] of [
+    ["GET", "/api/auth/session"],
+    ["POST", "/api/auth/browser-session"],
+    ["POST", "/api/auth/websocket-ticket"],
+    ["POST", "/api/auth/websocket-ticket/rpc"],
+    ["POST", "/api/auth/clients/revoke"],
+    ["POST", "/oauth/token"],
+    ["GET", "/oauth/mcp/authorize"],
+    ["POST", "/oauth/mcp/approval"],
+    ["POST", "/oauth/mcp/token"],
+    ["GET", "/.well-known/oauth-authorization-server"],
+    ["GET", "/.well-known/oauth-protected-resource/mcp"],
+    ["POST", "/api/auth/pairing-token"],
+    ["POST", "/api/auth/pairing-links/revoke"],
+    ["POST", "/api/auth/connect-devices/approve"],
+    ["POST", "/api/auth/connect-devices/revoke"],
+    ["POST", "/api/connect/link-proof"],
+    ["POST", "/api/connect/relay-config"],
+    ["GET", "/api/connect/link-state"],
+    ["POST", "/api/connect/reachability"],
+    ["POST", "/api/connect/unlink"],
+    ["POST", "/api/connect/preferences"],
+    ["POST", "/api/connect/live-activity-preference"],
+    ["POST", "/api/t3-connect/health"],
+    ["POST", "/api/t3-connect/mint-credential"],
+    ["POST", "/api/peer-link/client-pairing"],
+  ] as const) {
+    for (const origin of [originA, originB]) {
+      const request = method === "GET" ? HttpClientRequest.get : HttpClientRequest.post;
+      const result = yield* HttpClient.execute(
+        request(`${origin}${route}`).pipe(HttpClientRequest.setHeaders(headers)),
+      );
+      yield* check(result.status === 404, `retired HTTP route absent: ${method} ${route}`);
+    }
+  }
   yield* Console.log("Paperkite proof: HTTP admission verified");
-  const peerNames = yield* rpc["peerLinks.names"]({}).pipe(Effect.result);
-  yield* check(
-    peerNames._tag === "Failure" &&
-      peerNames.failure._tag === "EnvironmentFeatureUnavailableError" &&
-      peerNames.failure.feature === "environments",
-    "direct peer RPC unavailable",
-  );
-  yield* Console.log("Paperkite proof: peer RPC admission verified");
+  for (const tag of [
+    "peerLinks.list",
+    "peerLinks.names",
+    "peerLinks.link",
+    "peerLinks.unlink",
+    "peerLinks.answerRequest",
+    "peerLinks.subscribeThread",
+    "peerLinks.threadHistoryPage",
+    "peerLinks.threadItem",
+    "peerLinks.pairClient",
+    "peerLinks.pairLink",
+    "cloud.getRelayClientStatus",
+    "cloud.installRelayClient",
+    WS_METHODS.guestShareCreate,
+  ])
+    yield* check(!WsRpcGroup.requests.has(tag), `removed RPC absent: ${tag}`);
+  yield* Console.log("Paperkite proof: peer and relay RPCs absent from product contract");
   for (const tag of [
     "vcs.refreshStatus",
     "vcs.createWorktree",
@@ -423,14 +457,15 @@ const prove = Effect.gen(function* () {
   );
   const refs = yield* run("git", ["-C", workspace, "for-each-ref", "refs/t3"], homeA);
   yield* check(refs.trim() === "", "chat creates no hidden Git refs");
-  const denied = yield* rpc["orchestration.dispatchCommand"]({
+  yield* rpc["orchestration.dispatchCommand"]({
     type: "thread.settle",
     commandId: CommandId.make("paperkite-proof-settle"),
     threadId,
-  }).pipe(Effect.exit);
+  });
+  const settled = yield* snapshot();
   yield* check(
-    Exit.isFailure(denied) && Cause.pretty(denied.cause).includes("threadSettlement"),
-    "direct RPC rejects unavailable capability",
+    settled.thread.settledOverride === "settled" && settled.thread.settledAt !== null,
+    "ordinary-folder replay thread settles through the product RPC",
   );
   const prLink = yield* rpc["orchestration.dispatchCommand"]({
     type: "thread.pull-request.link",
@@ -448,9 +483,20 @@ const prove = Effect.gen(function* () {
   );
   const after = yield* snapshot();
   yield* check(
-    after.thread.settledOverride === null &&
-      DateTime.formatIso(before.thread.updatedAt) === DateTime.formatIso(after.thread.updatedAt),
-    "rejected command leaves thread unchanged",
+    after.thread.settledOverride === "settled" &&
+      DateTime.formatIso(settled.thread.updatedAt) === DateTime.formatIso(after.thread.updatedAt),
+    "rejected PR command leaves the settled thread unchanged",
+  );
+  yield* rpc["orchestration.dispatchCommand"]({
+    type: "thread.unsettle",
+    commandId: CommandId.make("paperkite-proof-unsettle"),
+    threadId,
+    reason: "user",
+  });
+  const resumed = yield* snapshot();
+  yield* check(
+    resumed.thread.settledOverride === "active" && resumed.thread.settledAt === null,
+    "ordinary-folder replay thread can be reopened",
   );
   const sideId = ThreadId.make("paperkite-proof-side-chat");
   yield* rpc["orchestration.dispatchCommand"]({
@@ -468,16 +514,27 @@ const prove = Effect.gen(function* () {
     side.thread.lineage.sideChat === true && side.thread.lineage.parentThreadId === threadId,
     "native side-chat lineage",
   );
+  for (const home of [homeA, homeB]) {
+    for (const [name, value] of retiredCloudState) {
+      yield* check(
+        (yield* fs.readFileString(path.join(home, "userdata", "secrets", `${name}.bin`))) === value,
+        "retired Cloud state is neither consumed nor cleaned up",
+      );
+    }
+  }
   yield* Console.log({
     isolatedInstances: 2,
-    authenticationIsolation: true,
+    retiredCloudStatePreserved: true,
+    authentication: "none",
+    browserOriginIsolation: true,
     nativeReplay: true,
     completedRunsWithoutSnapshots: before.runs.length,
     hiddenGitRefs: 0,
     gitApiAbsent: true,
     pairingRejected: true,
     additionalEnvironmentsRejected: true,
-    settlementRejectedWithoutMutation: true,
+    settlementAndReopen: true,
+    prRejectedWithoutMutation: true,
     nativeSideChat: true,
   });
 });

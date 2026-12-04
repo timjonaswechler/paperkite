@@ -1,0 +1,52 @@
+import { type ThreadRef } from "@t3tools/contracts/single-server";
+import { create } from "zustand";
+
+export function isSameSidebarThreadRef(a: ThreadRef, b: ThreadRef): boolean {
+  return a.threadId === b.threadId;
+}
+
+export interface SidebarPendingFileDrop {
+  id: string;
+  threadRef: ThreadRef;
+  files: File[];
+}
+
+interface SidebarPendingFileDropStoreState {
+  pending: SidebarPendingFileDrop[];
+  queuePendingFileDrop: (entry: Omit<SidebarPendingFileDrop, "id">) => string;
+  clearPendingFileDrop: (id: string) => void;
+  clearPendingFileDropsForThread: (threadRef: ThreadRef) => void;
+  consumePendingFileDrop: (threadRef: ThreadRef) => File[] | null;
+}
+
+let nextPendingFileDropId = 0;
+
+export const useSidebarPendingFileDropStore = create<SidebarPendingFileDropStoreState>()(
+  (set, get) => ({
+    pending: [],
+    queuePendingFileDrop: (entry) => {
+      const id = `sidebar-file-drop-${(nextPendingFileDropId += 1)}`;
+      set((state) => ({ pending: [...state.pending, { ...entry, id }] }));
+      return id;
+    },
+    clearPendingFileDrop: (id) => {
+      set((state) => ({ pending: state.pending.filter((drop) => drop.id !== id) }));
+    },
+    clearPendingFileDropsForThread: (threadRef) => {
+      set((state) => ({
+        pending: state.pending.filter((drop) => !isSameSidebarThreadRef(drop.threadRef, threadRef)),
+      }));
+    },
+    consumePendingFileDrop: (threadRef) => {
+      const matches = get().pending.filter((drop) =>
+        isSameSidebarThreadRef(drop.threadRef, threadRef),
+      );
+      if (matches.length === 0) {
+        return null;
+      }
+      const matchedIds = new Set(matches.map((drop) => drop.id));
+      set((state) => ({ pending: state.pending.filter((drop) => !matchedIds.has(drop.id)) }));
+      return matches.flatMap((drop) => drop.files);
+    },
+  }),
+);

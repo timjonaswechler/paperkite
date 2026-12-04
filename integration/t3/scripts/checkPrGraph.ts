@@ -46,6 +46,80 @@ export class GitGraphError extends Schema.TaggedError<GitGraphError>()("GitGraph
   }
 }
 
+export class ConnectGraphError extends Schema.TaggedError<ConnectGraphError>()(
+  "ConnectGraphError",
+  {
+    modules: Schema.Array(Schema.String),
+  },
+) {
+  override get message(): string {
+    return "Retired Connect entrypoints remain reachable: " + this.modules.join(", ");
+  }
+}
+
+export class AuthenticationGraphError extends Schema.TaggedError<AuthenticationGraphError>()(
+  "AuthenticationGraphError",
+  { modules: Schema.Array(Schema.String), paths: Schema.Array(Schema.Array(Schema.String)) },
+) {
+  override get message(): string {
+    return (
+      "Product authentication entrypoints remain reachable: " +
+      this.paths.map((path) => path.join(" -> ")).join("; ")
+    );
+  }
+}
+
+export class CloudPeerGraphError extends Schema.TaggedError<CloudPeerGraphError>()(
+  "CloudPeerGraphError",
+  { modules: Schema.Array(Schema.String), paths: Schema.Array(Schema.Array(Schema.String)) },
+) {
+  override get message(): string {
+    return (
+      "Cloud/Peer runtime remains reachable: " +
+      this.paths.map((path) => path.join(" -> ")).join("; ")
+    );
+  }
+}
+
+const excludedCloudPeerModules = [
+  /apps\/server\/src\/peer\//,
+  /apps\/server\/src\/relay\//,
+  /apps\/server\/src\/cloud\/(?:CloudLink|CliState|CliTokenManager|ManagedEndpointRuntime|ConnectReachability|RelayClientLedger|config|publicConfig|environmentKeys|linkChecks|managedTunnelStartup|relayTracing|traceRelayRequest)\.ts$/,
+  /apps\/server\/src\/scheduledTasks\/RelayDeliveryProof\.ts$/,
+  /apps\/web\/src\/(?:cloud|clerk)\//,
+  /apps\/web\/src\/components\/(?:cloud|clerk)\//,
+  /packages\/shared\/src\/(?:relayClient|relayTracing)\.ts$/,
+];
+const cloudIdentityPackage = /^@clerk\//;
+
+export class SingleServerGraphError extends Schema.TaggedError<SingleServerGraphError>()(
+  "SingleServerGraphError",
+  { modules: Schema.Array(Schema.String), paths: Schema.Array(Schema.Array(Schema.String)) },
+) {
+  override get message(): string {
+    return (
+      "Retired server identity/bootstrap state remains reachable: " +
+      this.paths.map((path) => path.join(" -> ")).join("; ")
+    );
+  }
+}
+
+const excludedAuthenticationEntrypoints = [
+  /apps\/server\/src\/auth\/(?:http|mcpOAuthHttp|RpcAuthorization)\.ts$/,
+  /apps\/server\/src\/cli\/auth\.ts$/,
+  /apps\/web\/src\/routes\/(?:login|connect-agent)\.tsx$/,
+  /apps\/web\/src\/(?:paperkite\/ServerLoginSurface|components\/auth\/ConnectAgentSurface)\.tsx$/,
+];
+
+const excludedConnectEntrypoints = [
+  /apps\/web\/src\/routes\/pair\.tsx$/,
+  /apps\/server\/src\/(?:cloud|peer)\/http\.ts$/,
+  /apps\/web\/src\/components\/cloud\/(?:ConnectOnboardingDialog|ConnectCliAuthSurface|RelayClientInstallDialog)\.tsx$/,
+  /apps\/web\/src\/components\/clerk\/T3ConnectSidebarSignIn\.tsx$/,
+  /apps\/web\/src\/components\/auth\/(?:PairingRouteSurface|ApproveAgentSurface)\.tsx$/,
+  /apps\/web\/src\/components\/(?:HostedEmptyState|promptLinks\/HostedPromptLinkLanding)\.tsx$/,
+];
+
 class GraphResolutionError extends Schema.TaggedError<GraphResolutionError>()(
   "GraphResolutionError",
   { entry: Schema.String, cause: Schema.Defect() },
@@ -132,7 +206,7 @@ const excludedIssueModules = [
   /apps\/web\/src\/lib\/openIssueLink\.ts$/,
 ];
 
-/** Check local source edges and external import names without transforming React or bundling packages. */
+/** Follow application and workspace sources, keeping third-party packages external and React untransformed. */
 export const checkEntry = Effect.fn("Paperkite.checkPrGraph")(function* (
   root: string,
   entry: string,
@@ -148,7 +222,7 @@ export const checkEntry = Effect.fn("Paperkite.checkPrGraph")(function* (
         platform: surface === "server" ? "node" : "browser",
         format: "esm",
         bundle: true,
-        packages: "external",
+        packages: "bundle",
         write: false,
         metafile: true,
         minifyWhitespace: true,
@@ -169,6 +243,20 @@ export const checkEntry = Effect.fn("Paperkite.checkPrGraph")(function* (
           "*.glb",
         ],
         plugins: [
+          {
+            name: "workspace-source-boundaries",
+            setup(builder) {
+              builder.onResolve({ filter: /^[^./]/ }, ({ path }) => {
+                if (path.startsWith("~/")) return undefined;
+                // Workspace modules use their actual package exports and normal resolution.
+                // Excluded hosting packages stay visible as forbidden import edges even in fixtures
+                // or filtered installs where the package itself intentionally is absent.
+                if (!/^(?:@t3tools|@paperkite)\//.test(path) || providerRuntimeImport.test(path))
+                  return { path, external: true };
+                return undefined;
+              });
+            },
+          },
           {
             name: "vite-resource-query",
             setup(builder) {
@@ -212,14 +300,7 @@ export const checkEntry = Effect.fn("Paperkite.checkPrGraph")(function* (
         paths: [[entry, "literal Git process"]],
       });
   }
-  const forbidden = modules.filter((file) => excluded.some((pattern) => pattern.test(file)));
-  if (forbidden.length > 0) return yield* new PullRequestGraphError({ modules: forbidden });
-  const issues = modules.filter((file) =>
-    excludedIssueModules.some((pattern) => pattern.test(file)),
-  );
-  if (issues.length > 0) return yield* new IssueGraphError({ modules: issues });
-  const git = modules.filter((file) => excludedGitModules.some((pattern) => pattern.test(file)));
-  if (git.length > 0) {
+  const pathsTo = (targets: ReadonlyArray<string>) => {
     const paths = new Map<string, ReadonlyArray<string>>([[entry, [entry]]]);
     const pending = [entry];
     for (let index = 0; index < pending.length; index++) {
@@ -230,11 +311,60 @@ export const checkEntry = Effect.fn("Paperkite.checkPrGraph")(function* (
         pending.push(edge.path);
       }
     }
-    return yield* new GitGraphError({
-      modules: git,
-      paths: git.map((module) => [...(paths.get(module) ?? [module])]),
+    return targets.map((target) => [...(paths.get(target) ?? [target])]);
+  };
+  const authentication = modules.filter((file) =>
+    excludedAuthenticationEntrypoints.some((pattern) => pattern.test(file)),
+  );
+  if (authentication.length > 0)
+    return yield* new AuthenticationGraphError({
+      modules: authentication,
+      paths: pathsTo(authentication),
     });
-  }
+  const connect = modules.filter((file) =>
+    excludedConnectEntrypoints.some((pattern) => pattern.test(file)),
+  );
+  if (connect.length > 0) return yield* new ConnectGraphError({ modules: connect });
+  const cloudPeer = [
+    ...modules.filter((file) => excludedCloudPeerModules.some((pattern) => pattern.test(file))),
+    ...Object.values(result.metafile.inputs).flatMap((input) =>
+      input.imports
+        .filter((edge) => edge.external && cloudIdentityPackage.test(edge.path))
+        .map((edge) => edge.path),
+    ),
+  ];
+  if (cloudPeer.length > 0)
+    return yield* new CloudPeerGraphError({ modules: cloudPeer, paths: pathsTo(cloudPeer) });
+  const legacyCatalogState = modules.filter(
+    (file) =>
+      /packages\/client-runtime\/src\/state\/(?:connections|connection|environmentStreams|session)\.ts$/.test(
+        file,
+      ) ||
+      /packages\/client-runtime\/src\/connection\/(?:registry|catalog|onboarding|resolver|supervisor|server)\.ts$/.test(
+        file,
+      ) ||
+      /apps\/web\/src\/state\/(?:connections|primaryEnvironment)\.ts$/.test(file) ||
+      /apps\/server\/src\/environment\/(?:ServerEnvironment|DirectEndpoints)\.ts$/.test(file) ||
+      /apps\/server\/src\/persistence\/(?:Sqlite|Migrations|initializeV2Database|reconcileV2PreviewMigration)\.ts$/.test(
+        file,
+      ) ||
+      /apps\/server\/src\/persistence\/Migrations\/(?:070_PeerLinks|071_PeerLinkFence|072_WaitingLinkRequestIndex|110_Workflows)\.ts$/.test(
+        file,
+      ),
+  );
+  if (legacyCatalogState.length > 0)
+    return yield* new SingleServerGraphError({
+      modules: legacyCatalogState,
+      paths: pathsTo(legacyCatalogState),
+    });
+  const forbidden = modules.filter((file) => excluded.some((pattern) => pattern.test(file)));
+  if (forbidden.length > 0) return yield* new PullRequestGraphError({ modules: forbidden });
+  const issues = modules.filter((file) =>
+    excludedIssueModules.some((pattern) => pattern.test(file)),
+  );
+  if (issues.length > 0) return yield* new IssueGraphError({ modules: issues });
+  const git = modules.filter((file) => excludedGitModules.some((pattern) => pattern.test(file)));
+  if (git.length > 0) return yield* new GitGraphError({ modules: git, paths: pathsTo(git) });
   const providers = [
     ...modules.filter((file) => providerRuntimeModule.test(file)),
     ...Object.values(result.metafile.inputs).flatMap((input) =>
@@ -339,7 +469,7 @@ const command = Command.make(
     yield* checkEntry(absolute, "apps/server/src/paperkite/native-cli.ts", "server");
     yield* checkEntry(absolute, "apps/web/src/bootstrap.ts", "web");
     yield* Console.log(
-      "Paperkite server, CLI and web graphs exclude Git/PR/issue/account implementations, literal Git processes and retired forge/Linear dependencies.",
+      "Paperkite server, CLI and web graphs exclude Git/PR/issue/account implementations, Cloud/Peer/relay runtimes, multi-server catalog state, retired authentication/Connect entrypoints, literal Git processes and retired forge/Linear dependencies.",
     );
   }),
 );

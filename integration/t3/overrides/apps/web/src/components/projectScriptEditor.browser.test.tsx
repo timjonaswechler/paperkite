@@ -1,5 +1,4 @@
 import { act, render, type Screen } from "../../test/render";
-import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -7,8 +6,8 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 vi.mock(import("~/state/session"), async (original) => ({
   ...(await original()),
-  readEnvironmentScope: () => true,
-  useEnvironmentScope: () => true,
+  readServerScope: () => true,
+  useServerScope: () => true,
 }));
 
 import {
@@ -34,7 +33,6 @@ const open = (screen: Screen, nextRequest: ProjectScriptEditorRequest) =>
   screen.rerender(
     <StrictMode>
       <ProjectScriptEditorDialog
-        environmentId={EnvironmentId.make("test")}
         request={nextRequest}
         scripts={[]}
         onSubmit={onSubmit}

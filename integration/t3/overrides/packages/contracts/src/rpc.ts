@@ -2455,6 +2455,10 @@ const WsSubscribeResourceTelemetryRpc = Rpc.make(WS_METHODS.subscribeResourceTel
   stream: true,
 });
 
+export class PaperkiteRpcClientSignals extends RpcMiddleware.Service<PaperkiteRpcClientSignals>()(
+  "paperkite/contracts/RpcClientSignals",
+) {}
+
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
   "t3/contracts/RpcScopeAuthorization",
   { error: EnvironmentAuthorizationError },
@@ -2586,7 +2590,7 @@ const WsForgeRpcGroup = RpcGroup.make(
   WsSourceControlStarRpc,
 ).middleware(RpcFeatureAvailability);
 
-export const WsRpcGroup = RpcGroup.make(
+const WsBaseRpcGroup = RpcGroup.make(
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,
   WsGuestShareCreateRpc,
@@ -2755,18 +2759,26 @@ export const WsRpcGroup = RpcGroup.make(
   .merge(WsGitRpcGroup)
   .merge(WsPeerRpcGroup)
   .merge(WsWorkspaceAdmissionRpcGroup)
-  .merge(WsForgeRpcGroup)
-  .middleware(RpcScopeAuthorization);
+  .merge(WsForgeRpcGroup);
 
-// The full native group remains SDK compatibility; the product exposes no Git/forge operations.
-export const PaperkiteWsRpcGroup = WsRpcGroup.omit(
+export const WsRpcGroup = WsBaseRpcGroup.middleware(RpcScopeAuthorization);
+
+// The native group stays SDK-compatible; the product omits Git, forge, peer and relay operations.
+export const PaperkiteWsRpcGroup = WsBaseRpcGroup.omit(
+  ...[...WsPeerRpcGroup.requests.values()].map((rpc) => rpc._tag),
+  WS_METHODS.cloudGetRelayClientStatus,
+  WS_METHODS.cloudInstallRelayClient,
   ...[...WsGitRpcGroup.requests.values()].map((rpc) => rpc._tag),
   ...[...WsPullRequestRpcGroup.requests.values()].map((rpc) => rpc._tag),
   ...[...WsForgeRpcGroup.requests.values()].map((rpc) => rpc._tag),
   WS_METHODS.workspaceTaskFolder,
   WS_METHODS.serverPrepareTriage,
-).merge(
-  RpcGroup.make(WsProjectsCreateNewRpc, WsWorkspaceScanFoldersRpc)
-    .middleware(RpcFeatureAvailability)
-    .middleware(RpcScopeAuthorization),
-);
+  WS_METHODS.subscribeAuthAccess,
+  WS_METHODS.guestShareCreate,
+)
+  .merge(
+    RpcGroup.make(WsProjectsCreateNewRpc, WsWorkspaceScanFoldersRpc).middleware(
+      RpcFeatureAvailability,
+    ),
+  )
+  .middleware(PaperkiteRpcClientSignals);

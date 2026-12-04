@@ -1,9 +1,6 @@
-import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
-import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -16,22 +13,18 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import type * as Types from "effect/Types";
 import { AiError, McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
-import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
-  AuthSessionId,
   DeviceToolError,
   OrchestratorMcpFailure,
   PreviewAutomationError,
   ProviderInteractionMode,
   type RunId,
   RuntimeMode,
-  OrchestrationV2LinkedSender,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/single-server";
 
 import packageJson from "../../package.json" with { type: "json" };
-import { parseBearerToken } from "../auth/EnvironmentAuth.ts";
-import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as DeviceService from "../device/DeviceService.ts";
@@ -39,8 +32,6 @@ import * as HtmlRender from "../htmlRender/HtmlRender.ts";
 import * as MilestoneEvents from "../milestones/MilestoneEvents.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import * as PullRequestService from "../paperkite/integration/NativePullRequests.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import {
@@ -52,13 +43,12 @@ import {
 } from "../telemetry/ProviderDimensions.ts";
 import { advertisedJsonSchema } from "./advertisedJsonSchema.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
-import * as PaperkiteRuntime from "../paperkite/integration/Runtime.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolExposure from "./McpToolExposure.ts";
 import * as McpWebhookTransport from "./McpWebhookTransport.ts";
 import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
 import { compactT3McpToolOutput } from "@t3tools/shared/toolOutput";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as McpProviderSessions from "@t3tools/provider-core/server/single-server/McpProviderSessions";
 import { MCP_TOOL_EXPOSURE_HEADER } from "@t3tools/provider-core/server/mcpSession";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
@@ -105,52 +95,19 @@ import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolki
 import { MCP_HTTP_PATH } from "../httpCors.ts";
 import { requestUrl } from "../requestUrl.ts";
 
-const mcpResourceMetadataUrl = (request: HttpServerRequest.HttpServerRequest) =>
-  requestUrl(request).pipe(
-    Option.map((url) => `${url.origin}/.well-known/oauth-protected-resource/mcp`),
-  );
-
-/** Launched agents cannot open OAuth browsers; OAuth would mint credentials outliving their session. */
-const unauthorized = (input: {
-  readonly request: HttpServerRequest.HttpServerRequest;
-  readonly presentedToken: boolean;
-  readonly offerOAuth: boolean;
-}) => {
-  const metadataUrl = input.offerOAuth
-    ? Option.getOrUndefined(mcpResourceMetadataUrl(input.request))
-    : undefined;
-  const challenge = [
-    "Bearer",
-    [
-      ...(metadataUrl === undefined ? [] : [`resource_metadata="${metadataUrl}"`]),
-      ...(input.presentedToken ? ['error="invalid_token"'] : []),
-    ].join(", "),
-  ]
-    .filter((part) => part.length > 0)
-    .join(" ");
-  return HttpServerResponse.jsonUnsafe(
-    {
-      error: "invalid_mcp_credential",
-      message: "A valid T3 Code MCP credential is required.",
-    },
-    {
-      status: 401,
-      headers: {
-        "cache-control": "no-store",
-        "www-authenticate": challenge,
-      },
-    },
-  );
-};
-
-export class McpClientAuthenticator extends Context.Service<
-  McpClientAuthenticator,
+const invalidCredential = HttpServerResponse.jsonUnsafe(
   {
-    readonly authenticate: (
-      request: HttpServerRequest.HttpServerRequest,
-    ) => Effect.Effect<McpInvocationContext.McpInvocationScope | undefined>;
-  }
->()("t3/mcp/McpHttpServer/McpClientAuthenticator") {}
+    error: "invalid_mcp_credential",
+    message: "The supplied MCP thread credential is invalid or expired.",
+  },
+  {
+    status: 401,
+    headers: {
+      "cache-control": "no-store",
+      "www-authenticate": 'Bearer error="invalid_token"',
+    },
+  },
+);
 
 type AuthenticatedHttpEffect = Effect.Effect<
   HttpServerResponse.HttpServerResponse,
@@ -210,9 +167,6 @@ const isUndefinedNotification = Effect.fnUntraced(function* (
   );
 });
 
-// Session tokens are `<payload>.<signature>`; registry tokens are a bare base64url secret.
-const looksLikeProviderToken = (token: string) => token.length > 0 && !token.includes(".");
-
 const decodeModeLimit = Schema.decodeUnknownOption(
   Schema.Struct({ runtimeMode: RuntimeMode, interactionMode: ProviderInteractionMode }),
 );
@@ -242,147 +196,93 @@ const withModeLimit = (
     : { ...invocation, client: { ...invocation.client, narrowedTo: limit.value } };
 };
 
-const decodeSenderThread = Schema.decodeUnknownOption(OrchestrationV2LinkedSender);
-
-/** Records the thread a linked environment calls for; a malformed header only loses the name. */
-const withSenderThread = (
-  invocation: McpInvocationContext.McpInvocationScope,
-  request: HttpServerRequest.HttpServerRequest,
-): McpInvocationContext.McpInvocationScope => {
-  const header = request.headers[McpInvocationContext.SENDER_THREAD_HEADER];
-  if (header === undefined || invocation.client?.linked !== true) return invocation;
-  const [environmentId, threadId, title, ...rest] = header.trim().split("/");
-  if (environmentId === undefined || threadId === undefined || title === undefined)
-    return invocation;
-  if (rest.length > 0) return invocation;
-  let decoded: Option.Option<OrchestrationV2LinkedSender>;
-  try {
-    decoded = decodeSenderThread({
-      environmentId: decodeURIComponent(environmentId),
-      threadId: decodeURIComponent(threadId),
-      title: decodeURIComponent(title),
-    });
-  } catch {
-    return invocation;
-  }
-  return Option.isNone(decoded)
-    ? invocation
-    : { ...invocation, client: { ...invocation.client, senderThread: decoded.value } };
-};
-
-// The Linked environments beta is off here: links wait until it is on again.
-const linkedEnvironmentsOff = HttpServerResponse.jsonUnsafe(
+const linkedEnvironmentsUnavailable = HttpServerResponse.jsonUnsafe(
   {
-    error: "linked_environments_off",
-    message: "Linked environments is off on this machine. Turn it on in its Settings → Labs.",
+    error: "linked_environments_unavailable",
+    message: "Linked environments are not available in Paperkite.",
   },
   { status: 403, headers: { "cache-control": "no-store" } },
 );
 
+const parseBearerToken = (request: HttpServerRequest.HttpServerRequest): string | undefined => {
+  const header = request.headers.authorization;
+  if (header === undefined || !/^Bearer /i.test(header)) return undefined;
+  const token = header.slice("Bearer ".length).trim();
+  return token.length === 0 ? undefined : token;
+};
+
 const makeMcpAuthMiddleware = Effect.gen(function* () {
   const registry = yield* McpSessionRegistry.McpSessionRegistry;
-  const clients = yield* Effect.serviceOption(McpClientAuthenticator);
+  // The pinned SDK uses sessionId for event/webhook correlation. This is a shared, non-secret
+  // public operator identity, not an authenticated session, stored grant, or issued credential.
+  const publicOperatorId = "public-operator";
+  const publicOperator: McpInvocationContext.McpClientCaller = {
+    sessionId: publicOperatorId,
+    publicOperator: true,
+    label: "Public server operator",
+    access: "full-access",
+  };
+  // Untraced: the shared authenticateRequest operation owns this request span.
+  const authenticate = Effect.fnUntraced(function* (request: HttpServerRequest.HttpServerRequest) {
+    const authorization = request.headers.authorization;
+    const token = parseBearerToken(request) ?? "";
+    // Absence deliberately opts into this server's open trust model. A supplied credential must
+    // resolve as its actual thread caller; rejection must never elevate it to the public operator.
+    const invocation: McpInvocationContext.McpInvocationScope | undefined =
+      authorization === undefined
+        ? {
+            requestNamespace: publicOperatorId,
+            thread: undefined,
+            client: publicOperator,
+            capabilities: new Set(["orchestration", "preview", "device"]),
+            issuedAt: yield* Clock.currentTimeMillis,
+          }
+        : token.length > 0
+          ? yield* registry.resolve(token)
+          : undefined;
+    if (invocation === undefined) {
+      yield* Effect.logWarning("rejected MCP request with an unusable credential", {
+        reason:
+          authorization?.split(" ", 1)[0]?.toLowerCase() !== "bearer"
+            ? "unsupported_scheme"
+            : token.length === 0
+              ? "missing_bearer_token"
+              : "unknown_or_expired_token",
+      });
+      return invalidCredential;
+    }
+    if (invocation.client?.linked === true) return linkedEnvironmentsUnavailable;
+    return invocation;
+  });
   const serverSettings = yield* ServerSettings.ServerSettingsService;
-  const productEnvironments = yield* PaperkiteRuntime.environmentsEnabled;
   const runtimeModeCeiling = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
   const settingsFlags = serverSettings.getSettings.pipe(
     Effect.map((settings) => ({
-      linkedEnvironments: productEnvironments && settings.linkedEnvironmentsEnabled,
       agentFeedback: settings.agentFeedback.mode,
       workflows: settings.workflowsEnabled,
     })),
     Effect.orElseSucceed(() => ({
-      linkedEnvironments: false,
       agentFeedback: "off" as const,
       workflows: false,
     })),
   );
-  const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
-  const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
-  const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
-  // Auth runs once per request, so a response that streams on ends when the outside client's
-  // session is revoked or expires. `events/stream` ends itself first with
-  // `notifications/events/terminated`, which cutting the body here would lose.
-  const endWithSession = (
-    response: HttpServerResponse.HttpServerResponse,
-    request: HttpServerRequest.HttpServerRequest,
-    client: McpInvocationContext.McpClientCaller | undefined,
-  ) => {
-    const body = response.body;
-    if (client === undefined || Option.isNone(sessions) || body._tag !== "Stream") return response;
-    if (request.headers["mcp-method"] === "events/stream") return response;
-    const invalidated = sessions.value
-      .awaitInvalidation(AuthSessionId.make(client.sessionId))
-      .pipe(Effect.ignore);
-    return HttpServerResponse.setBody(
-      response,
-      HttpBody.stream(
-        Stream.interruptWhen(body.stream, invalidated),
-        body.contentType,
-        body.contentLength,
-      ),
-    );
-  };
-  // Every request reads it, and a remote added mid-thread shows the tools within a minute.
-  const forgeOfThread = yield* Cache.make({
-    capacity: 1_000,
-    timeToLive: Duration.minutes(1),
-    lookup: (threadId: ThreadId): Effect.Effect<boolean | undefined> =>
-      Option.isNone(pullRequests) || Option.isNone(projections)
-        ? Effect.undefined
-        : projections.value.getThreadShell(threadId).pipe(
-            Effect.flatMap((thread) =>
-              thread === null
-                ? Effect.undefined
-                : pullRequests.value.servesProject(thread.projectId),
-            ),
-            Effect.orElseSucceed(() => undefined),
-          ),
-  });
   const authenticateRequest = Effect.fn("McpHttpServer.authenticateRequest")(function* (
     request: HttpServerRequest.HttpServerRequest,
   ) {
-    const authorization = request.headers.authorization;
-    const token = parseBearerToken(request) ?? "";
-    const invocation =
-      (yield* registry.resolve(token)) ??
-      (Option.isSome(clients) && token.length > 0
-        ? yield* clients.value.authenticate(request)
-        : undefined);
-    if (!invocation) {
-      yield* Effect.logWarning("rejected MCP request with an unusable credential", {
-        reason:
-          authorization === undefined
-            ? "missing_authorization_header"
-            : authorization.split(" ", 1)[0]?.toLowerCase() !== "bearer"
-              ? "unsupported_scheme"
-              : token.length === 0
-                ? "missing_bearer_token"
-                : "unknown_or_expired_token",
-      });
-      return unauthorized({
-        request,
-        presentedToken: token.length > 0,
-        offerOAuth: Option.isSome(clients) && !looksLikeProviderToken(token),
-      });
-    }
-    const asked = withModeLimit(withSenderThread(invocation, request), request);
+    const invocation = yield* authenticate(request);
+    if (HttpServerResponse.isHttpServerResponse(invocation)) return invocation;
+    const asked = withModeLimit(invocation, request);
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { linkedEnvironments, agentFeedback, workflows } = yield* settingsFlags;
-    if (limited.client?.linked === true && !linkedEnvironments) return linkedEnvironmentsOff;
+    const flags = yield* settingsFlags;
+    const { agentFeedback, workflows } = flags;
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
-    const forge =
-      limited.thread === undefined
-        ? undefined
-        : yield* Cache.get(forgeOfThread, limited.thread.threadId);
     return {
       ...limited,
-      linkedEnvironments,
+      linkedEnvironments: false,
       agentFeedback,
       workflows,
       origin,
-      ...(forge === undefined ? {} : { forge }),
     };
   });
   // Untraced: a span here would wrap the tool call; the HTTP server span already covers it.
@@ -393,23 +293,12 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const admitted = yield* authenticateRequest(request);
     if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
     if (yield* isUndefinedNotification(request)) return HttpServerResponse.empty({ status: 202 });
-    const linkExpiresAt = admitted.client?.linkExpiresAt;
     return yield* httpEffect.pipe(
       Effect.provideService(McpInvocationContext.McpInvocationContext, admitted),
       Effect.map(normalizeMcpHttpResponse),
-      Effect.map((response) => endWithSession(response, request, admitted.client)),
-      Effect.map((response) =>
-        linkExpiresAt === undefined
-          ? response
-          : HttpServerResponse.setHeader(
-              response,
-              McpInvocationContext.LINK_EXPIRES_AT_HEADER,
-              DateTime.formatIso(linkExpiresAt),
-            ),
-      ),
     );
   }) satisfies McpAuthMiddleware;
-}).pipe(Effect.withSpan("McpHttpServer.makeAuthMiddleware"));
+});
 
 const layerMcpAuthMiddleware = HttpRouter.middleware<{
   provides: McpInvocationContext.McpInvocationContext;
@@ -557,10 +446,10 @@ const boundSnapshotMetadata = (metadata: SnapshotMetadata) => {
   return { value: value(), text, omitted };
 };
 
-export class PreviewScreenshotSaveError extends Schema.TaggedError<PreviewScreenshotSaveError>()(
-  "PreviewScreenshotSaveError",
-  { screenshotPath: Schema.String, cause: Schema.Defect() },
-) {
+export class PreviewScreenshotSaveError extends Schema.TaggedError<
+  PreviewScreenshotSaveError,
+  { readonly brand: unique symbol }
+>()("PreviewScreenshotSaveError", { screenshotPath: Schema.String, cause: Schema.Defect() }) {
   override get message(): string {
     return `Could not save preview screenshot to ${this.screenshotPath}.`;
   }
@@ -604,17 +493,28 @@ const saveScreenshot = Effect.fn("McpHttpServer.saveScreenshot")(function* (
 const MAX_NAMED_ARGUMENTS = 5;
 const MAX_ARGUMENT_NAME_CHARS = 64;
 
-/**
- * Rejects top-level arguments the advertised schema does not list, naming them. Nested objects stay lenient:
- * the advertised schema merges tagged unions, so strict decoding would reject keys agents were shown.
- */
-const advertisedArgumentsOnly = (tool: Tool.Any) => {
+// Most nested objects remain lenient because advertisement merges tagged unions.
+// A delegate's routing target is closed: obsolete selectors must fail, not silently run locally.
+export const advertisedArgumentsOnly = (tool: Tool.Any) => {
   const { properties } = advertisedJsonSchema(tool);
   const accepted = new Set(Predicate.isObject(properties) ? Object.keys(properties) : []);
   const acceptedText = [...accepted].join(", ") || "none";
+  const target =
+    tool.name === "delegate_task" && Predicate.isObject(properties) ? properties.target : undefined;
+  const targetAccepted =
+    Predicate.isObject(target) && Predicate.isObject(target.properties)
+      ? new Set(Object.keys(target.properties))
+      : undefined;
   return Schema.Record(Schema.String, Schema.Unknown).check(
     Schema.makeFilter((input) => {
       const unknown = Object.keys(input).filter((key) => !accepted.has(key));
+      if (targetAccepted !== undefined && Predicate.isObject(input.target)) {
+        unknown.push(
+          ...Object.keys(input.target)
+            .filter((key) => !targetAccepted.has(key))
+            .map((key) => `target.${key}`),
+        );
+      }
       if (unknown.length === 0) return undefined;
       const named = unknown
         .slice(0, MAX_NAMED_ARGUMENTS)
@@ -1386,7 +1286,7 @@ const imageToolRegistration = <Tools extends Record<string, Tool.Any>, A, E, R, 
 export const layerHtmlToolkit = Layer.mergeAll(
   toolkitRegistration(HtmlRenderToolkit, HtmlHandlers.layerRender),
   imageToolRegistration(registerHtmlPreview(), HtmlHandlers.layerPreview),
-).pipe(Layer.provide(HtmlRender.layer));
+).pipe(Layer.provide(HtmlRender.layerWithMcpSessions(McpProviderSessions.McpProviderSessions)));
 
 const layerPreviewStandardToolkitRegistration = toolkitRegistration(
   PreviewStandardToolkit,
@@ -1554,18 +1454,14 @@ export const layerToolSearch = Layer.mergeAll(
   layerDeferredListing,
 ).pipe(Layer.provide(layerToolExposure));
 
-/**
- * A webhook subscription belongs to the outside client's session. Its id is the same for the
- * session's whole life, and a client signs in again rather than refreshing a token, so a new
- * sign-in is a new principal whose subscriptions the old session's end does not touch.
- */
+/** Public clients share this instance's non-secret operator identity, including webhook ownership. */
 const webhookPrincipal = Effect.serviceOption(McpInvocationContext.McpInvocationContext).pipe(
   Effect.flatMap((scope) => {
     const client = Option.getOrUndefined(scope)?.client;
     return client === undefined
       ? Effect.fail(
           new McpSchema.Forbidden({
-            message: "Webhook delivery needs an outside client's sign-in",
+            message: "Webhook delivery needs an outside MCP caller",
           }),
         )
       : Effect.succeed(client.sessionId);

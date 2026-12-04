@@ -1,11 +1,11 @@
+import { type ThreadRef } from "@t3tools/contracts/single-server";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
+  THREAD_JUMP_KEYBINDING_COMMANDS,
   type KeybindingCommand,
   type KeybindingShortcut,
-  MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
-  type ScopedThreadRef,
-  THREAD_JUMP_KEYBINDING_COMMANDS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/single-server";
 import {
   type FilePreviewScroll,
   filePreviewRestoreScrollMessage,
@@ -29,18 +29,17 @@ import {
 } from "@t3tools/shared/keybindings";
 import {
   lazy,
-  type ReactNode,
   Suspense,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { isElectron } from "~/env";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import type { PdfViewState } from "./PdfViewer";
-
 import { useOpenLink } from "~/browser/useOpenLink";
 import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
 import type { ExpandedImagePreview } from "~/components/chat/ExpandedImagePreview";
@@ -48,7 +47,7 @@ import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
 import { shortcutConflictKey } from "~/keybindings";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
-import { primaryServerKeybindingsAtom, serverEnvironment } from "~/state/server";
+import { primaryServerKeybindingsAtom as serverKeybindingsAtom, server } from "~/state/server";
 
 /**
  * The page reports the keys, and a page script can report any key it likes,
@@ -73,10 +72,8 @@ const HTML_RENDER_SHORTCUT_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   ...THREAD_JUMP_KEYBINDING_COMMANDS,
   ...MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
 ]);
-
 export const isPdfPreviewFile = (path: string): boolean =>
   /\.pdf$/i.test(path.split(/[?#]/, 1)[0] ?? "");
-
 const PdfViewer = lazy(() => import("./PdfViewer"));
 
 // The document stays mounted while each revision gets a fresh PDF.js document.
@@ -84,10 +81,15 @@ function PdfDocument(props: {
   src: string;
   title: string;
   documentKey: string;
-  threadRef: ScopedThreadRef | undefined;
+  threadRef: ThreadRef | undefined;
   actions?: ReactNode;
 }) {
-  const [view, setView] = useState<PdfViewState>({ page: 0, offset: 0, zoom: null, left: 0 });
+  const [view, setView] = useState<PdfViewState>({
+    page: 0,
+    offset: 0,
+    zoom: null,
+    left: 0,
+  });
   return (
     <PdfDocumentRevision
       key={props.documentKey}
@@ -109,7 +111,7 @@ function PdfDocumentRevision(props: {
   positionKey: string;
   initialView: PdfViewState;
   onViewChange: (view: PdfViewState) => void;
-  threadRef: ScopedThreadRef | undefined;
+  threadRef: ThreadRef | undefined;
   actions?: ReactNode;
 }) {
   const [src] = useState(props.src);
@@ -137,7 +139,9 @@ function PdfDocumentRevision(props: {
         initialView={props.initialView}
         onViewChange={props.onViewChange}
         onOpenLink={(url, event) => {
-          void openLink(url, { event }).catch((cause: unknown) => console.error(cause));
+          void openLink(url, {
+            event,
+          }).catch((cause: unknown) => console.error(cause));
         }}
         actions={props.actions}
       />
@@ -154,7 +158,7 @@ export function BrowserDocumentFrame(props: {
   readonly title: string;
   readonly pdf: boolean;
   readonly htmlRender?: boolean;
-  readonly threadRef?: ScopedThreadRef | undefined;
+  readonly threadRef?: ThreadRef | undefined;
   /** Stable resource identity and revision; defaults to src for callers that reload on URL changes. */
   readonly documentKey?: string | undefined;
   /** Resource identity without its revision, so PDF reloads can retain the reading position. */
@@ -189,12 +193,10 @@ export function BrowserDocumentFrame(props: {
     />
   );
 }
-
 interface FileDocumentRevision {
   readonly key: string;
   readonly src: string;
 }
-
 interface FileDocumentFrames {
   readonly shown: FileDocumentRevision;
   readonly next: FileDocumentRevision | null;
@@ -204,7 +206,12 @@ interface FileDocumentFrames {
 const showRevision =
   (next: FileDocumentRevision) =>
   (current: FileDocumentFrames): FileDocumentFrames =>
-    current.next === next ? { shown: next, next: null } : current;
+    current.next === next
+      ? {
+          shown: next,
+          next: null,
+        }
+      : current;
 
 // A page whose load never fires (a stalled subresource) must not pin the previous revision.
 const FILE_DOCUMENT_SWAP_TIMEOUT_MS = 5_000;
@@ -218,14 +225,22 @@ function FileDocument(props: {
   readonly title: string;
 }) {
   const [frames, setFrames] = useState<FileDocumentFrames>(() => ({
-    shown: { key: props.documentKey, src: props.src },
+    shown: {
+      key: props.documentKey,
+      src: props.src,
+    },
     next: null,
   }));
   if ((frames.next ?? frames.shown).key !== props.documentKey) {
     setFrames({
       shown: frames.shown,
       next:
-        frames.shown.key === props.documentKey ? null : { key: props.documentKey, src: props.src },
+        frames.shown.key === props.documentKey
+          ? null
+          : {
+              key: props.documentKey,
+              src: props.src,
+            },
     });
   }
   const { next } = frames;
@@ -272,7 +287,9 @@ function FileDocument(props: {
             src={revision.src}
             title={props.title}
             className="absolute inset-0 size-full border-0"
-            style={{ backgroundColor: "Canvas" }}
+            style={{
+              backgroundColor: "Canvas",
+            }}
             sandbox="allow-scripts allow-forms allow-popups allow-downloads"
             inert={revision === next}
             aria-hidden={revision === next ? true : undefined}
@@ -302,7 +319,7 @@ export function HtmlRenderDocument(props: {
   readonly src: string;
   readonly title: string;
   readonly className?: string;
-  readonly threadRef?: ScopedThreadRef | undefined;
+  readonly threadRef?: ThreadRef | undefined;
   readonly onContentHeight?: (height: number) => void;
   /** Keeps the page's scrollIntoView calls from scrolling the host, for frames inline in the chat. */
   readonly containScroll?: boolean | undefined;
@@ -322,10 +339,8 @@ export function HtmlRenderDocument(props: {
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts the current theme to the sandboxed iframe's window
   useEffect(postTheme, [theme]);
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const environmentKeybindings = useAtomValue(
-    serverEnvironment.configValueAtom(props.threadRef?.environmentId ?? null),
-  )?.keybindings;
+  const keybindings = useAtomValue(serverKeybindingsAtom);
+  const environmentKeybindings = useAtomValue(server.configValueAtom)?.keybindings;
   // Replay only Cmd/Ctrl chords exclusive to allowed commands regardless of when; live resolution could
   // otherwise type in the composer.
   const mac = isMacPlatform(navigator.platform);
@@ -362,7 +377,14 @@ export function HtmlRenderDocument(props: {
   const isShortcut = useEffectEvent(
     (key: NonNullable<ReturnType<typeof readHtmlRenderKeyDown>>) => {
       const matches = (shortcut: HtmlRenderShortcut) =>
-        matchesKeybindingShortcut(key, { ...shortcut, modKey: false }, navigator.platform);
+        matchesKeybindingShortcut(
+          key,
+          {
+            ...shortcut,
+            modKey: false,
+          },
+          navigator.platform,
+        );
       const allowed = shortcuts.filter(matches);
       return (
         allowed.length > 0 &&
@@ -374,15 +396,25 @@ export function HtmlRenderDocument(props: {
     },
   );
   const openLink = useOpenLink(props.threadRef);
-  const open = useEffectEvent((url: string, modifiers: { metaKey: boolean; ctrlKey: boolean }) => {
-    if (modifiers.metaKey || modifiers.ctrlKey) {
-      void readLocalApi()
-        ?.shell.openExternal(url)
-        .catch((cause: unknown) => console.error(cause));
-      return;
-    }
-    void openLink(url, { event: modifiers }).catch((cause: unknown) => console.error(cause));
-  });
+  const open = useEffectEvent(
+    (
+      url: string,
+      modifiers: {
+        metaKey: boolean;
+        ctrlKey: boolean;
+      },
+    ) => {
+      if (modifiers.metaKey || modifiers.ctrlKey) {
+        void readLocalApi()
+          ?.shell.openExternal(url)
+          .catch((cause: unknown) => console.error(cause));
+        return;
+      }
+      void openLink(url, {
+        event: modifiers,
+      }).catch((cause: unknown) => console.error(cause));
+    },
+  );
   const { onFullscreenChange } = props;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reports fullscreen to the parent while the image viewer is open, and clears it on unmount
   useEffect(() => {
@@ -410,14 +442,21 @@ export function HtmlRenderDocument(props: {
     if (key !== undefined) {
       if (isShortcut(key)) {
         frame.dispatchEvent(
-          new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true }),
+          new KeyboardEvent("keydown", {
+            ...key,
+            bubbles: true,
+            cancelable: true,
+          }),
         );
       }
       return;
     }
     const imageRequest = readHtmlRenderImageRequest(event.data);
     if (imageRequest !== undefined) {
-      setExpandedImage({ images: [...imageRequest.images], index: imageRequest.index });
+      setExpandedImage({
+        images: [...imageRequest.images],
+        index: imageRequest.index,
+      });
     }
   });
   // Attach at commit because a fast page may post its initial height before passive effects run.
@@ -450,7 +489,13 @@ export function HtmlRenderDocument(props: {
         }}
         // Match the blank document's scheme to avoid dark-mode white flashes, then follow the app after load.
         className={cn("border-0 scheme-light", props.className)}
-        style={loaded ? { colorScheme: theme.appearance } : undefined}
+        style={
+          loaded
+            ? {
+                colorScheme: theme.appearance,
+              }
+            : undefined
+        }
       />
       {expandedImage !== null ? (
         <ExpandedImageDialog preview={expandedImage} onClose={() => setExpandedImage(null)} />

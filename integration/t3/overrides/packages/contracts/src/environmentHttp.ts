@@ -773,14 +773,14 @@ const EnvironmentOrchestrationThreadHistoryErrors = [
   EnvironmentInternalError,
 ] as const;
 
-class EnvironmentOrchestrationHttpApi extends HttpApiGroup.make("orchestration")
+const PublicEnvironmentOrchestrationHttpApi = HttpApiGroup.make("orchestration")
   .add(
     HttpApiEndpoint.get("shellSnapshot", "/api/orchestration/shell", {
       headers: OrchestrationProtocolHeaders,
       query: EnvironmentOrchestrationShellSnapshotQuery,
       success: [OrchestrationV2ShellHttpSnapshot, OrchestrationV2ShellResumable],
       error: EnvironmentOrchestrationSnapshotErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.get("threadSnapshot", "/api/orchestration/threads/:threadId", {
@@ -788,7 +788,7 @@ class EnvironmentOrchestrationHttpApi extends HttpApiGroup.make("orchestration")
       params: EnvironmentOrchestrationThreadSnapshotParams,
       success: OrchestrationV2ThreadDetailSnapshot,
       error: EnvironmentOrchestrationThreadSnapshotErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.get("threadTranscript", "/api/orchestration/threads/:threadId/transcript", {
@@ -796,7 +796,7 @@ class EnvironmentOrchestrationHttpApi extends HttpApiGroup.make("orchestration")
       params: EnvironmentOrchestrationThreadSnapshotParams,
       success: OrchestrationV2ThreadTranscript,
       error: [EnvironmentRequestInvalidError, ...EnvironmentOrchestrationThreadSnapshotErrors],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.get("threadBoundedSnapshot", "/api/orchestration/threads/:threadId/bounded", {
@@ -805,7 +805,7 @@ class EnvironmentOrchestrationHttpApi extends HttpApiGroup.make("orchestration")
       query: EnvironmentOrchestrationThreadBoundedSnapshotQuery,
       success: OrchestrationV2ThreadBoundedSnapshot,
       error: EnvironmentOrchestrationThreadSnapshotErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.get("threadHistoryPage", "/api/orchestration/threads/:threadId/history", {
@@ -814,16 +814,20 @@ class EnvironmentOrchestrationHttpApi extends HttpApiGroup.make("orchestration")
       query: EnvironmentOrchestrationThreadHistoryQuery,
       success: OrchestrationV2ThreadHistoryPage,
       error: EnvironmentOrchestrationThreadHistoryErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
-  ) {}
+    }),
+  );
 
-class EnvironmentProjectsHttpApi extends HttpApiGroup.make("projects")
+class EnvironmentOrchestrationHttpApi extends PublicEnvironmentOrchestrationHttpApi.middleware(
+  EnvironmentAuthenticatedAuth,
+) {}
+
+const PublicEnvironmentProjectsHttpApi = HttpApiGroup.make("projects")
   .add(
     HttpApiEndpoint.get("snapshot", "/api/projects", {
       headers: OptionalBearerHeaders,
       success: ProjectSnapshot,
       error: EnvironmentProjectSnapshotErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("mutate", "/api/projects/mutate", {
@@ -831,10 +835,14 @@ class EnvironmentProjectsHttpApi extends HttpApiGroup.make("projects")
       payload: ProjectMutation,
       success: Project,
       error: EnvironmentProjectMutationErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
-  ) {}
+    }),
+  );
 
-class EnvironmentPullRequestsHttpApi extends HttpApiGroup.make("pullRequests").add(
+class EnvironmentProjectsHttpApi extends PublicEnvironmentProjectsHttpApi.middleware(
+  EnvironmentAuthenticatedAuth,
+) {}
+
+const PublicEnvironmentPullRequestsHttpApi = HttpApiGroup.make("pullRequests").add(
   HttpApiEndpoint.post("diff", "/api/pull-requests/diff", {
     headers: OptionalBearerHeaders,
     payload: PullRequestDiffInput,
@@ -846,7 +854,11 @@ class EnvironmentPullRequestsHttpApi extends HttpApiGroup.make("pullRequests").a
       EnvironmentScopeRequiredError,
       EnvironmentInternalError,
     ],
-  }).middleware(EnvironmentAuthenticatedAuth),
+  }),
+);
+
+class EnvironmentPullRequestsHttpApi extends PublicEnvironmentPullRequestsHttpApi.middleware(
+  EnvironmentAuthenticatedAuth,
 ) {}
 
 export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<EnvironmentVoiceBodyLimit>()(
@@ -854,13 +866,13 @@ export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<Environ
   { error: EnvironmentRequestInvalidError },
 ) {}
 
-export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
+const PublicEnvironmentVoiceHttpApi = HttpApiGroup.make("voice")
   .add(
     HttpApiEndpoint.get("cloudKeys", "/api/voice/cloud/keys", {
       headers: OptionalBearerHeaders,
       success: CloudSpeechKeys,
       error: EnvironmentScopedOperationErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("setCloudKey", "/api/voice/cloud/:provider/key", {
@@ -873,7 +885,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       }),
       success: HttpApiSchema.NoContent,
       error: EnvironmentScopedOperationErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     // Public catalog; carries no credential and no audio.
@@ -881,7 +893,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       headers: OptionalBearerHeaders,
       success: CloudSpeechModels,
       error: [...EnvironmentScopedOperationErrors, CloudSpeechError],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("transcribeCloud", "/api/voice/cloud/:provider/transcribe", {
@@ -895,23 +907,21 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
         EnvironmentRequestInvalidError,
         CloudSpeechError,
       ],
-    })
-      .middleware(EnvironmentVoiceBodyLimit)
-      .middleware(EnvironmentAuthenticatedAuth),
+    }).middleware(EnvironmentVoiceBodyLimit),
   )
   .add(
     HttpApiEndpoint.get("status", "/api/voice/status", {
       headers: OptionalBearerHeaders,
       success: EnvironmentSpeechStatus,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("prepareModel", "/api/voice/models/prepare", {
       headers: OptionalBearerHeaders,
       success: Schema.Void,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.get("models", "/api/voice/models", {
@@ -919,7 +929,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       query: { benchmarks: Schema.optionalKey(Schema.Literal("1")) },
       success: EnvironmentSpeechModels,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("downloadModel", "/api/voice/models/download", {
@@ -927,7 +937,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: EnvironmentSpeechModelRequest,
       success: EnvironmentSpeechModelDownload,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("selectModel", "/api/voice/models/select", {
@@ -935,7 +945,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: EnvironmentSpeechModelRequest,
       success: EnvironmentSpeechModels,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("cancelModelDownload", "/api/voice/models/cancel", {
@@ -943,7 +953,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: EnvironmentSpeechModelRequest,
       success: EnvironmentSpeechModels,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("removeModel", "/api/voice/models/remove", {
@@ -951,7 +961,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: EnvironmentSpeechModelRequest,
       success: EnvironmentSpeechModels,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("linkModels", "/api/voice/models/link", {
@@ -959,7 +969,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: EnvironmentSpeechModelLinkRequest,
       success: EnvironmentSpeechModels,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("updateAcceleration", "/api/voice/acceleration", {
@@ -967,7 +977,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: EnvironmentSpeechAccelerationRequest,
       success: EnvironmentSpeechStatus,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("updateModelUnloadTimeout", "/api/voice/model-unload-timeout", {
@@ -975,7 +985,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: EnvironmentSpeechModelUnloadTimeoutRequest,
       success: EnvironmentSpeechStatus,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
+    }),
   )
   .add(
     HttpApiEndpoint.post("transcribe", "/api/voice/transcribe", {
@@ -983,9 +993,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
       success: EnvironmentSpeechTranscriptionResult,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    })
-      .middleware(EnvironmentVoiceBodyLimit)
-      .middleware(EnvironmentAuthenticatedAuth),
+    }).middleware(EnvironmentVoiceBodyLimit),
   )
   .add(
     HttpApiEndpoint.post("postProcess", "/api/voice/post-process", {
@@ -993,8 +1001,13 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: EnvironmentSpeechPostProcessingRequest,
       success: EnvironmentSpeechPostProcessingResult,
       error: EnvironmentScopedOperationErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
-  ) {}
+    }),
+  );
+
+/** @public Original authenticated native voice group, retaining auth middleware, scoped errors and body limits. */
+export class EnvironmentVoiceHttpApi extends PublicEnvironmentVoiceHttpApi.middleware(
+  EnvironmentAuthenticatedAuth,
+) {}
 
 class EnvironmentConnectHttpApi extends HttpApiGroup.make("connect")
   .add(
@@ -1114,3 +1127,12 @@ export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentConnectHttpApi)
   .add(EnvironmentWebhooksHttpApi)
   .add(EnvironmentPeerLinkHttpApi) {}
+
+// Native authenticated schemas above remain SDK-compatible; the product is intentionally public.
+export class PaperkiteEnvironmentHttpApi extends HttpApi.make("environment")
+  .add(EnvironmentMetadataHttpApi)
+  .add(PublicEnvironmentOrchestrationHttpApi)
+  .add(PublicEnvironmentPullRequestsHttpApi)
+  .add(PublicEnvironmentProjectsHttpApi)
+  .add(PublicEnvironmentVoiceHttpApi)
+  .add(EnvironmentWebhooksHttpApi) {}

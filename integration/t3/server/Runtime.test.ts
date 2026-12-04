@@ -5,24 +5,17 @@ import * as Ref from "effect/Ref";
 import type { RuntimeStatus } from "@paperkite/contracts/runtime";
 import * as Runtime from "./Runtime.ts";
 
-const proof: RuntimeStatus = {
-  application: "paperkite",
-  upstreamCommit: "fixture",
-  profile: "proof",
+const proof = Runtime.status("proof");
+const settlementDenied: RuntimeStatus = {
+  ...proof,
   capabilities: {
+    ...proof.capabilities,
     threadSettlement: false,
-    pullRequests: false,
-    git: false,
-    pairing: false,
-    environments: false,
-    github: false,
-    sourceControl: false,
-    issues: false,
   },
 };
 
 it.effect(
-  "rejects every explicit settlement mutation but leaves unrelated native commands available",
+  "an explicitly denied policy rejects settlement without blocking unrelated commands",
   () =>
     Effect.gen(function* () {
       for (const type of ["thread.settle", "thread.auto-settle", "thread.unsettle"]) {
@@ -34,7 +27,28 @@ it.effect(
         }
       }
       yield* Runtime.requireCommand("thread.create");
-    }).pipe(Effect.provideService(Runtime.Profile, proof)),
+    }).pipe(Effect.provideService(Runtime.Profile, settlementDenied)),
+);
+
+it.effect.each(["proof", "native"] as const)(
+  "%s supports settlement commands and constructs its worker without Git or PR services",
+  (profile) =>
+    Effect.gen(function* () {
+      const status = Runtime.status(profile);
+      expect(status.capabilities.threadSettlement).toBe(true);
+      expect(status.capabilities.git).toBe(false);
+      expect(status.capabilities.pullRequests).toBe(false);
+      for (const type of ["thread.settle", "thread.auto-settle", "thread.unsettle"]) {
+        yield* Runtime.requireCommand(type);
+      }
+      const starts = yield* Ref.make(0);
+      yield* Layer.build(
+        Runtime.whenSettlementEnabled(
+          Layer.effectDiscard(Ref.update(starts, (count) => count + 1)),
+        ),
+      ).pipe(Effect.scoped);
+      expect(yield* Ref.get(starts)).toBe(1);
+    }).pipe(Effect.provideService(Runtime.Profile, Runtime.status(profile))),
 );
 
 it.effect("does not construct the disabled worker, and starts the enabled native worker once", () =>
@@ -206,7 +220,7 @@ it.effect("rejects direct Git calls and workspace launches before side effects",
   }).pipe(Effect.provideService(Runtime.Profile, proof)),
 );
 
-it.effect("refuses peer RPCs and does not build excluded background workers", () =>
+it.effect("refuses peer RPCs and guest commands without side effects or excluded workers", () =>
   Effect.gen(function* () {
     for (const method of [
       "peerLinks.names",
@@ -219,6 +233,25 @@ it.effect("refuses peer RPCs and does not build excluded background workers", ()
         feature: "environments",
       });
     }
+    const mutations = yield* Ref.make(0);
+    for (const type of [
+      "thread.guest-share.open",
+      "thread.guest-share.redeem",
+      "thread.guest-share.close",
+      "thread.guest-message.submit",
+      "thread.guest-message.dismiss",
+    ]) {
+      expect(
+        yield* Runtime.requireCommand(type).pipe(
+          Effect.andThen(Ref.update(mutations, (n) => n + 1)),
+          Effect.flip,
+        ),
+      ).toMatchObject({
+        _tag: "EnvironmentFeatureUnavailableError",
+        feature: "environments",
+      });
+    }
+    expect(yield* Ref.get(mutations)).toBe(0);
     expect(yield* Runtime.requirePairing.pipe(Effect.flip)).toMatchObject({
       _tag: "EnvironmentFeatureUnavailableError",
       feature: "pairing",

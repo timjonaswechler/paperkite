@@ -7,7 +7,7 @@ import {
   ProviderInstanceId,
   type RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/single-server";
 import { subagentResultForRun } from "@t3tools/provider-core/server/subagentProjection";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -26,8 +26,6 @@ import { ThreadIssueService } from "../paperkite/integration/IssueServices.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as WorkflowAgentLinks from "./WorkflowAgentLinks.ts";
 import {
   isProjectPath,
   launchOnContinue,
@@ -52,7 +50,6 @@ const make = Effect.gen(function* () {
   const providers = yield* ProviderRegistry.ProviderRegistry;
   const settings = yield* ServerSettings.ServerSettingsService;
   const digest = yield* Digest.Digest;
-  const linked = yield* WorkflowAgentLinks.make;
   const forge = yield* WorkflowForge;
   const threadIssues = yield* Effect.serviceOption(ThreadIssueService);
   // A tracker that is down must not cost the step its agent.
@@ -95,13 +92,6 @@ const make = Effect.gen(function* () {
       ),
       Effect.ignore,
     );
-  const here = yield* ServerEnvironment.ServerEnvironment.pipe(
-    Effect.flatMap((environment) => environment.getEnvironmentId),
-  );
-  /** The linked environment a step names, or nothing when it names this one. */
-  const elsewhere = (environment: string | undefined) =>
-    environment === here ? undefined : environment;
-
   // Thread, message and command ids all derive from the step's key, so a start that is asked for
   // again after a crash finds the turn it already started.
   const idOf = Effect.fn("WorkflowAgentThreads.idOf")(function* (key: string) {
@@ -150,8 +140,6 @@ const make = Effect.gen(function* () {
         });
       }
       const id = yield* idOf(input.key);
-      const environment = elsewhere(input.environment);
-      if (environment !== undefined) return yield* linked.start(input, environment, id, here);
       const commandId = CommandId.make(id);
       const messageId = MessageId.make(id);
       const outputSchema =
@@ -226,7 +214,7 @@ const make = Effect.gen(function* () {
           initialMessage: { messageId, text: input.prompt, attachments: [], ...outputSchema },
           createdBy: "system",
           creationSource: "server",
-          workflowRun: { environmentId: here, ...input.origin },
+          workflowRun: input.origin,
         })
         .pipe(Effect.mapError(failed("Could not start the thread")));
       const run = launched.projection.runs.find(
@@ -241,8 +229,6 @@ const make = Effect.gen(function* () {
       return { threadId: launched.threadId, turnId: run.id };
     }),
     result: Effect.fn("WorkflowAgentThreads.result")(function* (turn, options) {
-      const environment = elsewhere(turn.environment);
-      if (environment !== undefined) return yield* linked.result(turn, environment, options);
       const threadId = ThreadId.make(turn.threadId);
       const shell = yield* threads
         .getThreadShell(threadId)
@@ -315,9 +301,6 @@ const make = Effect.gen(function* () {
       }
     }),
     interrupt: Effect.fn("WorkflowAgentThreads.interrupt")(function* (target) {
-      const environment = elsewhere(target.environment);
-      if (environment !== undefined)
-        return yield* linked.interrupt(target.threadId, environment, target.turnId);
       const thread = target.threadId;
       const threadId = ThreadId.make(thread);
       const shell = yield* threads

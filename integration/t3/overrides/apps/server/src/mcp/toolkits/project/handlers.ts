@@ -7,7 +7,7 @@ import {
   ProjectId,
   type Project as ProjectRecord,
   type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/single-server";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";

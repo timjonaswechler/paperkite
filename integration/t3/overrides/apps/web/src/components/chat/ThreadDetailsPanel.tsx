@@ -1,15 +1,12 @@
-import type {
-  EditorId,
-  EnvironmentId,
-  ProjectId,
-  ProjectScript,
-  ResolvedKeybindingsConfig,
-  ThreadId,
-} from "@t3tools/contracts";
-
-import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
+import type { EditorId } from "@t3tools/contracts/single-server";
+import type { ProjectId } from "@t3tools/contracts/single-server";
+import type { ProjectScript } from "@t3tools/contracts/single-server";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/single-server";
+import type { ThreadId } from "@t3tools/contracts/single-server";
+import type { ComposerThreadTarget } from "../../composerDraftStore";
+import type { DraftId } from "../../composerDraftStore";
+import type { EnvMode } from "../../paperkite/WorkspacePresentation";
 import { useT3ProjectFileScripts } from "../../hooks/useT3ProjectFileScripts";
-import type { EnvMode, EnvironmentOption } from "../BranchToolbar.logic";
 import ProjectScriptsControl, {
   type NewProjectScriptInput,
   type ProjectScriptActionResult,
@@ -38,13 +35,11 @@ import {
   THREAD_DETAILS_PANEL_LABEL_CLASS,
 } from "./threadDetailsPanelStyles";
 import { Menu, MenuPopup } from "../ui/menu";
-
 interface ThreadDetailsPanelProps extends Pick<
   ComponentProps<typeof ThreadDetailsCard>,
   "anchor" | "handle"
 > {
   forceNewWorktree?: boolean;
-  environmentId: EnvironmentId;
   threadId: ThreadId;
   projectId: ProjectId;
   worktreePath: string | null;
@@ -63,11 +58,6 @@ interface ThreadDetailsPanelProps extends Pick<
   isGitRepo: boolean;
   /** False when no worktree can come from this folder, so it offers no workspace modes. */
   offersWorkspaceModes: boolean;
-  envLocked: boolean;
-  availableEnvironments: readonly EnvironmentOption[];
-  autoEnvironmentLabel?: string | undefined;
-  onAutoEnvironment?: (() => void) | undefined;
-  onEnvironmentChange?: (environmentId: EnvironmentId) => void;
   onEnvModeChange: (mode: EnvMode) => void;
   envMode: EnvMode;
   activeThreadBranchOverride?: string | null;
@@ -86,18 +76,21 @@ interface ThreadDetailsPanelProps extends Pick<
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
 }
-
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const visible = useClientSettings(resolveThreadDetailsVisibility);
   const gt = useGT();
-  const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
   const fileScripts = useT3ProjectFileScripts(
-    props.environmentId,
     props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
   );
   return (
     <ThreadDetailsCard
-      threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
+      threadRef={{
+        threadId: props.threadId,
+      }}
       anchor={props.anchor}
       handle={props.handle}
       contentKey={THREAD_DETAILS_ITEMS.filter((item) => visible[item.id])
@@ -119,7 +112,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         )
           return;
         event.preventDefault();
-        setMenuPosition({ x: event.clientX, y: event.clientY });
+        setMenuPosition({
+          x: event.clientX,
+          y: event.clientY,
+        });
       }}
     >
       {(density) => {
@@ -143,7 +139,6 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                     {show.openIn ? (
                       <OpenInPicker
                         keybindings={props.keybindings}
-                        environmentId={props.environmentId}
                         availableEditors={props.availableEditors}
                         openInCwd={props.gitCwd}
                         enableShortcut={props.openInShortcutEnabled}
@@ -153,7 +148,6 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
 
                     {show.scripts && props.activeProjectScripts ? (
                       <ProjectScriptsControl
-                        environmentId={props.environmentId}
                         displayMode="panel"
                         scripts={props.activeProjectScripts}
                         fileScripts={fileScripts}
@@ -169,19 +163,15 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               ) : null}
 
               {density === "full" && !props.draftId && visible.servers ? (
-                <ThreadServersPanel environmentId={props.environmentId} threadId={props.threadId} />
+                <ThreadServersPanel threadId={props.threadId} />
               ) : null}
 
               {density === "full" && !props.draftId && visible.automations ? (
-                <ThreadAutomationsPanel
-                  environmentId={props.environmentId}
-                  threadId={props.threadId}
-                />
+                <ThreadAutomationsPanel threadId={props.threadId} />
               ) : null}
 
               {density === "full" && !props.draftId && (visible.lineage || visible.sideChats) ? (
                 <ThreadRelationshipsPanel
-                  environmentId={props.environmentId}
                   threadId={props.threadId}
                   showLineage={visible.lineage}
                   showSideChats={visible.sideChats}
@@ -203,7 +193,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   panel
                   onClick={(event) => {
                     const rect = event.currentTarget.getBoundingClientRect();
-                    setMenuPosition({ x: rect.left, y: rect.bottom });
+                    setMenuPosition({
+                      x: rect.left,
+                      y: rect.bottom,
+                    });
                   }}
                 >
                   <SlidersHorizontalIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />

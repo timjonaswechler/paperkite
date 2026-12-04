@@ -26,6 +26,8 @@ Ein fehlgeschlagener Versuch wird nur in diesem Branch zurückgenommen: vorherig
 
 Die verwendeten unveränderten T3-Module stammen nach dem Pinwechsel aus dem neuen Stand. Kein manuelles Übertragen ihrer Implementierung ist nötig. Ersetzte Dateien bleiben dagegen unsere Wartungsverantwortung. Die Hashprüfung erzwingt deren erneute Prüfung; sie löst Konflikte nicht selbst.
 
+Bewusst entfernte Produktfunktionen können in `removals` aus der Komposition genommen werden. Jeder Eintrag braucht Begründung, Upstream-Commit und Original-SHA-256; Vendor bleibt unverändert. Der Updateplan verlangt bei geänderten Originalen (`review-removal`) oder entfallenen Dateien (`removed-upstream`) eine neue Entscheidung. Das Zurückziehen einer Entfernung stellt die Upstream-Datei wieder her: Aufrufer und Produktgrenzen deshalb gemeinsam prüfen, nicht nur Diagnosen zählen.
+
 Die nötigen Ersetzungen einschließlich Begründung und Original-Hash stehen in [composition.json](../../integration/t3/composition.json). Der begrenzte Quellkompositionsnachweis zwischen `d7ae1e17915c40602e7eb47dce27a6a36167f4c4` und `43a0e74fb97672caed8b92fc38fc832bda4a5628` übernimmt geänderte native Dateien bytegleich und erhält die sieben Overrides. Unabhängige und kollidierende Änderungen am Override werden zusätzlich mit Git-Fixtures geprüft. Das ist kein vollständiger Anwendungsbuild oder Laufzeitvergleich beider Pins und kein Nachweis langfristiger Kompatibilität. Die verbleibenden Abnahmelücken stehen im [Arbeitsstand](../internals/architecture.md#9-arbeitsstand-von-schritt-3).
 
 ## Späterer Ausstieg

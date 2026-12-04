@@ -1,64 +1,53 @@
 import {
   AuthOrchestrationOperateScope,
-  EnvironmentId,
   ProjectId,
   ThreadId,
   type AuthEnvironmentScope,
   type EditorId,
-  type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
-import { act, render } from "../../test/render";
+import { act } from "../../test/render";
+import { renderWithNetwork as render } from "../../test/w02NetworkRender";
+import { makeServerConfig } from "../../test/fakeServer";
+import type { ServerConfig } from "@t3tools/contracts/single-server";
 import { useRightPanelStore } from "../rightPanelStore";
 
 const state = vi.hoisted(() => ({
   allowed: true,
   listeners: new Set<() => void>(),
   openEditor: vi.fn(),
-  link: vi.fn(),
-  unlink: vi.fn(),
   search: vi.fn(),
   choose: vi.fn(),
   openFile: vi.fn(),
   openExternal: vi.fn(),
   copy: vi.fn(),
-  pullRequests: [] as ThreadPullRequestLink[],
 }));
 
 vi.mock(import("../state/use-atom-query-runner"), async (original) => ({
   ...(await original()),
   useAtomQueryRunner: (() => state.search) as never,
 }));
-vi.mock(import("../state/use-atom-command"), async (original) => {
-  const { threadEnvironment } = await import("../state/threads");
-  return {
-    ...(await original()),
-    useAtomCommand: ((command: unknown) =>
-      command === threadEnvironment.linkPullRequest
-        ? state.link
-        : command === threadEnvironment.unlinkPullRequest
-          ? state.unlink
-          : state.openEditor) as never,
-  };
-});
+vi.mock(import("../state/use-atom-command"), async (original) => ({
+  ...(await original()),
+  useAtomCommand: (() => state.openEditor) as never,
+}));
 vi.mock(import("../state/session"), async (original) => {
   const { useSyncExternalStore } = await import("react");
-  const readEnvironmentScope = (id: EnvironmentId | null, scope: AuthEnvironmentScope) =>
-    id !== null &&
-    (scope !== AuthOrchestrationOperateScope || id !== threadRef.environmentId || state.allowed);
+  const readServerScope = (scope: AuthEnvironmentScope) =>
+    scope !== AuthOrchestrationOperateScope || state.allowed;
   return {
     ...(await original()),
-    readEnvironmentScope,
-    useEnvironmentScope: (id: EnvironmentId | null, scope: AuthEnvironmentScope) =>
+    readServerScope,
+    useServerScope: (scope: AuthEnvironmentScope) =>
       useSyncExternalStore(
         (listener) => {
           state.listeners.add(listener);
           return () => state.listeners.delete(listener);
         },
-        () => readEnvironmentScope(id, scope),
+        () => readServerScope(scope),
       ),
   };
 });
@@ -68,20 +57,13 @@ vi.mock(import("../state/server"), async (original) => {
   const config = Atom.make(() => serverConfig);
   return {
     ...actual,
-    serverEnvironment: { ...actual.serverEnvironment, configValueAtom: (() => config) as never },
-    environmentServerConfigsAtom: Atom.make(
-      () => new Map([[threadRef.environmentId, serverConfig]]),
-    ) as never,
+    serverConfigAtom: config,
+    server: { ...actual.server, configValueAtom: config },
   };
 });
 vi.mock(import("../state/entities"), async (original) => ({
   ...(await original()),
-  readThreadShell: (() => ({ pullRequests: state.pullRequests })) as never,
-  useProjects: (() => [{ id: projectId, environmentId: threadRef.environmentId }]) as never,
-}));
-vi.mock(import("../remoteOpen"), async (original) => ({
-  ...(await original()),
-  useRemoteOpenResolution: () => ({ state: { mode: "local-exec" }, isResolved: true }) as never,
+  useProjects: (() => [{ id: projectId }]) as never,
 }));
 vi.mock(import("../hooks/useLocalStorage"), async (original) => ({
   ...(await original()),
@@ -97,45 +79,27 @@ vi.mock(import("../localApi"), async (original) => ({
     }) as never,
 }));
 vi.mock(import("../env"), async (original) => ({ ...(await original()), isElectron: true }));
-vi.mock(import("@t3tools/client-runtime/change-request-links"), async (original) => ({
-  ...(await original()),
-  resolvePullRequestPreviewTarget: () => null,
-  findProjectForChangeRequest: ((projects: readonly { id: ProjectId }[]) => projects[0]) as never,
-}));
 
 import ChatMarkdown from "./ChatMarkdown";
 import { MarkdownFileLink } from "./chat/MarkdownFileLink";
 
 const threadRef = {
-  environmentId: EnvironmentId.make("selected"),
   threadId: ThreadId.make("thread"),
 };
 const projectId = ProjectId.make("project");
-const linkedPullRequest: ThreadPullRequestLink = {
-  host: "github.com",
-  repository: "example/repo",
-  number: 42,
-  url: "https://github.com/example/repo/pull/42",
-  source: "manual",
-  linkedAt: "2026-09-08T00:00:00.000Z",
-  snapshot: null,
-  stack: null,
-};
-const serverConfig = {
+const pullRequestUrl = "https://github.com/example/repo/pull/42";
+const serverConfig: ServerConfig = {
+  ...makeServerConfig(),
   availableEditors: ["vscode", "file-manager"] as readonly EditorId[],
   shellRevealInFileManager: true,
-  shellRevealInFileManagerKind: "xdg-open",
-  environment: { platform: { os: "linux" }, capabilities: {} },
+  shellRevealInFileManagerKind: "files",
 };
 
 function setup() {
   using stack = new DisposableStack();
   state.allowed = true;
   state.listeners.clear();
-  state.pullRequests = [];
   state.openEditor.mockReset().mockResolvedValue(AsyncResult.success(undefined));
-  state.link.mockReset().mockResolvedValue(AsyncResult.success(undefined));
-  state.unlink.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.search.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
   state.choose.mockReset().mockResolvedValue(null);
   state.openFile.mockReset();
@@ -259,17 +223,15 @@ it.each(["link-to-thread", "unlink-from-thread"])(
   "never offers or executes the retired %s action, regardless of host permissions",
   async (action) => {
     using _setup = setup();
-    state.pullRequests = action === "unlink-from-thread" ? [linkedPullRequest] : [];
-    const command = action === "link-to-thread" ? state.link : state.unlink;
     state.choose.mockResolvedValue(action);
-    await using screen = await renderMarkdown(`[Review](${linkedPullRequest.url})`);
+    await using screen = await renderMarkdown(`[Review](${pullRequestUrl})`);
     await screen.openContextMenu();
     expect(offeredActions()).not.toContain(action);
-    expect(command).not.toHaveBeenCalled();
+    expect(state.openEditor).not.toHaveBeenCalled();
     await setAllowed(false);
     await screen.openContextMenu();
     expect(offeredActions()).not.toContain(action);
-    expect(command).not.toHaveBeenCalled();
+    expect(state.openEditor).not.toHaveBeenCalled();
   },
 );
 
@@ -277,7 +239,6 @@ it("preserves keyboard activation of a file-options button", async () => {
   using _setup = setup();
   await using screen = await render(
     <MarkdownFileLink
-      environmentId={null}
       href="readme.md"
       targetPath="readme.md"
       iconPath="readme.md"
@@ -287,7 +248,6 @@ it("preserves keyboard activation of a file-options button", async () => {
       copyMarkdown="[Readme](readme.md)"
       theme="dark"
       onOpenInPanel={vi.fn()}
-      resolveDragPath={async () => "/work/readme.md"}
       resolveCopyPaths={async () => ({ relativePath: "readme.md", fullPath: "/work/readme.md" })}
       openInEditorMenuLabel="Open in editor"
     />,

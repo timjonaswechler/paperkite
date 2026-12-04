@@ -1,9 +1,7 @@
-import type { ContextMenuItem } from "@t3tools/contracts";
+import type { ContextMenuItem } from "@t3tools/contracts/single-server";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { msg } from "gt-react";
-
 import { m, type MessageResolver } from "../i18n/messages";
-
 export type ThreadActionMenuId =
   | "find"
   | "filter-by-project"
@@ -21,16 +19,13 @@ export type ThreadActionMenuId =
   | "rename"
   | "regenerate-title"
   | "mark-unread"
-  | "share-guest"
   | "copy"
   | "copy-path"
   | "copy-thread"
   | "copy-thread-id"
   | "archive"
   | "delete";
-
 export type DraftActionMenuId = "copy" | "copy-path" | "project-settings" | "discard";
-
 export function buildDraftActionMenuItems(
   options: {
     readonly hasPath: boolean;
@@ -41,14 +36,22 @@ export function buildDraftActionMenuItems(
   return [
     {
       id: "copy",
-      label: resolve(msg("Copy", { $context: "submenu of things to copy" })),
+      label: resolve(
+        msg("Copy", {
+          $context: "submenu of things to copy",
+        }),
+      ),
       icon: "copy",
       disabled: !options.hasPath,
       children: options.hasPath
         ? [
             {
               id: "copy-path" as const,
-              label: resolve(msg("Path", { $context: "copy the file path" })),
+              label: resolve(
+                msg("Path", {
+                  $context: "copy the file path",
+                }),
+              ),
               icon: "folder",
             },
           ]
@@ -72,7 +75,6 @@ export function buildDraftActionMenuItems(
     },
   ];
 }
-
 export interface ThreadActionMenuState {
   readonly canOperate: boolean;
   readonly canFind?: boolean;
@@ -110,27 +112,39 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "find",
     "project-settings",
     "mark-unread",
-    "share-guest",
     "copy",
     "copy-path",
     "copy-thread",
     "copy-thread-id",
   ].includes(action);
 }
-
 export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = m,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canFind
-      ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
+      ? [
+          {
+            id: "find" as const,
+            label: resolve(msg("Find in thread")),
+            icon: "text-search",
+          },
+        ]
       : []),
     ...(state.supports.pinning
       ? [
           state.isPinned
-            ? { id: "unpin" as const, label: resolve(msg("Unpin thread")), icon: "pin-off" }
-            : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
+            ? {
+                id: "unpin" as const,
+                label: resolve(msg("Unpin thread")),
+                icon: "pin-off",
+              }
+            : {
+                id: "pin" as const,
+                label: resolve(msg("Pin thread")),
+                icon: "pin",
+              },
         ]
       : []),
     ...(state.supports.settlement
@@ -141,16 +155,28 @@ export function buildThreadActionMenuItems(
                 label: resolve(msg("Un-settle thread")),
                 icon: "circle-check",
               }
-            : { id: "settle" as const, label: resolve(msg("Settle thread")), icon: "circle-check" },
+            : {
+                id: "settle" as const,
+                label: resolve(msg("Settle thread")),
+                icon: "circle-check",
+              },
         ]
       : []),
     ...(state.supports.snooze
       ? [
           state.isSnoozed
-            ? { id: "unsnooze" as const, label: resolve(msg("Wake thread")), icon: "clock" }
+            ? {
+                id: "unsnooze" as const,
+                label: resolve(msg("Wake thread")),
+                icon: "clock",
+              }
             : {
                 id: "snooze" as const,
-                label: resolve(msg("Snooze", { $context: "verb, snooze the thread" })),
+                label: resolve(
+                  msg("Snooze", {
+                    $context: "verb, snooze the thread",
+                  }),
+                ),
                 icon: "clock",
                 disabled: !state.canSnoozeNow,
                 children: [
@@ -188,10 +214,13 @@ export function buildThreadActionMenuItems(
         ]
       : []),
     ...(state.hasCompletedRun && !state.isRunning
-      ? [{ id: "mark-unread" as const, label: resolve(msg("Mark unread")), icon: "mail-open" }]
-      : []),
-    ...(state.canShareWithGuest
-      ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest")), icon: "user-plus" }]
+      ? [
+          {
+            id: "mark-unread" as const,
+            label: resolve(msg("Mark unread")),
+            icon: "mail-open",
+          },
+        ]
       : []),
     ...(state.projectFilter
       ? [
@@ -199,7 +228,11 @@ export function buildThreadActionMenuItems(
             id: "filter-by-project" as const,
             label: state.projectFilter.isActive
               ? resolve(msg("Show all projects"))
-              : resolve(msg("Filter by {project}", { project: state.projectFilter.label })),
+              : resolve(
+                  msg("Filter by {project}", {
+                    project: state.projectFilter.label,
+                  }),
+                ),
             icon: "folder-tree",
           },
         ]
@@ -218,7 +251,11 @@ export function buildThreadActionMenuItems(
               },
               {
                 id: "auto-settle:disabled" as const,
-                label: resolve(msg("Never", { $context: "auto-settle never" })),
+                label: resolve(
+                  msg("Never", {
+                    $context: "auto-settle never",
+                  }),
+                ),
                 checked: !state.autoSettleEnabled,
               },
             ],
@@ -227,24 +264,44 @@ export function buildThreadActionMenuItems(
       : []),
     {
       id: "copy",
-      label: resolve(msg("Copy", { $context: "submenu of things to copy" })),
+      label: resolve(
+        msg("Copy", {
+          $context: "submenu of things to copy",
+        }),
+      ),
       icon: "copy",
       separatorBefore: true,
       children: [
         {
           id: "copy-path",
-          label: resolve(msg("Path", { $context: "copy the file path" })),
+          label: resolve(
+            msg("Path", {
+              $context: "copy the file path",
+            }),
+          ),
           icon: "folder",
         },
         {
           id: "copy-thread",
-          label: resolve(msg("Thread", { $context: "copy the thread contents" })),
+          label: resolve(
+            msg("Thread", {
+              $context: "copy the thread contents",
+            }),
+          ),
           icon: "message-square",
         },
-        { id: "copy-thread-id", label: resolve(msg("Thread ID")), icon: "hash" },
+        {
+          id: "copy-thread-id",
+          label: resolve(msg("Thread ID")),
+          icon: "hash",
+        },
       ],
     },
-    { id: "project-settings", label: resolve(msg("Project settings")), icon: "settings" },
+    {
+      id: "project-settings",
+      label: resolve(msg("Project settings")),
+      icon: "settings",
+    },
     {
       id: "archive",
       label: resolve(msg("Archive thread")),
@@ -254,7 +311,11 @@ export function buildThreadActionMenuItems(
     },
     {
       id: "delete",
-      label: resolve(msg("Delete", { $context: "verb, delete the thread" })),
+      label: resolve(
+        msg("Delete", {
+          $context: "verb, delete the thread",
+        }),
+      ),
       destructive: true,
       icon: "trash",
     },
@@ -267,7 +328,12 @@ export function buildThreadActionMenuItems(
               ...item,
               disabled: true,
               ...(item.children
-                ? { children: item.children.map((child) => ({ ...child, disabled: true })) }
+                ? {
+                    children: item.children.map((child) => ({
+                      ...child,
+                      disabled: true,
+                    })),
+                  }
                 : {}),
             }
           : item,

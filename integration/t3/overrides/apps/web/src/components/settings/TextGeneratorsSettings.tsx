@@ -1,35 +1,38 @@
 import {
-  type EnvironmentId,
   isSecretReference,
   type ProviderInstanceId,
   type SecretReference,
   type ServerProvider,
   TextGeneratorConfig,
   type TextGeneratorModel,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/single-server";
 import { pickModelSelection } from "@t3tools/shared/model";
-import { AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
+import { AsyncResult } from "effect/reactivity";
+
 import * as Schema from "effect/Schema";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { CheckIcon, MoreVertical, PlusIcon, ServerIcon } from "lucide-react";
 import { useState } from "react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
-
-import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import {
+  usePrimarySettings as useServerSettings,
+  useUpdatePrimarySettings as useUpdateServerSettings,
+} from "../../hooks/useSettings";
+import { getTextGenerationModelOptionsByInstance } from "../../modelSelection";
 import {
   checkTextGeneratorConfig,
-  rereadTextGeneratorModels,
   nextTextGeneratorId,
   refreshTextGeneratorModels,
+  rereadTextGeneratorModels,
   testTextGeneratorModel,
-  useTextGenerationTargets,
-  useTextGeneratorModels,
   TEXT_GENERATOR_PRESETS,
-  type TextGeneratorPreset,
   textGeneratorBrand,
   textGeneratorDisplayName,
+  type TextGeneratorPreset,
+  useTextGenerationTargets,
+  useTextGeneratorModels,
 } from "../../textGenerators";
-import { getTextGenerationModelOptionsByInstance } from "../../modelSelection";
+
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import {
@@ -42,8 +45,7 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { RefreshIcon } from "../ui/refresh-icon";
-import { toastManager } from "../ui/toast";
+
 import {
   Dialog,
   DialogDescription,
@@ -54,28 +56,28 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Label } from "../ui/label";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { RefreshIcon } from "../ui/refresh-icon";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
+import { toastManager } from "../ui/toast";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup, WizardSteps } from "../ui/wizard";
 import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
-import { useSearchableSetting } from "./settingsSearch";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME, SettingsRow, SettingsSection } from "./settingsLayout";
-
+import { useSearchableSetting } from "./settingsSearch";
 const decodeTextGenerator = Schema.decodeUnknownOption(TextGeneratorConfig);
-
-type Saved = { readonly id: ProviderInstanceId; readonly config: TextGeneratorConfig };
+type Saved = {
+  readonly id: ProviderInstanceId;
+  readonly config: TextGeneratorConfig;
+};
 type Editing = Saved | "new";
-
 /** Rows that list, add, edit, and remove one environment's text generators. */
 export function TextGeneratorsSettings({
-  environmentId,
   environmentLabel,
   providers,
   readOnly,
 }: {
-  readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly readOnly: boolean;
@@ -83,8 +85,8 @@ export function TextGeneratorsSettings({
   const setting = useSearchableSetting();
   const gt = useGT();
   const messages = useMessages();
-  const settings = useEnvironmentSettings(environmentId);
-  const updateSettings = useUpdateEnvironmentSettings(environmentId);
+  const settings = useServerSettings();
+  const updateSettings = useUpdateServerSettings();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [removing, setRemoving] = useState<ProviderInstanceId | null>(null);
   const [viewing, setViewing] = useState<Saved | null>(null);
@@ -92,7 +94,6 @@ export function TextGeneratorsSettings({
     [ProviderInstanceId, TextGeneratorConfig]
   >;
   const removingConfig = removing === null ? undefined : settings.textGenerators[removing];
-
   return (
     <>
       <SettingsSection
@@ -182,25 +183,20 @@ export function TextGeneratorsSettings({
       </SettingsSection>
       {editing !== null ? (
         <TextGeneratorWizard
-          environmentId={environmentId}
           editing={editing}
           providers={providers}
           onClose={() => setEditing(null)}
           onSave={(id, config) =>
             updateSettings(
               { textGenerators: { [id]: config } },
-              { onSaved: () => rereadTextGeneratorModels(environmentId, id) },
+              { onSaved: () => rereadTextGeneratorModels(id) },
             )
           }
           newId={(preset) => nextTextGeneratorId(preset.id, settings, providers)}
         />
       ) : null}
       {viewing !== null ? (
-        <TextGeneratorModelsDialog
-          environmentId={environmentId}
-          saved={viewing}
-          onClose={() => setViewing(null)}
-        />
+        <TextGeneratorModelsDialog saved={viewing} onClose={() => setViewing(null)} />
       ) : null}
       <AlertDialog
         open={removingConfig !== undefined}
@@ -245,29 +241,24 @@ export function TextGeneratorsSettings({
     </>
   );
 }
-
 const STEPS = [msg("Connect", { $context: "wizard step" }), msg("Use it")] as const;
-
 /** Text tasks a generator can write, in the order the settings pages show them. */
 const TASKS = [
   { key: "textGenerationModelSelection", label: msg("Thread titles and other generated text") },
   { key: "speechPostProcessingModelSelection", label: msg("Voice transcript cleanup") },
 ] as const;
-
 /**
  * Connect checks the settings by listing the service's models and saves the generator; Use it then
  * shows each text task's model picker, so any of them can switch to it. The key goes once to the
  * environment's secret storage; settings keep only a redaction marker.
  */
 function TextGeneratorWizard({
-  environmentId,
   editing,
   providers,
   onClose,
   onSave,
   newId,
 }: {
-  readonly environmentId: EnvironmentId;
   readonly editing: Editing;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly onClose: () => void;
@@ -281,7 +272,7 @@ function TextGeneratorWizard({
   const [preset, setPreset] = useState(TEXT_GENERATOR_PRESETS[0]!);
   const [baseUrl, setBaseUrl] = useState(existing?.baseUrl ?? preset.baseUrl);
   const [label, setLabel] = useState(existing?.label ?? "");
-  const secretSources = useSecretSources(environmentId);
+  const secretSources = useSecretSources();
   const [keyDraft, setKeyDraft] = useState<string | SecretReference>(
     isSecretReference(existing?.apiKey) ? existing.apiKey : "",
   );
@@ -293,7 +284,6 @@ function TextGeneratorWizard({
   const [savedId, setSavedId] = useState<ProviderInstanceId | null>(
     editing === "new" ? null : editing.id,
   );
-
   // A saved literal key arrives redacted; sending the marker back keeps it.
   const storedKey = typeof existing?.apiKey === "string" ? existing.apiKey : "";
   const apiKey = typeof keyDraft === "string" ? keyDraft.trim() || storedKey : keyDraft;
@@ -315,14 +305,13 @@ function TextGeneratorWizard({
   const name = Option.isSome(config)
     ? textGeneratorDisplayName(config.value, messages)
     : messages(preset.label);
-
   const connect = async () => {
     if (!canConnect || checking) return;
     const id = savedId ?? newId(preset);
     setChecking(true);
     setCheckError(null);
     // The form is disabled while this runs, so the checked config is the one saved below.
-    const result = await checkTextGeneratorConfig(environmentId, id, config.value);
+    const result = await checkTextGeneratorConfig(id, config.value);
     setChecking(false);
     if ("error" in result) {
       setCheckError(result.error);
@@ -333,7 +322,6 @@ function TextGeneratorWizard({
     setModelCount(result.models.length);
     setStep(1);
   };
-
   return (
     <Dialog
       open
@@ -488,7 +476,6 @@ function TextGeneratorWizard({
                 {TASKS.map((task) => (
                   <TextGenerationTaskPicker
                     key={task.key}
-                    environmentId={environmentId}
                     providers={providers}
                     settingKey={task.key}
                     label={messages(task.label)}
@@ -528,26 +515,22 @@ function TextGeneratorWizard({
     </Dialog>
   );
 }
-
 /** One text task's model, saved as it changes, with every text generation target to pick from. */
 function TextGenerationTaskPicker({
-  environmentId,
   providers,
   settingKey,
   label,
 }: {
-  readonly environmentId: EnvironmentId;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly settingKey: (typeof TASKS)[number]["key"];
   readonly label: string;
 }) {
-  const settings = useEnvironmentSettings(environmentId);
-  const updateSettings = useUpdateEnvironmentSettings(environmentId);
+  const settings = useServerSettings();
+  const updateSettings = useUpdateServerSettings();
   const own = settings[settingKey];
   // Source control and voice follow the text generation model until they get their own.
   const selection = own ?? settings.textGenerationModelSelection;
   const targets = useTextGenerationTargets({
-    environmentId,
     settings,
     providers: providers.filter((provider) => provider.supportsTextGeneration !== false),
     projectId: null,
@@ -564,11 +547,7 @@ function TextGenerationTaskPicker({
   const shown = result?.key === testKey ? result : null;
   const test = async () => {
     setTesting(true);
-    const error = await testTextGeneratorModel(
-      environmentId,
-      selection.instanceId,
-      selection.model,
-    );
+    const error = await testTextGeneratorModel(selection.instanceId, selection.model);
     setTesting(false);
     setResult({ key: testKey, error });
   };
@@ -594,7 +573,6 @@ function TextGenerationTaskPicker({
       </div>
       <div className="justify-self-end">
         <ProviderModelPicker
-          environmentId={environmentId}
           activeInstanceId={selection.instanceId}
           model={selection.model}
           lockedProvider={null}
@@ -637,7 +615,6 @@ function TextGenerationTaskPicker({
     </>
   );
 }
-
 /** Searchable models; selectable when `onSelect` is given. */
 function TextGeneratorModelList({
   models,
@@ -717,25 +694,22 @@ function TextGeneratorModelList({
     </div>
   );
 }
-
 /** A saved generator's models, with a refresh that asks the API again. */
 function TextGeneratorModelsDialog({
-  environmentId,
   saved,
   onClose,
 }: {
-  readonly environmentId: EnvironmentId;
   readonly saved: Saved;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
   const name = textGeneratorDisplayName(saved.config, messages);
-  const result = useTextGeneratorModels(environmentId, saved.id, saved.config);
+  const result = useTextGeneratorModels(saved.id, saved.config);
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
-    const outcome = await refreshTextGeneratorModels(environmentId, saved.id);
+    const outcome = await refreshTextGeneratorModels(saved.id);
     setRefreshing(false);
     if ("error" in outcome) {
       toastManager.add({

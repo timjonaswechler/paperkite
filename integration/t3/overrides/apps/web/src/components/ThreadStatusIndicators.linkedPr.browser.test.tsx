@@ -1,20 +1,14 @@
-import { EnvironmentId, type ThreadPullRequestLink } from "@t3tools/contracts";
+import type { ThreadPullRequestLink } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
-import { render } from "../../test/render";
+import { renderWithNetwork as render } from "../../test/w02NetworkRender";
 import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
 import { makeThreadFixture } from "../test-fixtures";
 import { ThreadRowLeadingStatus } from "./ThreadStatusIndicators";
 
-const environmentId = EnvironmentId.make("environment-test");
-
 vi.mock(import("../state/entities"), async (original) => ({
   ...(await original()),
   useProject: () => null,
-  useServerConfigs: (() =>
-    new Map([
-      [environmentId, { environment: { capabilities: { threadPullRequests: true } } }],
-    ])) as never,
 }));
 
 it("keeps palette PR badges absent across restored linked-snapshot changes", async () => {
@@ -40,7 +34,6 @@ it("keeps palette PR badges absent across restored linked-snapshot changes", asy
     <AppAtomRegistryProvider>
       <ThreadRowLeadingStatus
         thread={makeThreadFixture({
-          environmentId,
           linkedPullRequest: null,
           branchPullRequest: null,
           pullRequests: [pullRequest],

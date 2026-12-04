@@ -1,0 +1,132 @@
+import { ThreadRef } from "@t3tools/contracts/single-server";
+import { threadKey as threadRefKey } from "@t3tools/client-runtime/single-server/references";
+import {
+  ChatFileAttachment,
+  INCOGNITO_BROWSER_PROFILE_ID,
+  PreviewSessionSnapshot,
+} from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+
+import { resolveStorage } from "./lib/storage";
+import { randomUUID } from "./lib/utils";
+import { type RightPanelSurface } from "./rightPanelStore";
+
+export type ClosedView =
+  | {
+      kind: "panel-tab";
+      threadRef: ThreadRef;
+      surface: Exclude<RightPanelSurface, { kind: "terminal" }>;
+    }
+  | { kind: "browser"; threadRef: ThreadRef; snapshot: PreviewSessionSnapshot };
+
+export type ClosedViewEntry = ClosedView & { id: string };
+
+interface ClosedViewStoreState {
+  entries: ClosedViewEntry[];
+  remember: (view: ClosedView) => string;
+  defer: (id: string) => void;
+  remove: (id: string) => void;
+}
+
+const sameTarget = (entry: ClosedViewEntry, view: ClosedView): boolean => {
+  if (entry.kind !== view.kind || threadRefKey(entry.threadRef) !== threadRefKey(view.threadRef)) {
+    return false;
+  }
+  switch (entry.kind) {
+    case "panel-tab":
+      return view.kind === "panel-tab" && entry.surface.id === view.surface.id;
+    case "browser":
+      return view.kind === "browser" && entry.snapshot.tabId === view.snapshot.tabId;
+  }
+};
+
+const isPersistentView = (entry: ClosedViewEntry) =>
+  entry.kind !== "browser" || entry.snapshot.profileId !== INCOGNITO_BROWSER_PROFILE_ID;
+
+const isThreadRef = Schema.is(ThreadRef);
+const isSnapshot = Schema.is(PreviewSessionSnapshot);
+const isAttachment = Schema.is(ChatFileAttachment);
+
+const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
+  const view = entry as ClosedViewEntry | null;
+  if (!view || typeof view.id !== "string" || !isThreadRef(view.threadRef)) return false;
+  if (view.kind === "browser") return isSnapshot(view.snapshot);
+  if (view.kind !== "panel-tab") return false;
+  const surface = view.surface;
+  if (!surface || typeof surface.id !== "string") return false;
+  switch (surface.kind) {
+    case "diff":
+    case "files":
+      return surface.id === surface.kind;
+    case "preview":
+      return surface.resourceId === null || typeof surface.resourceId === "string";
+    case "file":
+      return (
+        typeof surface.relativePath === "string" &&
+        (surface.revealLine === null || Number.isSafeInteger(surface.revealLine)) &&
+        Number.isSafeInteger(surface.revealRequestId) &&
+        (surface.attachment === undefined || isAttachment(surface.attachment))
+      );
+    case "device":
+      return (
+        (surface.title === undefined || typeof surface.title === "string") &&
+        (surface.target === undefined ||
+          (surface.target !== null &&
+            typeof surface.target.hostId === "string" &&
+            typeof surface.target.deviceId === "string" &&
+            typeof surface.target.name === "string" &&
+            (surface.target.platform === "ios" || surface.target.platform === "android")))
+      );
+    case "thread":
+      return typeof surface.threadId === "string" && surface.id === `thread:${surface.threadId}`;
+    default:
+      return false;
+  }
+};
+
+export const useClosedViewStore = create<ClosedViewStoreState>()(
+  persist(
+    (set) => ({
+      entries: [],
+      remember: (view) => {
+        const id = randomUUID();
+        set((state) => ({
+          entries: [
+            { ...view, id },
+            ...state.entries.filter((entry) => !sameTarget(entry, view)),
+          ].slice(0, 20),
+        }));
+        return id;
+      },
+      defer: (id) =>
+        set((state) => {
+          const entry = state.entries.find((entry) => entry.id === id);
+          return entry
+            ? { entries: [...state.entries.filter((entry) => entry.id !== id), entry] }
+            : state;
+        }),
+      remove: (id) =>
+        set((state) => ({ entries: state.entries.filter((entry) => entry.id !== id) })),
+    }),
+    {
+      name: "paperkite:single-server-v2:closed-views:v1",
+      storage: createJSONStorage(() =>
+        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
+      ),
+      version: 1,
+      merge: (persisted, current) => {
+        const entries = (persisted as Partial<Pick<ClosedViewStoreState, "entries">> | null)
+          ?.entries;
+        return {
+          ...current,
+          entries: Array.isArray(entries)
+            ? entries.filter(isClosedViewEntry).filter(isPersistentView)
+            : [],
+        };
+      },
+      partialize: ({ entries }) => ({ entries: entries.filter(isPersistentView) }),
+    },
+  ),
+);

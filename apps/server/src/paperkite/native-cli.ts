@@ -5,8 +5,6 @@ import * as Effect from "effect/Effect";
 import * as Isolation from "./integration/Isolation.ts";
 
 const permitted = new Set([
-  "auth",
-  "pair",
   "thread",
   "project",
   "providers",
@@ -44,7 +42,7 @@ if (import.meta.main) {
     yield* Isolation.resolve(root, home);
     return args[0];
   }).pipe(Effect.provide(NodeServices.layer), Effect.runPromise);
-  if (["auth", "pair", "thread", "project", "providers"].includes(command ?? "")) {
+  if (["thread", "project", "providers"].includes(command ?? "")) {
     const { ignoreMacosTypeOfServiceEinval } = await import("../outboundHttp.ts");
     ignoreMacosTypeOfServiceEinval();
     const { runCli } = await import("../binCli.ts");

@@ -1,35 +1,33 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { type ThreadRef } from "@t3tools/contracts/single-server";
+import type { AnimationEvent } from "react";
+import type { SidebarThreadSummary } from "../types";
+import {
+  threadKey as threadRefKey,
+  threadRef as makeThreadRef,
+} from "@t3tools/client-runtime/single-server/references";
 import { useStableCallback } from "~/hooks/useStableCallback";
-
-import { resolveEnvironmentMachineKind, type ScopedThreadRef } from "@t3tools/contracts";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/single-server";
 import { msg, useGT, useMessages } from "gt-react";
 import { TerminalIcon } from "lucide-react";
 import { m, type MessageResolver } from "../i18n/messages";
-import { useEnvironment, usePrimaryEnvironmentId } from "../state/environments";
+import { useServer } from "../state/environments";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
-
-import type { AnimationEvent } from "react";
 import { cn } from "../lib/utils";
 import { revealThreadTerminal } from "../lib/revealThreadTerminal";
-
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
-
 import { useUiStateStore } from "../uiStateStore";
 import {
   resolveThreadLastVisitedAt,
   resolveThreadStatusPill,
-  type ThreadStatusPill,
   useSidebarRowSubscriptionLease,
+  type ThreadStatusPill,
 } from "./Sidebar.logic";
-
-import type { SidebarThreadSummary } from "../types";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 export interface TerminalStatusIndicator {
   label: string;
   colorClass: string;
   pulse: boolean;
 }
-
 export function terminalStatusFromRunningIds(
   runningTerminalIds: ReadonlyArray<string>,
   resolve: MessageResolver = m,
@@ -43,25 +41,22 @@ export function terminalStatusFromRunningIds(
     pulse: true,
   };
 }
-
 function synchronizeTerminalPulse(event: AnimationEvent<SVGSVGElement>) {
   if (event.animationName !== "status-pulse") return;
-
   for (const animation of event.currentTarget.getAnimations()) {
     if ("animationName" in animation && animation.animationName === "status-pulse") {
       animation.startTime = 0;
     }
   }
 }
-
 export function ThreadTerminalStatusButton({
   threadRef,
   terminalIds,
   onThreadActivate,
 }: {
-  threadRef: ScopedThreadRef;
+  threadRef: ThreadRef;
   terminalIds: readonly string[];
-  onThreadActivate: (threadRef: ScopedThreadRef) => void;
+  onThreadActivate: (threadRef: ThreadRef) => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -70,7 +65,9 @@ export function ThreadTerminalStatusButton({
   const status = terminalStatusFromRunningIds(terminalIds, messages);
   const label = gt(
     "{count, plural, one {{count} terminal process running. Open terminal} other {{count} terminal processes running. Open terminal}}",
-    { count: terminalIds.length },
+    {
+      count: terminalIds.length,
+    },
   );
   return (
     <Tooltip>
@@ -104,7 +101,6 @@ export function ThreadTerminalStatusButton({
     </Tooltip>
   );
 }
-
 function ThreadStatusLabel({
   status,
   compact = false,
@@ -127,16 +123,13 @@ function ThreadStatusLabel({
           }
         >
           <span
-            className={`size-[9px] rounded-full ${status.dotClass} ${
-              status.pulse ? "motion-safe:animate-status-pulse" : ""
-            }`}
+            className={`size-[9px] rounded-full ${status.dotClass} ${status.pulse ? "motion-safe:animate-status-pulse" : ""}`}
           />
         </TooltipTrigger>
         <TooltipPopup side="top">{label}</TooltipPopup>
       </Tooltip>
     );
   }
-
   return (
     <Tooltip>
       <TooltipTrigger
@@ -149,9 +142,7 @@ function ThreadStatusLabel({
         }
       >
         <span
-          className={`h-1.5 w-1.5 rounded-full ${status.dotClass} ${
-            status.pulse ? "motion-safe:animate-status-pulse" : ""
-          }`}
+          className={`h-1.5 w-1.5 rounded-full ${status.dotClass} ${status.pulse ? "motion-safe:animate-status-pulse" : ""}`}
         />
         <span className="hidden md:inline">{label}</span>
       </TooltipTrigger>
@@ -159,16 +150,15 @@ function ThreadStatusLabel({
     </Tooltip>
   );
 }
-
 export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummary }) {
   const { rowRef } = useSidebarRowSubscriptionLease(false);
   // A new ref callback would detach and reattach the row, and each reattach sets lease state.
   const statusRef = useStableCallback((node: HTMLSpanElement | null) =>
     rowRef(node?.parentElement ?? null),
   );
-  const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+  const threadRef = makeThreadRef(thread.id);
   const localLastVisitedAt = useUiStateStore(
-    (state) => state.threadLastVisitedAtById[scopedThreadKey(threadRef)],
+    (state) => state.threadLastVisitedAtById[threadRefKey(threadRef)],
   );
   const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt);
   const threadStatus = resolveThreadStatusPill({
@@ -177,7 +167,6 @@ export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummar
       lastVisitedAt,
     },
   });
-
   return (
     <span
       ref={statusRef}
@@ -187,28 +176,26 @@ export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummar
     </span>
   );
 }
-
 export function ThreadRowTrailingStatus({ thread }: { thread: SidebarThreadSummary }) {
   const gt = useGT();
   const m = useMessages();
   const runningTerminalIds = useThreadRunningTerminalIds({
-    environmentId: thread.environmentId,
     threadId: thread.id,
   });
-  const environment = useEnvironment(thread.environmentId);
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const isRemoteThread = thread.environmentId !== primaryEnvironmentId;
+  const environment = useServer();
+  const isRemoteThread = false;
   const remoteEnvLabel = environment?.label ?? null;
   const threadEnvironmentLabel = isRemoteThread
-    ? (remoteEnvLabel ?? gt("Remote", { $context: "machine location" }))
+    ? (remoteEnvLabel ??
+      gt("Remote", {
+        $context: "machine location",
+      }))
     : null;
   const remoteMachine = resolveEnvironmentMachineKind(environment?.serverConfig ?? null);
   const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds, m);
-
   if (!terminalStatus && !isRemoteThread) {
     return null;
   }
-
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">
       {terminalStatus ? (
@@ -236,7 +223,10 @@ export function ThreadRowTrailingStatus({ thread }: { thread: SidebarThreadSumma
             render={
               <span
                 aria-label={
-                  threadEnvironmentLabel ?? gt("Remote", { $context: "machine location" })
+                  threadEnvironmentLabel ??
+                  gt("Remote", {
+                    $context: "machine location",
+                  })
                 }
                 className="inline-flex items-center justify-center"
               />

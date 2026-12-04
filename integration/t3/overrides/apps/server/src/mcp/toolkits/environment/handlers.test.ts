@@ -1,11 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import {
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  ProviderInstanceId,
-  ThreadId,
-  type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { type OrchestrationV2ThreadShell } from "@t3tools/contracts/single-server";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -13,7 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
-import * as Environment from "../../../environment/ServerEnvironment.ts";
+import * as ServerInfo from "../../../paperkite/ServerInfo.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as Settings from "../../../serverSettings.ts";
@@ -23,7 +18,6 @@ import { liveThreadShell } from "../../McpToolAccess.testkit.ts";
 import * as EnvironmentHandlers from "./handlers.ts";
 import { EnvironmentToolkit } from "./tools.ts";
 
-const environmentId = EnvironmentId.make("environment:preferences");
 const threadId = ThreadId.make("thread:preferences");
 
 it.effect("refuses a preferences update when the caller's turn ends while it waits", () =>
@@ -34,7 +28,6 @@ it.effect("refuses a preferences update when the caller's turn ends while it wai
     const layerDependencies = Layer.mergeAll(
       ThreadCommandExecutor.layer,
       Layer.succeed(McpInvocationContext.McpInvocationContext, {
-        environmentId,
         requestNamespace: "provider:preferences",
         thread: {
           threadId,
@@ -49,9 +42,8 @@ it.effect("refuses a preferences update when the caller's turn ends while it wai
         getThreadShell: () =>
           Ref.get(caller).pipe(Effect.tap(() => Deferred.succeed(checked, undefined))),
       }),
-      Layer.mock(Environment.ServerEnvironment)({
+      Layer.mock(ServerInfo.ServerInfo)({
         getDescriptor: Effect.succeed({
-          environmentId,
           label: "Test",
           platform: { os: "linux", arch: "x64" },
           serverVersion: "0.0.0",

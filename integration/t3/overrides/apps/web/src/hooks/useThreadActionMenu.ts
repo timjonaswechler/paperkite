@@ -1,22 +1,21 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { requestCustomSnooze } from "../components/CustomSnoozeDialog";
-import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
+import { threadRuntimeCanArchive } from "@t3tools/client-runtime/single-server/state/models";
 import {
-  type AtomCommandResult,
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+  type AtomCommandResult,
+} from "@t3tools/client-runtime/single-server/state/runtime";
 import { canSnooze, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
   AuthOrchestrationOperateScope,
-  type ScopedThreadRef,
-  type ThreadId,
   type ContextMenuSource,
-} from "@t3tools/contracts";
+  type ThreadId,
+  type ThreadRef,
+} from "@t3tools/contracts/single-server";
 import { useRouter } from "@tanstack/react-router";
 import { msg } from "gt-react";
-
+import { requestCustomSnooze } from "../components/CustomSnoozeDialog";
 import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.snooze";
 import {
   buildThreadActionMenuItems,
@@ -25,32 +24,23 @@ import {
 } from "../components/threadActionMenu.logic";
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
-import { copyThreadReference } from "../lib/copyThreadReference";
 import { m } from "../i18n/messages";
-import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
-import { threadEnvironment } from "../state/threads";
-import { useOrchestrationCommand } from "../state/use-orchestration-command";
-import { readEnvironmentScope } from "../state/session";
+import { copyThreadReference } from "../lib/copyThreadReference";
+import { threadChipCopyTarget } from "../lib/threadReference";
+import { readLocalApi } from "../localApi";
 import {
-  readEnvironmentServerConfigLoaded,
-  readEnvironmentSupportsAutoSettleOptOut,
+  readServerConfigLoaded,
+  readServerSupportsAutoSettleOptOut,
   readThreadShell,
   useProjects,
 } from "../state/entities";
-import { usePrimaryEnvironmentId } from "../state/environments";
-import { readLocalApi } from "../localApi";
-import { configuredHostedAppUrl } from "../hostedPairing";
-import {
-  deriveLogicalProjectKeyFromSettings,
-  derivePhysicalProjectKey,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
-import { buildPhysicalToLogicalProjectKeyMap } from "../sidebarProjectGrouping";
-import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import { readServerScope } from "../state/session";
+import { threadCommands } from "../state/threads";
+import { useOrchestrationCommand } from "../state/use-orchestration-command";
+
 import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useClientSettings } from "./useSettings";
 import { useThreadActions } from "./useThreadActions";
-
 function failureToast(title: string, error: unknown) {
   toastManager.add(
     stackedThreadToast({
@@ -60,24 +50,15 @@ function failureToast(title: string, error: unknown) {
     }),
   );
 }
-
 export function useThreadActionMenu(input: {
-  readonly threadRef: ScopedThreadRef | null;
+  readonly threadRef: ThreadRef | null;
   readonly projectCwd: string | null;
   readonly onStartRename: () => void;
-  readonly onFind?: ((threadRef: ScopedThreadRef) => void) | undefined;
-  readonly canShareWithGuest: boolean;
+  readonly onFind?: ((threadRef: ThreadRef) => void) | undefined;
 }) {
-  const { threadRef, projectCwd, onStartRename, onFind, canShareWithGuest } = input;
+  const { threadRef, projectCwd, onStartRename, onFind } = input;
   const router = useRouter();
   const projects = useProjects();
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
-  const logicalProjectKeyByPhysicalKey = buildPhysicalToLogicalProjectKeyMap({
-    projects,
-    settings: projectGroupingSettings,
-    primaryEnvironmentId,
-  });
   const {
     settleThread,
     unsettleThread,
@@ -90,20 +71,29 @@ export function useThreadActionMenu(input: {
     deleteThread,
     markThreadUnread,
   } = useThreadActions();
-  const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
+  const regenerateThreadTitle = useOrchestrationCommand(threadCommands.regenerateTitle, {
     reportFailure: false,
   });
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
-  const { copyToClipboard: copyPathToClipboard } = useCopyToClipboard<{ path: string }>({
+  const { copyToClipboard: copyPathToClipboard } = useCopyToClipboard<{
+    path: string;
+  }>({
     onError: (error) => failureToast(m(msg("Failed to copy path")), error),
   });
-  const { copyToClipboard: copyThreadIdToClipboard } = useCopyToClipboard<{ threadId: ThreadId }>({
+  const { copyToClipboard: copyThreadIdToClipboard } = useCopyToClipboard<{
+    threadId: ThreadId;
+  }>({
     onError: (error) => failureToast(m(msg("Failed to copy thread ID")), error),
   });
-
-  const openMenu = (position: { x: number; y: number }, source?: ContextMenuSource) => {
+  const openMenu = (
+    position: {
+      x: number;
+      y: number;
+    },
+    source?: ContextMenuSource,
+  ) => {
     if (threadRef === null) return;
     void (async () => {
       const api = readLocalApi();
@@ -117,18 +107,18 @@ export function useThreadActionMenu(input: {
         return;
       }
       const now = new Date();
-      const configLoaded = readEnvironmentServerConfigLoaded(threadRef.environmentId);
+      const configLoaded = readServerConfigLoaded();
       const supports = {
         settlement: configLoaded,
-        autoSettleOptOut: readEnvironmentSupportsAutoSettleOptOut(threadRef.environmentId),
+        autoSettleOptOut: readServerSupportsAutoSettleOptOut(),
         snooze: configLoaded,
         pinning: configLoaded,
         titleRegeneration: configLoaded,
       };
       const isRegeneratingTitle = thread.titleRegeneration != null;
-      const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId);
+      const snoozePresets = resolveSnoozePresets(now, timestampFormat);
       const items = buildThreadActionMenuItems({
-        canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
+        canOperate: readServerScope(AuthOrchestrationOperateScope),
         canFind: onFind !== undefined,
         projectFilter: null,
         isPinned: thread.pinnedAt != null,
@@ -141,15 +131,20 @@ export function useThreadActionMenu(input: {
         hasCompletedRun: thread.latestRun?.completedAt != null,
         supports,
         snoozePresets,
-        canShareWithGuest,
       });
       const clicked = await settlePromise(() => api.contextMenu.show(items, position, source));
       if (clicked._tag === "Failure" || clicked.value === null) return;
-      const action: ThreadActionMenuId = clicked.value;
-      if (
-        threadActionRequiresOperate(action) &&
-        !readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
-      ) {
+      const findAction = (nodes: typeof items): ThreadActionMenuId | undefined => {
+        for (const item of nodes) {
+          if (item.id === clicked.value) return item.id;
+          const nested = findAction(item.children ?? []);
+          if (nested !== undefined) return nested;
+        }
+        return undefined;
+      };
+      const action = findAction(items);
+      if (action === undefined) return;
+      if (threadActionRequiresOperate(action) && !readServerScope(AuthOrchestrationOperateScope)) {
         failureToast(
           m(msg("Thread action unavailable")),
           new Error(m(msg("This connection cannot change threads."))),
@@ -160,12 +155,7 @@ export function useThreadActionMenu(input: {
         const preset =
           action === "snooze:custom"
             ? await requestCustomSnooze()
-            : pickSnoozePreset(
-                snoozePresets,
-                action.slice("snooze:".length),
-                timestampFormat,
-                threadRef.environmentId,
-              );
+            : pickSnoozePreset(snoozePresets, action.slice("snooze:".length), timestampFormat);
         if (!preset) return;
         const result = await snoozeThread(threadRef, preset.snoozedUntil);
         if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
@@ -187,17 +177,11 @@ export function useThreadActionMenu(input: {
           onFind?.(threadRef);
           return;
         case "project-settings": {
-          const project = projects.find(
-            (candidate) =>
-              candidate.environmentId === thread.environmentId && candidate.id === thread.projectId,
-          );
+          const project = projects.find((candidate) => candidate.id === thread.projectId);
           if (!project) return;
-          const projectKey =
-            logicalProjectKeyByPhysicalKey.get(derivePhysicalProjectKey(project)) ??
-            deriveLogicalProjectKeyFromSettings(project, projectGroupingSettings);
           void router.navigate({
             to: "/projects/$projectKey",
-            params: { projectKey },
+            params: { projectKey: project.id },
           });
           return;
         }
@@ -233,19 +217,13 @@ export function useThreadActionMenu(input: {
         case "regenerate-title": {
           if (isRegeneratingTitle) return;
           const toast = titleRegenerationToast([
-            await regenerateThreadTitle({
-              environmentId: threadRef.environmentId,
-              input: { threadId: threadRef.threadId },
-            }),
+            await regenerateThreadTitle({ threadId: threadRef.threadId }),
           ]);
           if (toast) toastManager.add(toast);
           return;
         }
         case "mark-unread":
           markThreadUnread(threadRef);
-          return;
-        case "share-guest":
-          openGuestShareDialog(threadRef);
           return;
         case "copy-path": {
           const workspacePath = thread.worktreePath ?? projectCwd;
@@ -264,7 +242,7 @@ export function useThreadActionMenu(input: {
         }
         case "copy-thread":
           void copyThreadReference(
-            threadChipCopyTarget(threadRef, thread.title, configuredHostedAppUrl(), m),
+            threadChipCopyTarget(threadRef, thread.title, window.location.origin, m),
           );
           return;
         case "copy-thread-id":
@@ -322,10 +300,8 @@ export function useThreadActionMenu(input: {
       }
     })();
   };
-
   const closeMenu = () => {
     void readLocalApi()?.contextMenu.close();
   };
-
   return { openMenu, closeMenu };
 }

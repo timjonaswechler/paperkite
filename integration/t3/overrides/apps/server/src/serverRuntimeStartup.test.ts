@@ -6,9 +6,8 @@ import {
   ProviderInstanceId,
   ProviderDriverKind,
   CommandId,
-  EnvironmentId,
-  type ServerLifecycleStreamEvent,
 } from "@t3tools/contracts";
+import type { ServerLifecycleStreamEvent } from "@t3tools/contracts/single-server";
 import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 import { HttpServer } from "effect/http";
@@ -24,9 +23,8 @@ import * as Path from "effect/Path";
 
 import * as ServerConfig from "./config.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
-import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as ServiceLauncherClient from "./cloud/serviceLauncherClient.ts";
-import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
+import * as ServerInfo from "./paperkite/ServerInfo.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as EffectWorker from "./orchestration-v2/EffectWorker.ts";
 import * as LegacyV1ThreadImporter from "./orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
@@ -37,11 +35,9 @@ import * as ThreadLaunch from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ProjectService from "./project/ProjectService.ts";
-import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import { ServerActivation } from "./serverActivation.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import * as ServerSettings from "./serverSettings.ts";
-import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
 
 it.effect.each([
@@ -50,6 +46,7 @@ it.effect.each([
   "launch-failure",
   "project-failure",
   "project-refused",
+  "activation-failure",
 ] as const)("keeps bootstrap launch failures separate from project failures: %s", (scenario) =>
   Effect.gen(function* () {
     const projectId = ProjectId.make("bootstrap-project");
@@ -57,6 +54,9 @@ it.effect.each([
       scenario === "disabled-default" ? "custom" : "codex",
     );
     const events: ServerLifecycleStreamEvent[] = [];
+    const activation = yield* Deferred.make<void>();
+    const workerStarted = yield* Deferred.make<void>();
+    const workerInterrupted = yield* Ref.make(false);
     const recovery = {
       terminalizedRuns: 0,
       stoppedSessions: 0,
@@ -114,8 +114,13 @@ it.effect.each([
       }),
       Layer.mock(Orchestrator.OrchestratorV2)({ recoverDelegatedTasks: Effect.void }),
       Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({ shutdown: Effect.void }),
-      Layer.mock(AgentAwarenessRelay.AgentAwarenessRelay)({ start: () => Effect.void }),
-      Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({ runOnce: () => Effect.never }),
+      Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({
+        runOnce: () =>
+          Deferred.succeed(workerStarted, undefined).pipe(
+            Effect.andThen(Effect.never),
+            Effect.ensuring(Ref.set(workerInterrupted, true)),
+          ),
+      }),
       Layer.mock(ServerLifecycleEvents.ServerLifecycleEvents)({
         publish: (event) =>
           Effect.sync(() => {
@@ -140,9 +145,8 @@ it.effect.each([
           },
         }),
       }),
-      Layer.mock(ServerEnvironment.ServerEnvironment)({
+      Layer.mock(ServerInfo.ServerInfo)({
         getDescriptor: Effect.succeed({
-          environmentId: EnvironmentId.make("bootstrap-environment"),
           label: "Test environment",
           platform: { os: "linux", arch: "x64" },
           serverVersion: "0.0.0-test",
@@ -206,10 +210,8 @@ it.effect.each([
         prepareTrial: () => Effect.undefined,
       }),
       Layer.mock(AnalyticsService.AnalyticsService)({}),
-      // No provider logins or Connect link, so startup records no owners.
+      // No provider login fixtures, so startup records no owners.
       FileSystem.layerNoop({}),
-      Layer.mock(ServerSecretStore.ServerSecretStore)({ get: () => Effect.succeedNone }),
-      Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
       Layer.mock(ExternalLauncher.ExternalLauncher)({}),
       Layer.mock(HttpServer.HttpServer)({
         address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 3773),
@@ -219,7 +221,12 @@ it.effect.each([
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
       yield* startup.markHttpListening;
       const ready = yield* Effect.exit(startup.awaitCommandReady);
-      assert.equal(Exit.isSuccess(ready), scenario !== "project-failure");
+      assert.equal(
+        Exit.isSuccess(ready),
+        scenario !== "project-failure" && scenario !== "activation-failure",
+      );
+      if (Exit.isSuccess(ready)) yield* Deferred.await(workerStarted);
+      else assert.isFalse(yield* Deferred.isDone(workerStarted));
       const welcome = events.find((event) => event.type === "welcome");
       if (scenario === "project-failure") {
         assert.isUndefined(welcome);
@@ -234,28 +241,21 @@ it.effect.each([
         }
       }
     }).pipe(
-      Effect.provide(ServerRuntimeStartup.layerWithOptions().pipe(Layer.provide(dependencies))),
-      Effect.provideService(ServerActivation, Effect.never),
-    );
-  }),
-);
-
-it.effect("interrupts the effect worker when awareness relay startup fails", () =>
-  Effect.gen(function* () {
-    const workerInterrupted = yield* Ref.make(false);
-    const workerFiberRef = yield* Ref.make<Fiber.Fiber<void, never> | null>(null);
-
-    const exit = yield* ServerRuntimeStartup.startEffectWorkerWithRelay({
-      runWorker: Effect.never.pipe(Effect.ensuring(Ref.set(workerInterrupted, true))),
-      startRelay: Effect.yieldNow.pipe(
-        Effect.andThen(Effect.die("awareness relay startup failed")),
+      Effect.provide(
+        ServerRuntimeStartup.layerWithOptions({
+          activate: Effect.gen(function* () {
+            assert.isFalse(yield* Deferred.isDone(workerStarted));
+            if (scenario === "activation-failure") return yield* Effect.die("activation failed");
+            yield* Deferred.succeed(activation, undefined);
+          }),
+        }).pipe(Layer.provide(dependencies)),
       ),
-      workerFiberRef,
-    }).pipe(Effect.exit);
-
-    assert.isTrue(Exit.isFailure(exit));
-    assert.isTrue(yield* Ref.get(workerInterrupted));
-    assert.isNull(yield* Ref.get(workerFiberRef));
+      Effect.provideService(ServerActivation, Deferred.await(activation)),
+    );
+    assert.equal(
+      yield* Ref.get(workerInterrupted),
+      scenario !== "project-failure" && scenario !== "activation-failure",
+    );
   }),
 );
 

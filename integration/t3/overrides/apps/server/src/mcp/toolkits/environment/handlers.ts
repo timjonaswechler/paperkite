@@ -1,6 +1,6 @@
-import { OrchestratorMcpFailure, type ServerSettings } from "@t3tools/contracts";
+import { type ServerSettings } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Environment from "../../../environment/ServerEnvironment.ts";
+import * as ServerInfo from "../../../paperkite/ServerInfo.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as Settings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -16,13 +16,8 @@ export function preferences(settings: ServerSettings) {
 }
 const access = Effect.gen(function* () {
   const context = yield* readCaller();
-  const environment = yield* Environment.ServerEnvironment;
+  const environment = yield* ServerInfo.ServerInfo;
   const descriptor = yield* environment.getDescriptor;
-  if (descriptor.environmentId !== context.scope.environmentId)
-    return yield* new OrchestratorMcpFailure({
-      code: "capability_denied",
-      message: "This credential belongs to another environment.",
-    });
   return { ...context, descriptor, settings: yield* Settings.ServerSettingsService };
 });
 export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
@@ -31,7 +26,6 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
       const { descriptor, settings } = yield* access;
       const current = yield* settings.getSettings.pipe(Effect.mapError(unavailable));
       return {
-        environmentId: descriptor.environmentId,
         label: descriptor.label,
         serverVersion: descriptor.serverVersion,
         platform: descriptor.platform,

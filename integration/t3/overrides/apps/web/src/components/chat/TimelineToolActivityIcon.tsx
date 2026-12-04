@@ -1,6 +1,6 @@
-import { type ToolActivityIcon } from "@t3tools/contracts";
+import { getProjectFaviconCacheKey } from "@t3tools/shared/single-server/projectFavicon";
+import { type ToolActivityIcon } from "@t3tools/contracts/single-server";
 import { toolActivityFaviconUrl } from "@t3tools/shared/favicon";
-import { getProjectFaviconCacheKey } from "@t3tools/shared/projectFavicon";
 import { use, useState } from "react";
 import { T3Wordmark } from "../T3Wordmark";
 import {
@@ -26,13 +26,10 @@ import {
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { cn } from "~/lib/utils";
 import { TimelineRowCtx } from "./timelineRowContext";
-
 export const failedToolIconClassName = "text-tool-error-icon/40";
-
 export function toolIconAcceptsTint(toolIcon: ToolActivityIcon | undefined): boolean {
   return toolIcon === undefined;
 }
-
 export type WorkEntryIconName =
   | "bot"
   | "brain"
@@ -55,7 +52,6 @@ export type WorkEntryIconName =
   | "wrench"
   | "x"
   | "zap";
-
 function BrowserAppIcon({ className }: { className: string }) {
   return (
     <svg
@@ -75,7 +71,6 @@ function BrowserAppIcon({ className }: { className: string }) {
     </svg>
   );
 }
-
 export function ToolActivityIconView(props: {
   icon: ToolActivityIcon | undefined;
   fallbackName: WorkEntryIconName;
@@ -127,15 +122,18 @@ export function ToolActivityIconView(props: {
     />
   );
 }
-
 function NativeAppToolActivityIcon(props: {
-  app: Extract<ToolActivityIcon, { readonly _tag: "native-app" }>["app"];
+  app: Extract<
+    ToolActivityIcon,
+    {
+      readonly _tag: "native-app";
+    }
+  >["app"];
   fallbackName: WorkEntryIconName;
   className: string;
   muted: boolean;
 }) {
-  const { activeThreadEnvironmentId } = use(TimelineRowCtx);
-  const asset = useAssetUrlState(activeThreadEnvironmentId, {
+  const asset = useAssetUrlState({
     _tag: "native-app-icon",
     app: props.app,
   });
@@ -147,11 +145,7 @@ function NativeAppToolActivityIcon(props: {
       />
     );
   }
-  const cacheKey = getProjectFaviconCacheKey(
-    activeThreadEnvironmentId,
-    JSON.stringify(props.app),
-    asset.url,
-  );
+  const cacheKey = getProjectFaviconCacheKey(JSON.stringify(props.app), asset.url);
   return (
     <ToolActivityImageIcon
       key={cacheKey}
@@ -163,9 +157,7 @@ function NativeAppToolActivityIcon(props: {
     />
   );
 }
-
 const loadedToolActivityIconSrcs = new Map<string, string>();
-
 function ToolActivityImageIcon(props: {
   cacheKey: string;
   src: string;
@@ -228,7 +220,6 @@ function ToolActivityImageIcon(props: {
     </>
   );
 }
-
 function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className: string }) {
   switch (name) {
     case "pull-request":

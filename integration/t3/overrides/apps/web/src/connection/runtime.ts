@@ -1,71 +1,41 @@
-import { Connection, EnvironmentRegistry } from "@t3tools/client-runtime/connection";
-import { ShellSnapshotLoader } from "@t3tools/client-runtime/state/shell";
+import { layer as connectionLayer } from "@t3tools/client-runtime/single-server/connection";
+import { sessionLayer } from "@t3tools/client-runtime/single-server/rpc";
+import { ShellSnapshotLoader } from "@t3tools/client-runtime/single-server/state/shell";
 import {
   BoundedThreadSnapshotLoader,
   ThreadHistoryController,
-} from "@t3tools/client-runtime/state/threads";
-import * as Effect from "effect/Effect";
+} from "@t3tools/client-runtime/single-server/state/threads";
 import * as Layer from "effect/Layer";
 import { Atom } from "effect/reactivity";
-
-import { isGuestPage } from "../guestPage";
-
-import * as Runtime from "../lib/runtime";
 import * as BackgroundActivityReporter from "../lib/backgroundActivityReporter";
-import * as ConnectionPlatform from "./platform";
+import * as Runtime from "../lib/runtime";
+import * as Platform from "./platform";
+import * as Storage from "./storage";
 
-const layerProvidedConnectionPlatform = ConnectionPlatform.layer.pipe(Layer.provide(Runtime.layer));
-
-const layerSnapshotLoader = Layer.mergeAll(
-  BoundedThreadSnapshotLoader.layer,
-  ShellSnapshotLoader.layer,
-  ThreadHistoryController.layer,
-);
-
-type ConnectionLayerSource =
-  | typeof Connection.layer
-  | typeof layerSnapshotLoader
-  | typeof Runtime.layer
-  | typeof ConnectionPlatform.layer
-  | typeof BackgroundActivityReporter.layerObserver
-  | typeof BackgroundActivityReporter.layer;
-
-const layerProvidedClientConnection = layerSnapshotLoader.pipe(
-  Layer.provideMerge(
-    Connection.layerWithOptions({
+const transport = connectionLayer.pipe(
+  Layer.provide(
+    sessionLayer({
       environmentThemes: true,
       usageLimitSources: true,
       usageLimitsCommand: true,
+      providerCatalogsOnDemand: true,
+      providerCatalogDigests: true,
+      providerStatusDeltas: true,
     }),
   ),
-  Layer.provide(Layer.succeed(EnvironmentRegistry.AdditionalEnvironmentsEnabled, false)),
-  Layer.provideMerge(
-    Layer.mergeAll(
-      Runtime.layer,
-      layerProvidedConnectionPlatform,
-      BackgroundActivityReporter.layerObserver,
-    ),
-  ),
+  Layer.provideMerge(Platform.layer),
+  Layer.provideMerge(Runtime.layer),
 );
-
-const layerConnection = BackgroundActivityReporter.layer.pipe(
-  Layer.provideMerge(layerProvidedClientConnection),
+const snapshots = Layer.mergeAll(
+  ThreadHistoryController.layer,
+  BoundedThreadSnapshotLoader.layer,
+  ShellSnapshotLoader.layer,
+).pipe(
+  Layer.provideMerge(transport),
+  Layer.provideMerge(Storage.layer),
+  Layer.provideMerge(BackgroundActivityReporter.layerObserver),
 );
-
-/**
- * A guest has no session here. Building the connection would open the page origin's environment
- * with whatever cookie this browser holds, plus every environment saved in it, so on the guest
- * page the runtime fails to build and every atom on it keeps its empty value.
- */
-const layerForPage = Layer.unwrap(
-  Effect.suspend((): Effect.Effect<typeof layerConnection> =>
-    isGuestPage()
-      ? Effect.die(new Error("The guest page has no environment connection."))
-      : Effect.succeed(layerConnection),
-  ),
+const connectionLayerWithPlatform = BackgroundActivityReporter.layer.pipe(
+  Layer.provideMerge(snapshots),
 );
-
-export const connectionAtomRuntime: Atom.AtomRuntime<
-  Layer.Success<ConnectionLayerSource>,
-  Layer.Error<ConnectionLayerSource>
-> = Atom.runtime(layerForPage);
+export const connectionAtomRuntime = Atom.runtime(connectionLayerWithPlatform);

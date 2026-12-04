@@ -10,7 +10,7 @@ import {
   type ThreadId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/single-server";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -65,7 +65,7 @@ function threadActivityAtMs(thread: ProjectionStore.ProjectionSettlementCandidat
 }
 
 /** Absolute age bounds clock skew in both directions and expires stale pre-adoption data. */
-export function threadHasQueuedTurnStart(
+function threadHasQueuedTurnStart(
   thread: Pick<
     OrchestrationV2ThreadShell,
     | "latestUserMessageAt"
@@ -183,6 +183,7 @@ export function autoSettlementSettingsKey(
   settings: import("@t3tools/contracts").ServerSettings,
 ): string {
   return JSON.stringify([
+    settings.sidebarAutoSettleAfterDays,
     Object.entries(settings.projectSettingsOverrides)
       .filter(([, entry]) => entry.sidebarAutoSettleAfterDays !== undefined)
       .sort(([left], [right]) => left.localeCompare(right))

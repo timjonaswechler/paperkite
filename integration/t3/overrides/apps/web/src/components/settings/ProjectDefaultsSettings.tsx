@@ -1,18 +1,13 @@
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
-import { DEFAULT_SERVER_SETTINGS, type ModelSelection } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, type ModelSelection } from "@t3tools/contracts/single-server";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-
-import { useClientSettings } from "../../hooks/useSettings";
-import {
-  defaultModelSelectionsAreMixed,
-  getCustomModelOptionsByInstance,
-} from "../../modelSelection";
+import { getCustomModelOptionsByInstance } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
-import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
-import { firstManagedDenial } from "../../state/managedPolicy";
-import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
+import { useServerProviders } from "../../state/environments";
+import { usePrimaryManagedPolicy as useManagedPolicy } from "../../state/managedPolicy";
+
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
 import { TraitsPicker } from "../chat/TraitsPicker";
@@ -20,14 +15,15 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { toastManager } from "../ui/toast";
 import { resolveDefaultModelSettingsPresentation } from "./ProjectDefaultsSettings.logic";
 import type { ProjectSettingsCategory } from "./ProjectSettingsPanel";
-import { useSearchableSetting } from "./settingsSearch";
-import { useSettingsScope } from "./SettingsScopeContext";
+
 import {
-  SETTINGS_PICKER_TRIGGER_CLASSNAME,
   SettingResetButton,
+  SETTINGS_PICKER_TRIGGER_CLASSNAME,
   SettingsRow,
   SettingsSection,
 } from "./settingsLayout";
+import { useSettingsScope } from "./SettingsScopeContext";
+import { useSearchableSetting } from "./settingsSearch";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import {
   useScopedSettings,
@@ -35,25 +31,16 @@ import {
   useScopedSettingSource,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
-
 export function ProjectDefaultsSettings({ category }: { category: ProjectSettingsCategory }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
-  const { scope, target, targets, connectedEnvironments } = useSettingsScope();
+  const { scope, target, connected } = useSettingsScope();
   const settings = useScopedSettings();
-  const clientSettings = useClientSettings();
   const updateSettings = useUpdateScopedSettings();
   const navigate = useNavigate();
-  const { environments } = useEnvironments();
-  const providersByEnvironment = useEnvironmentProviders();
-  const representative = target
-    ? environments.find((environment) => environment.environmentId === target.environmentId)
-    : undefined;
-  const providers =
-    (representative?.serverConfig
-      ? providersByEnvironment.get(representative.environmentId)
-      : undefined) ?? EMPTY_SERVER_PROVIDERS;
+  const providers = useServerProviders();
+  const policy = useManagedPolicy();
   const entries = providerInstanceEntriesFor(providers, settings, target?.projectId ?? null);
   const presentation = resolveDefaultModelSettingsPresentation(
     {
@@ -72,17 +59,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     selection?.model,
   );
   const activeEntry = entries.find((entry) => entry.instanceId === selection?.instanceId);
-  const mixedModel = defaultModelSelectionsAreMixed(
-    clientSettings,
-    targets.map((candidate) => ({
-      projectId: candidate.projectId,
-      settings: candidate.settings,
-      providers: providersByEnvironment.get(candidate.environmentId) ?? EMPTY_SERVER_PROVIDERS,
-    })),
-  );
-  const automaticModel =
-    targets.length > 0 &&
-    targets.every((candidate) => candidate.settings.defaultModelSelection === null);
+  const mixedModel = false;
+  const automaticModel = settings.defaultModelSelection === null;
   const mixedFallback = useScopedSettingsMixed(["fallbackModelSelection"]);
   const fallbackSelection = settings.fallbackModelSelection ?? selection;
   const fallbackEntry = entries.find((entry) => entry.instanceId === fallbackSelection?.instanceId);
@@ -94,16 +72,13 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   );
   const mixedPermissions = useScopedSettingsMixed(["defaultRuntimeMode"]);
   const PermissionIcon = runtimeModeConfig[settings.defaultRuntimeMode].icon;
-
   const modelSource = useScopedSettingSource(["defaultModelSelection"]);
-  const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
-  const unavailable = connectedEnvironments.length === 0;
-
+  const isProjectScope = scope.kind === "project";
+  const unavailable = !connected;
   const modelDisabledReason = useScopedModelDisabledReason(settings, entries);
   const effortDisabledReason = selection
     ? modelDisabledReason(selection.instanceId, selection.model)
     : null;
-
   const setModel = (value: ModelSelection | null) => {
     const reason = value ? modelDisabledReason(value.instanceId, value.model) : null;
     if (reason) {
@@ -116,7 +91,6 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     }
     updateSettings({ defaultModelSelection: value });
   };
-
   const modelRow = (
     <SettingsRow
       serverScoped
@@ -152,7 +126,6 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
         selection ? (
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             <ProviderModelPicker
-              environmentId={representative?.environmentId ?? null}
               activeInstanceId={selection.instanceId}
               model={selection.model}
               lockedProvider={null}
@@ -168,11 +141,10 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                 : {})}
               getModelDisabledReason={modelDisabledReason}
               onOpenProviderSetup={(instanceId) => {
-                if (representative)
-                  void navigate({
-                    to: "/settings/providers",
-                    search: { environmentId: representative.environmentId, instanceId },
-                  });
+                void navigate({
+                  to: "/settings/providers",
+                  search: { instanceId },
+                });
               }}
               onInstanceModelChange={(instanceId, model) =>
                 setModel(pickModelSelection(mixedModel ? null : selection, instanceId, model))
@@ -221,7 +193,6 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
         fallbackSelection ? (
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             <ProviderModelPicker
-              environmentId={representative?.environmentId ?? null}
               activeInstanceId={fallbackSelection.instanceId}
               model={fallbackSelection.model}
               lockedProvider={null}
@@ -282,7 +253,6 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       }
     />
   ) : null;
-
   return (
     <SettingsSection
       id={category === "source-control" ? "source-control-defaults" : "project-defaults"}
@@ -340,12 +310,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                   {runtimeModeOptions.map((mode) => {
                     const option = runtimeModeConfig[mode];
                     const Icon = option.icon;
-                    const managedReason = firstManagedDenial(
-                      connectedEnvironments.map(
-                        (environment) => environment.serverConfig?.managedPolicy,
-                      ),
-                      (policy) => managedRuntimeModeDenial(policy, mode, m),
-                    );
+                    const managedReason = managedRuntimeModeDenial(policy, mode, m);
                     return (
                       <SelectItem
                         key={mode}
@@ -374,7 +339,6 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     </SettingsSection>
   );
 }
-
 export function WorktreeSubmodulesRow() {
   return null;
 }

@@ -1,15 +1,13 @@
+import type { WorkflowRunReference } from "@t3tools/contracts/single-server";
 import {
   workflowReferenceIssue,
   workflowReferenceLabel,
   workflowReferencePullRequest,
-} from "@t3tools/client-runtime/workflows";
-import type { EnvironmentId, WorkflowRunReference } from "@t3tools/contracts";
+} from "@t3tools/client-runtime/single-server/workflows";
 import { T } from "gt-react";
 import { ExternalLinkIcon, LinkIcon } from "lucide-react";
-
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
-
 export function WorkflowReferenceMark({
   reference: _reference,
 }: {
@@ -60,9 +58,7 @@ export function WorkflowReferenceChip({
 }
 
 /** Opens the reference on its own page, where it has the whole window. Null for a kind with none. */
-export function referencePageOpener(
-  _environmentId: EnvironmentId,
-): (reference: WorkflowRunReference) => (() => void) | null {
+export function referencePageOpener(): (reference: WorkflowRunReference) => (() => void) | null {
   return () => null;
 }
 
@@ -70,7 +66,6 @@ export function referencePageOpener(
 export function WorkflowReferencePanel({
   reference,
 }: {
-  readonly environmentId: EnvironmentId;
   readonly reference: WorkflowRunReference;
 }) {
   if (

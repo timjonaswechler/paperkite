@@ -11,7 +11,18 @@ const git = (cwd, ...args) =>
   NodeChildProcess.execFileSync("git", ["-C", cwd, ...args], {
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,
+    env: gitEnvironment(cwd),
   });
+
+function gitEnvironment(cwd) {
+  if (NodePath.resolve(cwd) === NodePath.resolve(root)) return process.env;
+  // Git hooks export repository-local context, including a possibly relative index path.
+  const env = { ...process.env };
+  for (const key of git(root, "rev-parse", "--local-env-vars").trim().split(/\r?\n/)) {
+    delete env[key];
+  }
+  return env;
+}
 
 export function safePath(base, relative) {
   if (
@@ -43,6 +54,31 @@ function filesAt(base, relative) {
   return NodeFS.readdirSync(file)
     .sort()
     .flatMap((name) => filesAt(base, `${relative}/${name}`));
+}
+
+export function planRemovals(upstream, composition) {
+  const targets = new Set();
+  return (composition.removals ?? []).map((item) => {
+    if (
+      typeof item.reason !== "string" ||
+      !item.reason.trim() ||
+      !/^[a-f0-9]{40}$/.test(item.upstreamCommit ?? "") ||
+      !/^[a-f0-9]{64}$/.test(item.upstreamSha256 ?? "")
+    ) {
+      throw new Error(`Removal needs a reason, upstream commit and SHA-256: ${item.target}`);
+    }
+    const original = safePath(upstream, item.target);
+    if (targets.has(item.target)) throw new Error(`Duplicate removal: ${item.target}`);
+    targets.add(item.target);
+    if (!NodeFS.statSync(original, { throwIfNoEntry: false })?.isFile()) {
+      throw new Error(`A removal must name exactly one upstream file: ${item.target}`);
+    }
+    const hash = NodeCrypto.createHash("sha256")
+      .update(NodeFS.readFileSync(original))
+      .digest("hex");
+    if (hash !== item.upstreamSha256) throw new Error(`Upstream removal drift: ${item.target}`);
+    return item.target;
+  });
 }
 
 export function planOverlay(project, upstream, composition) {
@@ -85,6 +121,16 @@ export function planOverlay(project, upstream, composition) {
       entries.push({ source: safePath(project, sourceName), target: targetName });
     }
   }
+  for (const target of planRemovals(upstream, composition)) {
+    if (
+      [...targets].some(
+        (entry) =>
+          entry === target || entry.startsWith(`${target}/`) || target.startsWith(`${entry}/`),
+      )
+    ) {
+      throw new Error(`Removal overlaps an overlay target: ${target}`);
+    }
+  }
   return entries;
 }
 
@@ -94,25 +140,48 @@ function copyIfChanged(source, destination) {
   NodeFS.copyFileSync(source, destination);
 }
 
-export function applyOverlay(project, upstream, output, composition, previous = []) {
+export function applyOverlay(
+  project,
+  upstream,
+  output,
+  composition,
+  previous = [],
+  previousRemovals = [],
+) {
   const entries = planOverlay(project, upstream, composition);
+  const removals = new Set(planRemovals(upstream, composition));
   // Validate every destination before removing any old product source.
-  for (const target of [...previous, ...entries.map((entry) => entry.target)]) {
-    safePath(output, target);
+  for (const target of [
+    ...previous,
+    ...previousRemovals,
+    ...removals,
+    ...entries.map((entry) => entry.target),
+  ]) {
+    const destination = safePath(output, target);
+    if (removals.has(target)) {
+      const existing = NodeFS.lstatSync(destination, { throwIfNoEntry: false });
+      if (existing && !existing.isFile()) {
+        throw new Error(`Removal destination is not a regular file: ${target}`);
+      }
+    }
   }
   const retained = new Set(entries.map((entry) => entry.target));
-  for (const target of previous) {
-    if (retained.has(target)) continue;
+  for (const target of new Set([...previous, ...previousRemovals])) {
+    if (retained.has(target) || removals.has(target)) continue;
     const destination = safePath(output, target);
     NodeFS.rmSync(destination, { force: true });
     const original = safePath(upstream, target);
-    if (NodeFS.existsSync(original)) NodeFS.copyFileSync(original, destination);
+    if (NodeFS.existsSync(original)) {
+      NodeFS.mkdirSync(NodePath.dirname(destination), { recursive: true });
+      NodeFS.copyFileSync(original, destination);
+    }
   }
   for (const entry of entries) {
     const destination = safePath(output, entry.target);
     NodeFS.mkdirSync(NodePath.dirname(destination), { recursive: true });
     copyIfChanged(entry.source, destination);
   }
+  for (const target of removals) NodeFS.rmSync(safePath(output, target), { force: true });
   return entries.map((entry) => entry.target);
 }
 
@@ -125,6 +194,7 @@ function revisionFile(repository, commit, file) {
   return NodeChildProcess.execFileSync("git", ["-C", repository, "show", `${commit}:${file}`], {
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 32 * 1024 * 1024,
+    env: gitEnvironment(repository),
   });
 }
 
@@ -202,7 +272,72 @@ export function planUpstreamUpdate(project, repository, composition, from, to) {
       NodeFS.rmSync(scratch, { recursive: true, force: true });
     }
   });
-  return { from, to, collisions, overrides };
+  const removals = (composition.removals ?? []).map((item) => {
+    safePath(project, item.target);
+    const base = revisionFile(repository, from, item.target);
+    if (!base || digest(base) !== item.upstreamSha256 || item.upstreamCommit !== from) {
+      throw new Error(`Removal does not match the base pin: ${item.target}`);
+    }
+    const theirs = revisionFile(repository, to, item.target);
+    return {
+      target: item.target,
+      reason: item.reason,
+      upstreamCommit: to,
+      upstreamSha256: theirs ? digest(theirs) : null,
+      status:
+        theirs === null
+          ? "removed-upstream"
+          : base.equals(theirs)
+            ? "unchanged-upstream"
+            : "review-removal",
+    };
+  });
+  return { from, to, collisions, overrides, removals };
+}
+
+export function assertIndexMatchesWorkingTree(project) {
+  const unstaged = git(project, "diff", "--name-only", "--no-ext-diff", "-z");
+  const untracked = git(project, "ls-files", "--others", "--exclude-standard", "-z");
+  const unmerged = git(project, "ls-files", "--unmerged", "-z");
+  if (unstaged || untracked || unmerged) {
+    throw new Error(
+      "Pre-commit requires owned working files to match the index. Stage the intended inputs first; no files are stashed or rewritten.",
+    );
+  }
+  return git(project, "ls-files", "--stage", "-z");
+}
+
+export function installHooks(project, node, pnpm) {
+  const hook = safePath(project, "tooling/hooks/pre-commit");
+  if (!NodeFS.statSync(hook).isFile()) throw new Error("The owned pre-commit hook is missing.");
+  NodeFS.accessSync(hook, NodeFS.constants.X_OK);
+  let configured = "";
+  try {
+    configured = git(project, "config", "--get", "core.hooksPath").trim();
+  } catch (error) {
+    if (error.status !== 1) throw error;
+  }
+  if (configured && !["tooling/hooks", ".build/t3/.vite-hooks/_"].includes(configured)) {
+    throw new Error(`Refusing to replace custom hooks: ${configured}`);
+  }
+  git(project, "config", "--local", "paperkite.node", node);
+  git(project, "config", "--local", "paperkite.pnpm", pnpm);
+  git(project, "config", "--local", "core.hooksPath", "tooling/hooks");
+}
+
+function configureHooks() {
+  const pnpm = (process.env.PATH ?? "")
+    .split(NodePath.delimiter)
+    .map((directory) => NodePath.resolve(directory, "pnpm"))
+    .find((file) => NodeFS.existsSync(file) && NodeFS.statSync(file).isFile());
+  if (!pnpm) throw new Error("Install the pinned isolated pnpm before configuring hooks.");
+  const expected = json(NodePath.join(root, "package.json")).packageManager;
+  const version = NodeChildProcess.execFileSync(pnpm, ["--version"], {
+    encoding: "utf8",
+    env: { ...process.env, COREPACK_ENABLE_NETWORK: "0" },
+  }).trim();
+  if (`pnpm@${version}` !== expected) throw new Error(`Use isolated ${expected}.`);
+  installHooks(root, process.execPath, pnpm);
 }
 
 function verify() {
@@ -241,7 +376,20 @@ function compose(allowMissingLock = false) {
     throw new Error("Refusing to replace an unmanaged .build/t3 directory.");
   }
   const composition = json(NodePath.join(root, "integration/t3/composition.json"));
-  planOverlay(root, upstream, composition);
+  for (const item of composition.overrides) {
+    if (item.upstreamCommit !== pin.commit) {
+      throw new Error(`Override does not match the current pin: ${item.target}`);
+    }
+  }
+  for (const item of composition.removals ?? []) {
+    if (item.upstreamCommit !== pin.commit) {
+      throw new Error(`Removal does not match the current pin: ${item.target}`);
+    }
+  }
+  const sources = planOverlay(root, upstream, composition).map((entry) => ({
+    source: NodePath.relative(root, entry.source).split(NodePath.sep).join("/"),
+    target: entry.target,
+  }));
   if (!previous || previous.commit !== pin.commit) {
     NodeFS.rmSync(output, { recursive: true, force: true });
     NodeFS.mkdirSync(output, { recursive: true });
@@ -271,16 +419,21 @@ function compose(allowMissingLock = false) {
     output,
     composition,
     previous?.commit === pin.commit ? previous.targets : [],
+    previous?.commit === pin.commit ? (previous.removals ?? []) : [],
   );
   if (composition.productLock) {
     const productLock = safePath(root, composition.productLock);
     if (NodeFS.existsSync(productLock)) {
       copyIfChanged(productLock, NodePath.join(output, "pnpm-lock.yaml"));
+      sources.push({ source: composition.productLock, target: "pnpm-lock.yaml" });
     } else if (!allowMissingLock) {
       throw new Error("Product lock is missing. Run pnpm lock explicitly before installing.");
     }
   }
-  NodeFS.writeFileSync(marker, `${JSON.stringify({ commit: pin.commit, targets }, null, 2)}\n`);
+  NodeFS.writeFileSync(
+    marker,
+    `${JSON.stringify({ commit: pin.commit, targets, sources, removals: planRemovals(upstream, composition) }, null, 2)}\n`,
+  );
   return output;
 }
 
@@ -332,11 +485,21 @@ function main(action) {
       plan.collisions.length ||
       plan.overrides.some(
         (entry) => !["unchanged-upstream", "merge-proposal"].includes(entry.status),
-      )
+      ) ||
+      plan.removals.some((entry) => entry.status !== "unchanged-upstream")
     )
       process.exitCode = 1;
     return;
   }
+  if (action === "hooks") {
+    verify();
+    const required = json(NodePath.join(root, "package.json")).engines.node;
+    if (process.version !== `v${required}`) throw new Error(`Use isolated Node ${required}.`);
+    configureHooks();
+    console.log("Paperkite pre-commit hook configured for this checkout.");
+    return;
+  }
+  const stagedIndex = action === "pre-commit" ? assertIndexMatchesWorkingTree(root) : null;
   const output = compose(action === "lock");
   if (action === "compose") {
     console.log(`Composed workspace: ${output}`);
@@ -352,18 +515,33 @@ function main(action) {
       safePath(root, composition.productLock),
     );
   } else if (action === "setup") {
-    run(output, [
-      "install",
-      "--frozen-lockfile",
-      "--filter",
-      "@t3tools/web...",
-      "--filter",
-      "t3...",
-      "--filter",
-      "@t3tools/scripts...",
-      "--filter",
-      "@t3tools/oxlint-plugin-t3code...",
-    ]);
+    configureHooks();
+    try {
+      run(output, [
+        "install",
+        "--frozen-lockfile",
+        "--filter",
+        "@t3tools/web...",
+        "--filter",
+        "t3...",
+        "--filter",
+        "@t3tools/scripts...",
+        "--filter",
+        "@t3tools/oxlint-plugin-t3code...",
+      ]);
+    } finally {
+      // Native prepare configures hooks for its own Git root, which is this product checkout.
+      configureHooks();
+    }
+  } else if (action === "pre-commit") {
+    run(output, ["--filter", "@t3tools/scripts", "run", "paperkite:check-staged", "--root", root]);
+    if (assertIndexMatchesWorkingTree(root) !== stagedIndex) {
+      throw new Error("The index changed during pre-commit; run the checks again.");
+    }
+  } else if (action === "knip") {
+    run(output, ["--filter", "@t3tools/scripts", "run", "paperkite:check-knip", "--root", root]);
+  } else if (action === "i18n-check") {
+    run(output, ["--filter", "@t3tools/scripts", "run", "paperkite:check-i18n"]);
   } else if (action === "pr-graph") {
     run(output, [
       "--filter",
@@ -460,7 +638,7 @@ function main(action) {
     );
   } else {
     throw new Error(
-      "Use verify, update-plan, compose, lock, setup, check, pr-graph, backend-bundle, build, proof, start or dev.",
+      "Use verify, update-plan, compose, lock, setup, hooks, pre-commit, check, knip, i18n-check, pr-graph, backend-bundle, build, proof, start or dev.",
     );
   }
 }

@@ -1,22 +1,22 @@
-import { msg, T, useGT, useMessages } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";
-import { useNativeFileDrag } from "../../useNativeFileDrag";
-import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
+import type { ChatMarkdownContextReference } from "../ChatMarkdown";
+import { msg, T, useGT, useMessages } from "gt-react";
+
 import { documentChipKindForFileName } from "~/pierre-icons";
 import { isSvgAttachment } from "@t3tools/shared/image";
 import { useRenderedAppearance } from "../../hooks/useTheme";
 import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { COMPOSER_CONTEXT_KINDS } from "@t3tools/contracts";
-import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import { COMPOSER_CONTEXT_KINDS } from "@t3tools/contracts/single-server";
+import { formatAttachmentSize } from "@t3tools/client-runtime/single-server/state/attachments";
 import { use, type ReactNode } from "react";
 import { FileDiff } from "@pierre/diffs/react";
 import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 import {
-  type ChatFileAttachment,
-  type ChatImageAttachment,
   isImageAttachment,
   isVideoAttachment,
+  type ChatFileAttachment,
+  type ChatImageAttachment,
 } from "../../types";
 import {
   getRenderablePatch,
@@ -25,11 +25,13 @@ import {
 } from "../../lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
 import ChatMarkdown from "../ChatMarkdown";
-import { EnvironmentContextChip } from "../EnvironmentContextChip";
 import { ThreadContextChip } from "../ThreadContextChip";
 import { ResponseReplyCard } from "./AssistantCitationChip";
 import { MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon } from "lucide-react";
-import type { ComposerContextId, KnownComposerContextRecord } from "@t3tools/contracts";
+import type {
+  ComposerContextId,
+  KnownComposerContextRecord,
+} from "@t3tools/contracts/single-server";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { WorkspaceEntryIcon, WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
@@ -46,10 +48,9 @@ import {
   reviewCommentRangeText,
   reviewCommentSectionText,
 } from "~/lib/composerContextRecords";
-import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import { formatComposerContextReference } from "@t3tools/shared/single-server/composerContextReferences";
 import { ContextChip, ContextChipLabel } from "../ContextChip";
 import { createContextPresentationRegistry } from "../contextPresentationRegistry";
-import type { ChatMarkdownContextReference } from "../ChatMarkdown";
 import {
   SkillChipPopover,
   skillInstructionsOpener,
@@ -63,25 +64,27 @@ import {
 } from "../../reviewCommentContext";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { userMessageFileLabel } from "./TimelineUserMessageRow.logic";
-
 function UserMessageMentionChip(props: {
-  record: Extract<KnownComposerContextRecord, { kind: "mention" }>;
+  record: Extract<
+    KnownComposerContextRecord,
+    {
+      kind: "mention";
+    }
+  >;
   copyMarkdown: string;
 }) {
   const gt = useGT();
   const ctx = use(TimelineRowCtx);
-  const nativeDrag = useNativeFileDrag(ctx.activeThreadEnvironmentId, () =>
-    resolvePathLinkTarget(props.record.path, ctx.workspaceRoot ?? ""),
-  );
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <ContextChip
-            {...nativeDrag}
             kind={documentChipKindForFileName(props.record.path) ?? "mention"}
             render={<button type="button" />}
-            aria-label={gt("Preview {name}", { name: props.record.path })}
+            aria-label={gt("Preview {name}", {
+              name: props.record.path,
+            })}
             data-markdown-copy={props.copyMarkdown}
             onClick={() => {
               if (ctx.threadRef)
@@ -90,7 +93,6 @@ function UserMessageMentionChip(props: {
           >
             <WorkspaceEntryIcon
               path={props.record.path}
-              environmentId={ctx.activeThreadEnvironmentId}
               cwd={ctx.workspaceRoot}
               theme={ctx.resolvedTheme}
             />
@@ -99,18 +101,18 @@ function UserMessageMentionChip(props: {
         }
       />
       <TooltipPopup className="pointer-events-auto">
-        <WorkspaceEntryTooltip
-          path={props.record.path}
-          environmentId={ctx.activeThreadEnvironmentId}
-          cwd={ctx.workspaceRoot}
-        />
+        <WorkspaceEntryTooltip path={props.record.path} cwd={ctx.workspaceRoot} />
       </TooltipPopup>
     </Tooltip>
   );
 }
-
 function UserMessageSkillChip(props: {
-  record: Extract<KnownComposerContextRecord, { kind: "skill" }>;
+  record: Extract<
+    KnownComposerContextRecord,
+    {
+      kind: "skill";
+    }
+  >;
   copyMarkdown: string;
 }) {
   const { skills, threadRef } = use(TimelineRowCtx);
@@ -124,9 +126,13 @@ function UserMessageSkillChip(props: {
     />
   );
 }
-
 function UserMessagePreviewAnnotationDetails(props: {
-  record: Extract<KnownComposerContextRecord, { kind: "preview-annotation" }>;
+  record: Extract<
+    KnownComposerContextRecord,
+    {
+      kind: "preview-annotation";
+    }
+  >;
   image: ChatImageAttachment | null;
 }) {
   const ctx = use(TimelineRowCtx);
@@ -140,7 +146,9 @@ function UserMessagePreviewAnnotationDetails(props: {
         <button
           type="button"
           className="block max-h-64 w-full cursor-zoom-in overflow-hidden border-b border-border/70 bg-muted"
-          aria-label={gt("Preview {name}", { name: props.image.name })}
+          aria-label={gt("Preview {name}", {
+            name: props.image.name,
+          })}
           onClick={() => {
             if (!props.image) return;
             const preview = buildExpandedImagePreview([props.image], props.image.id);
@@ -210,11 +218,15 @@ function UserMessagePreviewAnnotationDetails(props: {
     </div>
   );
 }
-
 function UserMessageElementDetails({
   record,
 }: {
-  record: Extract<KnownComposerContextRecord, { kind: "element" }>;
+  record: Extract<
+    KnownComposerContextRecord,
+    {
+      kind: "element";
+    }
+  >;
 }) {
   const sourceLabel = record.source?.fileName
     ? `${record.source.fileName}${record.source.lineNumber === null ? "" : `:${record.source.lineNumber}`}`
@@ -250,9 +262,7 @@ function UserMessageElementDetails({
     </div>
   );
 }
-
 interface UserMessageContextRenderContext {
-  environmentId: import("@t3tools/contracts").EnvironmentId;
   reference: ChatMarkdownContextReference;
   annotationImage: ChatImageAttachment | null;
   attachment: ChatImageAttachment | ChatFileAttachment | null;
@@ -263,7 +273,6 @@ interface UserMessageContextRenderContext {
   onOpenFile: (file: ChatFileAttachment) => void;
   m: MessageResolver;
 }
-
 function UnavailableUserMessageContextChip(props: UserMessageContextRenderContext) {
   return (
     <UnresolvedChip
@@ -273,7 +282,6 @@ function UnavailableUserMessageContextChip(props: UserMessageContextRenderContex
     />
   );
 }
-
 const userMessageContextPresentationRegistry = createContextPresentationRegistry<
   KnownComposerContextRecord,
   UserMessageContextRenderContext,
@@ -322,16 +330,6 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             leading={context.reference.leading ?? false}
             trailing={context.reference.trailing ?? false}
           />
-        ) : (
-          <UnavailableUserMessageContextChip {...context} />
-        ),
-    },
-    {
-      kind: "environment",
-      canRender: (record) => record.kind === "environment",
-      render: (record, context) =>
-        record.kind === "environment" ? (
-          <EnvironmentContextChip record={record} copyMarkdown={context.copyMarkdown} />
         ) : (
           <UnavailableUserMessageContextChip {...context} />
         ),
@@ -388,7 +386,9 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             name={label}
             svgPreview={
               isSvgAttachment(attachment)
-                ? { environmentId: context.environmentId, attachmentId: attachment.id }
+                ? {
+                    attachmentId: attachment.id,
+                  }
                 : undefined
             }
             size={size}
@@ -397,8 +397,18 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             disabled={disabled}
             accessibleLabel={
               isVideo
-                ? context.m(msg("Video attachment, {label}, {size}", { label, size }))
-                : context.m(msg("File attachment, {label}, {size}", { label, size }))
+                ? context.m(
+                    msg("Video attachment, {label}, {size}", {
+                      label,
+                      size,
+                    }),
+                  )
+                : context.m(
+                    msg("File attachment, {label}, {size}", {
+                      label,
+                      size,
+                    }),
+                  )
             }
             copyMarkdown={context.copyMarkdown}
             onOpen={() =>
@@ -435,7 +445,11 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
         record.kind === "element" ? (
           <UserMessageContextPopover
             copyMarkdown={context.copyMarkdown}
-            accessibleLabel={context.m(msg("Browser element, {label}", { label: record.label }))}
+            accessibleLabel={context.m(
+              msg("Browser element, {label}", {
+                label: record.label,
+              }),
+            )}
             kind="element"
             icon={<MousePointerClickIcon />}
             label={record.label}
@@ -453,13 +467,17 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
         if (record.kind !== "review-comment") {
           return <UnavailableUserMessageContextChip {...context} />;
         }
-        if (record.pullRequest !== undefined) return null;
         const label = reviewCommentContextLabel(record, context.m);
         const kindLabel = context.m(msg("Review comment"));
         return (
           <UserMessageContextPopover
             copyMarkdown={context.copyMarkdown}
-            accessibleLabel={context.m(msg("{kind}, {label}", { kind: kindLabel, label }))}
+            accessibleLabel={context.m(
+              msg("{kind}, {label}", {
+                kind: kindLabel,
+                label,
+              }),
+            )}
             kind="review-comment"
             icon={<MessageCircleIcon />}
             label={label}
@@ -476,7 +494,9 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
                 text: record.text,
                 diff: record.diff,
                 ...(record.fenceLanguage !== undefined
-                  ? { fenceLanguage: record.fenceLanguage }
+                  ? {
+                      fenceLanguage: record.fenceLanguage,
+                    }
                   : {}),
               }}
             />
@@ -491,7 +511,11 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
         record.kind === "preview-annotation" ? (
           <UserMessageContextPopover
             copyMarkdown={context.copyMarkdown}
-            accessibleLabel={context.m(msg("Preview annotation, {label}", { label: record.label }))}
+            accessibleLabel={context.m(
+              msg("Preview annotation, {label}", {
+                label: record.label,
+              }),
+            )}
             kind="preview-annotation"
             icon={<MousePointerClickIcon />}
             label={record.label}
@@ -505,7 +529,6 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
   ],
   fallback: (_kind, _record, context) => <UnavailableUserMessageContextChip {...context} />,
 });
-
 export function UserMessageContextReferenceChip(props: {
   reference: ChatMarkdownContextReference;
   record: KnownComposerContextRecord | undefined;
@@ -515,7 +538,7 @@ export function UserMessageContextReferenceChip(props: {
   onExpandVideo: (file: ChatFileAttachment) => void;
   onOpenFile: (file: ChatFileAttachment) => void;
 }) {
-  const { resolvedTheme, activeThreadEnvironmentId } = use(TimelineRowCtx);
+  const { resolvedTheme } = use(TimelineRowCtx);
   const m = useMessages();
   const copyMarkdown = formatComposerContextReference({
     kind: props.reference.kind,
@@ -523,7 +546,6 @@ export function UserMessageContextReferenceChip(props: {
     label: props.reference.label,
   });
   return userMessageContextPresentationRegistry.render(props.reference.kind, props.record, {
-    environmentId: activeThreadEnvironmentId,
     reference: props.reference,
     annotationImage: props.annotationImage,
     attachment: props.attachment,
@@ -535,7 +557,6 @@ export function UserMessageContextReferenceChip(props: {
     m,
   });
 }
-
 function UserMessageReviewCommentCard({ comment }: { comment: ReviewCommentContext }) {
   const m = useMessages();
   const renderedAppearance = useRenderedAppearance();
@@ -547,7 +568,6 @@ function UserMessageReviewCommentCard({ comment }: { comment: ReviewCommentConte
     undefined,
     m,
   );
-
   return (
     <div className="space-y-2 rounded-lg border border-border/70 bg-background/70 p-3">
       <div className="space-y-1">

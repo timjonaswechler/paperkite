@@ -1,20 +1,22 @@
-import { HOSTED_APP_CHANNEL } from "~/branding";
-import { isElectron } from "~/env";
-import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
-import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts";
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import type { ConnectionState } from "@t3tools/client-runtime/single-server/connection";
 import type { SourceControlDefinition } from "@t3tools/client-runtime/source-control-clients";
+import {
+  STATIC_KEYBINDING_COMMANDS,
+  type KeybindingCommand,
+} from "@t3tools/contracts/single-server";
+
 import { DEFAULT_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import * as Schema from "effect/Schema";
 import { decodeMsg, msg, useMessages } from "gt-react";
+import { HOSTED_APP_CHANNEL } from "~/branding";
+import { isElectron } from "~/env";
+import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
 import type { MessageResolver } from "../../i18n/messages";
 import { isRetiredGitShortcut } from "../../keybindings";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
-
 export type SettingsPath =
   | "/settings/projects"
   | "/settings/general"
@@ -38,7 +40,6 @@ export type SettingsPath =
   | "/settings/labs"
   | "/settings/about"
   | "/settings/archived";
-
 export type SettingsSearchScope =
   | "environment"
   | "environment-defaults"
@@ -46,7 +47,6 @@ export type SettingsSearchScope =
   | "project"
   | "checkout"
   | "connections";
-
 export interface SettingsSearchItem {
   readonly id: string;
   readonly title: string;
@@ -74,7 +74,6 @@ export interface SettingsSearchItem {
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
 }
-
 export interface SettingsSearchAvailability {
   readonly localEnvironmentDisabled?: boolean;
   readonly hasCloudPublicConfig: boolean;
@@ -92,7 +91,6 @@ export interface SettingsSearchAvailability {
   readonly hasPrimaryEnvironment?: boolean;
   readonly hasSecretProvidersEnvironment?: boolean;
 }
-
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/diagnostics": msg("Diagnostics"),
   "/settings/projects": msg("Projects"),
@@ -117,19 +115,16 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/voice": msg("Voice"),
   "/settings/archived": msg("Archive"),
 };
-
 /** Sidebar labels; an entry of its own lets a translator shorten one below its page title. */
 export const SETTINGS_NAV_LABELS: Readonly<Record<SettingsPath, string>> = {
   ...SETTINGS_SECTION_LABELS,
   "/settings/access": msg("Authorized clients"),
 };
-
 type SettingsNavGroup = {
   readonly heading: string;
   readonly headingHidden?: true;
   readonly paths: ReadonlyArray<SettingsPath>;
 };
-
 /** Sidebar order. A group with a hidden heading is set apart on screen by space alone. */
 const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
@@ -161,7 +156,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
   {
     heading: msg("Connections"),
-    paths: ["/settings/connections", "/settings/access", "/settings/secrets"],
+    paths: ["/settings/connections", "/settings/secrets"],
   },
   {
     heading: msg("More"),
@@ -169,25 +164,20 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
   },
 ];
-
 const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.map((group) => ({
   ...group,
   paths: group.paths.filter((path) => path !== "/settings/secrets"),
 }));
-
 /** Sidebar groups; Secrets shows only when some environment's server enables secret providers. */
 export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
   return hasSecretProvidersEnvironment
     ? ALL_SETTINGS_NAV_GROUPS
     : SETTINGS_NAV_GROUPS_WITHOUT_SECRETS;
 }
-
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
   return `keybinding-${command}` as const;
 }
-
 const untranslated = ((message) => message) as MessageResolver;
-
 const KEYBINDING_SEARCH_ITEMS = STATIC_KEYBINDING_COMMANDS.toSorted((left, right) =>
   commandLabel(left).localeCompare(commandLabel(right)),
 ).map((command) => {
@@ -203,22 +193,20 @@ const KEYBINDING_SEARCH_ITEMS = STATIC_KEYBINDING_COMMANDS.toSorted((left, right
     ...(defaultKeys.length === 0 ? { targetId: "keybindings" } : {}),
   };
 });
-
 export function sourceControlHostSettingsSearchId(kind: string) {
   return `source-control-host-${kind}` as const;
 }
-
 /** Each host's own settings: its accounts and token, or the fields of its settings form. */
 export function sourceControlHostSearchItems(
   _definitions: ReadonlyArray<SourceControlDefinition>,
 ): ReadonlyArray<
-  SettingsSearchItem & { readonly id: ReturnType<typeof sourceControlHostSettingsSearchId> }
+  SettingsSearchItem & {
+    readonly id: ReturnType<typeof sourceControlHostSettingsSearchId>;
+  }
 > {
   return [];
 }
-
 /** For settings that apply to every host. */
-
 export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "storage-delete-now",
@@ -457,7 +445,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     targetId: "boring-sidebar",
     searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
   },
-
   {
     id: "tool-call-visibility",
     title: msg("Tool calls in chat"),
@@ -1243,12 +1230,8 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "connections-environment",
     title: msg("This machine"),
-    to: "/settings/access",
-    searchTerms: [
-      msg(
-        "connections server backend local remote access administrative permissions scope pairing links qr code authorized clients sessions revoke endpoint",
-      ),
-    ],
+    to: "/settings/connections",
+    searchTerms: [msg("server backend local device")],
   },
   {
     id: "linked-environments",
@@ -1296,7 +1279,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("restore reopen deleted history projects")],
   },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
-
 // Excluded native panels still typecheck their row labels, but these labels offer no route or search result.
 const NON_NAVIGABLE_SETTINGS = [
   { id: "auto-settle-merged-threads", title: msg("Auto-settle merged threads") },
@@ -1307,7 +1289,6 @@ const NON_NAVIGABLE_SETTINGS = [
   { id: "start-from-origin", title: msg("Start from remote") },
   { id: "worktree-branch-naming", title: msg("Worktree branch naming") },
 ] as const;
-
 // Native consumers still name these sections; this adds no catalog entries or navigation.
 export type SettingsSearchItemId =
   | (typeof SETTINGS_SEARCH_ITEMS)[number]["id"]
@@ -1320,12 +1301,13 @@ export type SettingsSearchItemId =
   | "review-guide-model"
   | "review-guide-instructions"
   | "follow-change-request-templates";
-
 const SEARCH_ITEMS_BY_ID = new Map<
   SettingsSearchItemId,
-  { readonly id: string; readonly title: string }
+  {
+    readonly id: string;
+    readonly title: string;
+  }
 >([...SETTINGS_SEARCH_ITEMS, ...NON_NAVIGABLE_SETTINGS].map((item) => [item.id, item]));
-
 const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScope | null>> = {
   "/settings/diagnostics": "environment",
   "/settings/projects": "project",
@@ -1350,7 +1332,6 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/about": null,
   "/settings/archived": "project-defaults",
 };
-
 const RENAMED_SETTINGS_PATHS: Readonly<Record<string, SettingsPath>> = {
   "/settings/integrations": "/settings/browser",
   "/settings/storage": "/settings/maintenance",
@@ -1365,11 +1346,9 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
 ]);
 // Section anchors that moved but are not search results themselves.
 const MOVED_SECTION_ANCHORS: Readonly<Record<string, SettingsPath>> = {
-  "authorized-clients": "/settings/access",
   "text-generation": "/settings/threads",
   about: "/settings/about",
 };
-
 /** Where an old settings link now lives. Its anchor finds the page its row moved to. */
 export function movedSettingsPath(pathname: string, hash: string): SettingsPath | null {
   if (!SPLIT_SETTINGS_PATHS.has(pathname)) return null;
@@ -1379,9 +1358,8 @@ export function movedSettingsPath(pathname: string, hash: string): SettingsPath 
     : undefined;
   const to =
     anchored?.to ?? MOVED_SECTION_ANCHORS[hash] ?? RENAMED_SETTINGS_PATHS[pathname] ?? null;
-  return to === pathname ? null : to;
+  return to === pathname || to === "/settings/access" ? null : to;
 }
-
 export function getSettingsSearchTargetScope(targetId: string) {
   const items: readonly SettingsSearchItem[] = SETTINGS_SEARCH_ITEMS;
   const item =
@@ -1396,35 +1374,19 @@ export function getSettingsSearchTargetScope(targetId: string) {
       }
     : null;
 }
-
 interface AutoSettlementSearchEnvironment {
-  readonly environmentId: EnvironmentId;
-  readonly connection: { readonly phase: EnvironmentConnectionPhase };
+  readonly connection: {
+    readonly phase: ConnectionState["phase"];
+  };
   readonly serverConfig: object | null;
 }
-
 export function getThreadAutoSettlementSearchAvailability(
-  environments: readonly AutoSettlementSearchEnvironment[],
-  scope?: Pick<ResolvedSettingsScope, "kind" | "environmentIds">,
+  server: AutoSettlementSearchEnvironment,
+  scope?: Pick<ResolvedSettingsScope, "kind">,
 ) {
-  const connected = environments.filter(
-    (environment) =>
-      environment.connection.phase === "connected" && environment.serverConfig !== null,
-  );
-  const eligibleEnvironmentIds = connected.map((environment) => environment.environmentId);
-  const selected = connected.filter((environment) =>
-    scope?.environmentIds.includes(environment.environmentId),
-  );
-  return {
-    eligibleEnvironmentIds,
-    isTargetAvailable:
-      scope !== undefined &&
-      scope.kind !== "unavailable" &&
-      selected.length > 0 &&
-      selected.every((environment) => eligibleEnvironmentIds.includes(environment.environmentId)),
-  };
+  const available = server.connection.phase === "connected" && server.serverConfig !== null;
+  return { available, isTargetAvailable: available && scope?.kind !== "unavailable" };
 }
-
 export function isSettingsSearchScopeAvailable(
   requiredScope: SettingsSearchScope | null,
   scopeKind: ResolvedSettingsScope["kind"],
@@ -1435,21 +1397,15 @@ export function isSettingsSearchScopeAvailable(
       return true;
     case "environment":
     case "checkout":
-      return requiredScope === scopeKind;
+      return scopeKind === "server";
     case "project":
-      return scopeKind === "project" || scopeKind === "checkout";
+      return scopeKind === "project";
     case "environment-defaults":
-      return scopeKind === "environment" || scopeKind === "all";
+      return scopeKind === "server";
     case "project-defaults":
-      return (
-        scopeKind === "environment" ||
-        scopeKind === "all" ||
-        scopeKind === "project" ||
-        scopeKind === "checkout"
-      );
+      return scopeKind === "server" || scopeKind === "project";
   }
 }
-
 function searchableSetting(id: SettingsSearchItemId): {
   readonly id: string;
   readonly title: string;
@@ -1457,7 +1413,6 @@ function searchableSetting(id: SettingsSearchItemId): {
   const { id: anchorId, title } = SEARCH_ITEMS_BY_ID.get(id)!;
   return { id: anchorId, title };
 }
-
 /** `searchableSetting` with its title in the active language, for spreading onto a row. */
 export function useSearchableSetting() {
   const m = useMessages();
@@ -1466,15 +1421,15 @@ export function useSearchableSetting() {
     return { ...setting, title: m(setting.title) };
   };
 }
-
 export function filterAvailableSettingsSearchItems(
   availability: SettingsSearchAvailability,
 ): ReadonlyArray<SettingsSearchItem> {
   const items: ReadonlyArray<SettingsSearchItem> = SETTINGS_SEARCH_ITEMS;
   return items.filter(
     (item) =>
-      item.to !== "/settings/connections" &&
-      (item.to !== "/settings/access" || item.id === "connections-environment") &&
+      (item.to !== "/settings/connections" || item.id === "connections-environment") &&
+      item.to !== "/settings/access" &&
+      item.id !== "guest-links" &&
       ![
         "git-fetch-interval",
         "worktree-fast-checkout",
@@ -1482,6 +1437,9 @@ export function filterAvailableSettingsSearchItems(
         "auto-settle-merged-threads",
       ].includes(item.id) &&
       ![
+        "project-grouping",
+        "environment-icon",
+        "local-environment",
         "linked-environments-beta",
         "linked-environments",
         "remote-environments",
@@ -1506,7 +1464,6 @@ export function filterAvailableSettingsSearchItems(
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),
   );
 }
-
 /** The settings that exist on this platform and app channel. */
 export function settingsForThisPlatform(
   items: ReadonlyArray<SettingsSearchItem>,
@@ -1520,7 +1477,6 @@ export function settingsForThisPlatform(
       (!item.windowsOnly || isWindowsPlatform(platform)),
   );
 }
-
 export function searchSettings(
   query: string,
   items: ReadonlyArray<SettingsSearchItem> = SETTINGS_SEARCH_ITEMS,
@@ -1529,7 +1485,6 @@ export function searchSettings(
   const normalizedQuery = normalizeSearchText(query);
   if (normalizedQuery.length === 0) return [];
   const queryTokens = normalizedQuery.split(" ");
-
   return settingsForThisPlatform(items)
     .flatMap((item, index) => {
       const title = normalizeSearchText(decodeMsg(item.title));
@@ -1543,7 +1498,6 @@ export function searchSettings(
         ...(item.searchTerms ?? []).map((term) => normalizeSearchText(translate(term))),
       ];
       if (!queryTokens.every((token) => fields.some((field) => field.includes(token)))) return [];
-
       const exactPhraseField = fields.findIndex((field) => field.includes(normalizedQuery));
       const rank =
         title === normalizedQuery
@@ -1567,17 +1521,14 @@ export function searchSettings(
     )
     .map(({ item }) => item);
 }
-
 // These rows only exist with separate fonts on, so a search jump to one turns them on.
 const ADVANCED_TYPOGRAPHY_TARGET_IDS: ReadonlySet<string> = new Set([
   "prompt-font",
   "terminal-font",
 ]);
-
 export function isAdvancedTypographyTarget(targetId: string): boolean {
   return ADVANCED_TYPOGRAPHY_TARGET_IDS.has(targetId);
 }
-
 /**
  * Opens the persisted section a search result lives in before jumping to it, so
  * its row is mounted to scroll to. The terminal reads the same flag, so it must

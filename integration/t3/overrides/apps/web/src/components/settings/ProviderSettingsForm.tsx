@@ -1,36 +1,33 @@
-import { useState, type ReactNode } from "react";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import {
   acceptsSecretReference,
   isSecretReference,
   isSecretSetting,
-  type EnvironmentId,
   type ProviderSettingsFormAnnotation,
   type ProviderSettingsFormControl,
   type ProviderSettingsFormOption,
   type ProviderSettingsFormSchemaAnnotation,
   type SecretReference,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/single-server";
+import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
-
+import { useState, type ReactNode } from "react";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { Input } from "../ui/input";
-import { SecretInput } from "./SecretInput";
-import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
-import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
-
+import { SecretInput } from "./SecretInput";
+import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
+import { SettingsRow } from "./settingsLayout";
 export type SettingsFormDefinition = Pick<ProviderClientDefinition, "settingsSchema"> & {
   readonly driverKind?: ProviderClientDefinition["driverKind"];
 };
-import { SettingsRow } from "./settingsLayout";
 
 export interface ProviderSettingsFieldModel {
   readonly key: string;
@@ -46,23 +43,19 @@ export interface ProviderSettingsFieldModel {
   readonly defaultBooleanValue?: boolean | undefined;
   /** Whether the field's schema decodes a typed string; one it rejects is never stored. */
   readonly accepts?: ((value: string) => boolean) | undefined;
-
   readonly options?: ReadonlyArray<ProviderSettingsFormOption> | undefined;
 }
-
 function titleizeFieldKey(key: string): string {
   return key
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/[-_]+/g, " ")
     .replace(/^./, (char) => char.toUpperCase());
 }
-
 function readFieldAnnotations(
   fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string],
 ) {
   return Schema.resolveAnnotationsKey(fieldSchema) ?? Schema.resolveAnnotations(fieldSchema);
 }
-
 function readFieldAnnotationString(
   fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string],
   key: "title" | "description",
@@ -71,20 +64,17 @@ function readFieldAnnotationString(
   const value = annotations?.[key];
   return typeof value === "string" ? value : undefined;
 }
-
 function readProviderSettingsFormAnnotation(
   fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string],
 ): ProviderSettingsFormAnnotation {
   const annotation = readFieldAnnotations(fieldSchema)?.providerSettingsForm;
   return annotation ?? {};
 }
-
 function readProviderSettingsFormSchemaAnnotation(
   definition: SettingsFormDefinition,
 ): ProviderSettingsFormSchemaAnnotation {
   return Schema.resolveAnnotations(definition.settingsSchema)?.providerSettingsFormSchema ?? {};
 }
-
 function readFieldBooleanDefault(
   fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string],
 ): boolean | undefined {
@@ -92,14 +82,12 @@ function readFieldBooleanDefault(
   const decoded = decodeDefault(undefined);
   return Option.isSome(decoded) && typeof decoded.value === "boolean" ? decoded.value : undefined;
 }
-
 function fieldAcceptsString(
   fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string],
 ): (value: string) => boolean {
   const decode = Schema.decodeUnknownOption(fieldSchema as Schema.Decoder<unknown>);
   return (value) => Option.isSome(decode(value));
 }
-
 // Field text authored in contracts and the provider and source-control packages, which the server
 // also imports. Keyed by that English; text not listed here shows as authored.
 const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
@@ -235,12 +223,10 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["Gemini API key", msg("Gemini API key")],
   ["Local command", msg("Local command")],
 ]);
-
 function packageFieldText(text: string, resolve: MessageResolver): string {
   const entry = PACKAGE_FIELD_TEXT.get(text);
   return entry === undefined ? text : resolve(entry);
 }
-
 export function deriveProviderSettingsFields(
   definition: SettingsFormDefinition,
   value?: unknown,
@@ -254,7 +240,6 @@ export function deriveProviderSettingsFields(
     (schemaAnnotation.order ?? []).map((key, index) => [key, index] as const),
   );
   const orderFallbackOffset = orderedKeys.size;
-
   return Object.keys(definition.settingsSchema.fields)
     .map((key, index) => ({ key, index }))
     .toSorted((left, right) => {
@@ -268,7 +253,6 @@ export function deriveProviderSettingsFields(
       const formAnnotation = readProviderSettingsFormAnnotation(fieldSchema);
       if (formAnnotation.hidden) return [];
       if (isLocalAcp && key !== "source" && key !== "commandPath") return [];
-
       const annotatedTitle = readFieldAnnotationString(fieldSchema, "title");
       const annotatedDescription = readFieldAnnotationString(fieldSchema, "description");
       return [
@@ -310,7 +294,6 @@ export function deriveProviderSettingsFields(
       ];
     });
 }
-
 let commandArgumentDraftId = 0;
 /**
  * Editable rows seeded from a configured value. `seen` is the value the rows
@@ -322,14 +305,12 @@ export interface RowsDraft<V, R> {
   readonly seen: V;
   readonly lastPublished: V | undefined;
 }
-
 export function seedRowsDraft<V, R>(
   value: V,
   toRows: (value: V) => ReadonlyArray<R>,
 ): RowsDraft<V, R> {
   return { rows: toRows(value), seen: value, lastPublished: undefined };
 }
-
 /** Reseeds the rows when the configured value changes from outside this editor. */
 export function reconcileRowsDraft<V, R>(
   draft: RowsDraft<V, R>,
@@ -339,21 +320,21 @@ export function reconcileRowsDraft<V, R>(
 ): RowsDraft<V, R> {
   if (draft.seen === incoming || equal(draft.seen, incoming)) return draft;
   const echo = draft.lastPublished !== undefined && equal(draft.lastPublished, incoming);
-  return { rows: echo ? draft.rows : toRows(incoming), seen: incoming, lastPublished: undefined };
+  return {
+    rows: echo ? draft.rows : toRows(incoming),
+    seen: incoming,
+    lastPublished: undefined,
+  };
 }
-
 const makeCommandArgumentDraftRow = (value: string) => ({
   id: `provider-argument-${commandArgumentDraftId++}`,
   value,
 });
-
 const toCommandArgumentRows = (args: ReadonlyArray<string>) =>
   args.map(makeCommandArgumentDraftRow);
-
 function commandArgumentsEqual(left: ReadonlyArray<string>, right: ReadonlyArray<string>) {
   return left.length === right.length && left.every((argument, index) => argument === right[index]);
 }
-
 function configuredCommandArgs(value: ProviderSettingsFormProps["value"]) {
   const configured =
     value !== null && typeof value === "object"
@@ -363,7 +344,6 @@ function configuredCommandArgs(value: ProviderSettingsFormProps["value"]) {
     ? configured.filter((argument): argument is string => typeof argument === "string")
     : [];
 }
-
 function ProviderCommandArguments({
   value,
   onChange,
@@ -377,7 +357,6 @@ function ProviderCommandArguments({
   const draft = reconcileRowsDraft(storedDraft, args, commandArgumentsEqual, toCommandArgumentRows);
   if (draft !== storedDraft) setDraft(draft);
   const rows = draft.rows;
-
   const updateArguments = (nextRows: typeof rows) => {
     const next = nextRows.map((row) => row.value);
     setDraft({ rows: nextRows, seen: draft.seen, lastPublished: next });
@@ -385,7 +364,6 @@ function ProviderCommandArguments({
       value !== null && typeof value === "object" ? { ...(value as Record<string, unknown>) } : {};
     onChange({ ...config, commandArgs: next });
   };
-
   return (
     <SettingsRow
       title={gt("Arguments")}
@@ -445,19 +423,16 @@ function ProviderCommandArguments({
     </SettingsRow>
   );
 }
-
 function readProviderConfigString(config: unknown, key: string): string {
   if (config === null || typeof config !== "object") return "";
   const value = (config as Record<string, unknown>)[key];
   return typeof value === "string" ? value : "";
 }
-
 function readProviderConfigBoolean(config: unknown, key: string, defaultValue = false): boolean {
   if (config === null || typeof config !== "object") return defaultValue;
   const value = (config as Record<string, unknown>)[key];
   return typeof value === "boolean" ? value : defaultValue;
 }
-
 export function nextProviderConfigWithFieldValue(
   config: unknown,
   field: ProviderSettingsFieldModel,
@@ -465,12 +440,10 @@ export function nextProviderConfigWithFieldValue(
 ): Record<string, unknown> | undefined {
   const base: Record<string, unknown> =
     config !== null && typeof config === "object" ? { ...(config as Record<string, unknown>) } : {};
-
   if (typeof value === "object") {
     base[field.key] = value;
     return base;
   }
-
   if (typeof value === "boolean") {
     const emptyBooleanValue = field.defaultBooleanValue ?? false;
     if (field.clearWhenEmpty === "omit" && value === emptyBooleanValue) {
@@ -480,7 +453,6 @@ export function nextProviderConfigWithFieldValue(
     }
     return Object.keys(base).length > 0 ? base : undefined;
   }
-
   const trimmed = value.trim();
   if (field.clearWhenEmpty === "omit" && trimmed.length === 0) {
     delete base[field.key];
@@ -489,7 +461,6 @@ export function nextProviderConfigWithFieldValue(
   }
   return Object.keys(base).length > 0 ? base : undefined;
 }
-
 interface ProviderSettingsFormProps {
   readonly definition: SettingsFormDefinition;
   readonly value: unknown;
@@ -497,28 +468,29 @@ interface ProviderSettingsFormProps {
   readonly variant: "card" | "dialog" | "settings";
   readonly onChange: (nextConfig: Record<string, unknown> | undefined) => void;
   /** Config keys an administrator's policy pins, shown inert with the reason. */
-  readonly managed?: { readonly keys: ReadonlySet<string>; readonly reason: string } | undefined;
-  /** Where the secret providers offered for `SettingsSecretValue` fields are configured. */
-  readonly environmentId?: EnvironmentId | undefined;
+  readonly managed?:
+    | {
+        readonly keys: ReadonlySet<string>;
+        readonly reason: string;
+      }
+    | undefined;
 }
-
 function SecretSettingsControl({
   field,
   value,
   inputId,
   descriptionId,
-  environmentId,
   onChange,
 }: {
   readonly field: ProviderSettingsFieldModel;
   readonly value: unknown;
   readonly inputId: string;
   readonly descriptionId: string | undefined;
-  readonly environmentId: EnvironmentId;
+
   readonly onChange: ProviderSettingsFormProps["onChange"];
 }) {
   const gt = useGT();
-  const sources = useSecretSources(environmentId);
+  const sources = useSecretSources();
   const saved =
     value !== null && typeof value === "object"
       ? (value as Record<string, unknown>)[field.key]
@@ -536,7 +508,6 @@ function SecretSettingsControl({
         value={reference ?? ""}
         configured={reference === undefined && configured}
         sources={sources}
-        environmentId={environmentId}
         onCommit={(next) => onChange(nextProviderConfigWithFieldValue(value, field, next))}
         onSecretChange={(secret) =>
           onChange(nextProviderConfigWithFieldValue(value, field, secret ?? ""))
@@ -556,7 +527,6 @@ function SecretSettingsControl({
     </div>
   );
 }
-
 function ProviderSettingsSelect({
   field,
   value,
@@ -597,7 +567,6 @@ function ProviderSettingsSelect({
     </Select>
   );
 }
-
 function ProviderSettingsTextInput({
   field,
   value,
@@ -643,7 +612,6 @@ function ProviderSettingsTextInput({
     </div>
   );
 }
-
 function FieldFrame(props: {
   readonly variant: ProviderSettingsFormProps["variant"];
   readonly children: ReactNode;
@@ -653,7 +621,6 @@ function FieldFrame(props: {
   }
   return <div className="grid gap-1.5">{props.children}</div>;
 }
-
 interface ProviderSettingsFieldRowProps {
   readonly field: ProviderSettingsFieldModel;
   readonly value: unknown;
@@ -661,9 +628,7 @@ interface ProviderSettingsFieldRowProps {
   readonly variant: ProviderSettingsFormProps["variant"];
   readonly onChange: ProviderSettingsFormProps["onChange"];
   readonly managedReason?: string | undefined;
-  readonly environmentId: EnvironmentId | undefined;
 }
-
 function ProviderSettingsFieldRow({
   field,
   value,
@@ -671,7 +636,6 @@ function ProviderSettingsFieldRow({
   variant,
   onChange,
   managedReason,
-  environmentId,
 }: ProviderSettingsFieldRowProps) {
   const gt = useGT();
   const inputId = `${idPrefix}-${field.key}`;
@@ -683,7 +647,6 @@ function ProviderSettingsFieldRow({
   const description = field.description ? (
     <span className={descriptionClassName}>{field.description}</span>
   ) : null;
-
   if (variant === "settings") {
     const descriptionId = field.description ? `${inputId}-description` : undefined;
     const secretConfigured =
@@ -719,13 +682,12 @@ function ProviderSettingsFieldRow({
           placeholder={field.placeholder}
           spellCheck={false}
         />
-      ) : field.acceptsSecretReference && environmentId !== undefined ? (
+      ) : field.acceptsSecretReference ? (
         <SecretSettingsControl
           field={field}
           value={value}
           inputId={inputId}
           descriptionId={descriptionId}
-          environmentId={environmentId}
           onChange={onChange}
         />
       ) : field.secret ? (
@@ -760,7 +722,6 @@ function ProviderSettingsFieldRow({
           onChange={onChange}
         />
       );
-
     return (
       <SettingsRow
         title={
@@ -774,7 +735,6 @@ function ProviderSettingsFieldRow({
       />
     );
   }
-
   if (field.control === "switch") {
     return (
       <FieldFrame variant={variant}>
@@ -794,7 +754,6 @@ function ProviderSettingsFieldRow({
       </FieldFrame>
     );
   }
-
   if (field.control === "select") {
     return (
       <FieldFrame variant={variant}>
@@ -813,7 +772,6 @@ function ProviderSettingsFieldRow({
       </FieldFrame>
     );
   }
-
   if (field.control === "textarea") {
     return (
       <FieldFrame variant={variant}>
@@ -834,7 +792,6 @@ function ProviderSettingsFieldRow({
       </FieldFrame>
     );
   }
-
   const type = field.control === "password" ? "password" : undefined;
   const BufferedInput = field.secret ? SecretInput : DraftInput;
   const ControlledInput = field.secret ? SecretInput : Input;
@@ -872,7 +829,6 @@ function ProviderSettingsFieldRow({
     </FieldFrame>
   );
 }
-
 export function ProviderSettingsForm({
   definition,
   value,
@@ -880,18 +836,15 @@ export function ProviderSettingsForm({
   variant,
   onChange,
   managed,
-  environmentId,
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
   const fields = deriveProviderSettingsFields(definition, value, resolve);
   const isLocalAcp =
     definition.driverKind === "acpRegistry" &&
     readProviderConfigString(value, "source") === "local";
-
   if (fields.length === 0) {
     return null;
   }
-
   return (
     <>
       {fields.map((field) => (
@@ -903,7 +856,6 @@ export function ProviderSettingsForm({
           variant={variant}
           onChange={onChange}
           managedReason={managed?.keys.has(field.key) ? managed.reason : undefined}
-          environmentId={environmentId}
         />
       ))}
       {isLocalAcp ? (

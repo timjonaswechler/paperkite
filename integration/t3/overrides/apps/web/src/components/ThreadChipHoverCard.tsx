@@ -1,33 +1,29 @@
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type { ThreadShell } from "@t3tools/client-runtime/single-server/state/models";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import { CircleAlertIcon } from "lucide-react";
 import { useGT } from "gt-react";
-
 import type { useProject } from "~/state/entities";
-import { useEnvironmentProviders } from "~/state/environments";
+import { useServerProviders } from "~/state/environments";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadHoverCard } from "./ThreadHoverCard";
-
 type ChipProject = NonNullable<ReturnType<typeof useProject>>;
-
 export function ThreadChipHoverCard(props: {
   title: string;
   project: ChipProject | null;
-  shell: EnvironmentThreadShell | null;
+  shell: ThreadShell | null;
   unreadable: boolean;
 }) {
   const gt = useGT();
   const { shell } = props;
-  const providers = useEnvironmentProviders();
+  const providers = useServerProviders();
   const instanceId = shell
     ? (shell.runtime?.providerInstanceId ?? shell.modelSelection.instanceId)
     : null;
   const provider =
     shell && instanceId
-      ? (providers.get(shell.environmentId)?.find((entry) => entry.instanceId === instanceId) ??
-        null)
+      ? (providers.find((entry) => entry.instanceId === instanceId) ?? null)
       : null;
   const model = shell
     ? provider?.models.find((entry) => entry.slug === shell.modelSelection.model)
@@ -58,9 +54,7 @@ export function ThreadChipHoverCard(props: {
         <div className="flex min-w-0 items-start gap-2 text-warning">
           <CircleAlertIcon aria-hidden className="mt-0.5 size-3 shrink-0 stroke-current" />
           <div className="min-w-0 flex-1 wrap-break-word">
-            {gt(
-              "On another machine, so this machine's agent can't read it. Remove it or switch back to send.",
-            )}
+            {gt("This thread's context cannot be read. Remove it to send.")}
           </div>
         </div>
       ) : null}

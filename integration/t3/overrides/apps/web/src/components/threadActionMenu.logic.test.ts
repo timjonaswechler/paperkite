@@ -26,6 +26,14 @@ const baseState: ThreadActionMenuState = {
 };
 
 describe("buildThreadActionMenuItems", () => {
+  it("does not offer guest sharing even with a stale native sharing capability", () => {
+    const items = buildThreadActionMenuItems({ ...baseState, canShareWithGuest: true });
+    expect(items.map((item) => item.id)).not.toContain("share-guest");
+    expect(items.find((item) => item.id === "copy")?.children?.map((item) => item.id)).toContain(
+      "copy-thread",
+    );
+  });
+
   it.each([false, true])(
     "disables both lifecycle directions without permission (reversed: %s)",
     (reversed) => {

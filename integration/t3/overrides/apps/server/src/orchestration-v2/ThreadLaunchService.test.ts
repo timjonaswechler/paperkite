@@ -14,17 +14,20 @@ import {
   type ChatAttachment,
   CommandId,
   DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
   MessageId,
   RunId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
-  OrchestrationV2ThreadProjectionJson,
   ScheduledTaskId,
   type ServerProvider,
   ThreadId,
 } from "@t3tools/contracts";
+import {
+  OrchestrationV2DispatchCommandError,
+  OrchestrationV2ThreadProjectionJson,
+  WsOrchestrationV2DispatchCommandRpc,
+} from "@t3tools/contracts/single-server";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as DateTime from "effect/DateTime";
@@ -34,8 +37,13 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import type * as RpcMessage from "effect/rpc/RpcMessage";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as RpcServer from "effect/rpc/RpcServer";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
@@ -61,9 +69,8 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadLaunch from "./ThreadLaunchService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as ThreadTitleRegeneration from "./ThreadTitleRegenerationService.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.product-cache.ts";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/single-server/ProviderAdapter";
 
 const layerForbiddenIds = Layer.succeed(IdAllocator.IdAllocatorV2, {
   get allocate(): never {
@@ -308,6 +315,163 @@ function launchInput(input: {
   };
 }
 
+it.effect("refuses unknown public commands before changing local thread state or receipts", () => {
+  const harness = makeHarness();
+  const layerFiles = ServerConfig.layerTest(process.cwd(), {
+    prefix: "paperkite-a2-raw-dispatch-",
+  }).pipe(Layer.provideMerge(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))));
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const outbox = yield* EffectOutbox.EffectOutboxV2;
+    const input = launchInput({
+      command: "command:a2-ingress-create",
+      thread: "thread:a2-ingress",
+    });
+    const launched = yield* launches.launch(input);
+    const before = yield* threads.getThreadProjection(launched.threadId);
+    const sequence = yield* threads.getThreadEventSequence(launched.threadId);
+    const beforeOutbox = yield* outbox.listByCommandId(input.commandId);
+    assert.deepEqual(before.runs, []);
+    assert.deepEqual(before.messages, []);
+    assert.deepEqual(beforeOutbox, []);
+
+    const rpc = WsOrchestrationV2DispatchCommandRpc;
+    const group = RpcGroup.make(rpc);
+    const entered = yield* Ref.make(0);
+    const responses = yield* Effect.acquireRelease(
+      Queue.unbounded<RpcMessage.FromServerEncoded>(),
+      Queue.shutdown,
+    );
+    const disconnects = yield* Effect.acquireRelease(Queue.unbounded<number>(), Queue.shutdown);
+    const writerReady = yield* Deferred.make<Parameters<RpcServer.Protocol["Service"]["run"]>[0]>();
+    const protocol = yield* RpcServer.Protocol.make((writeRequest) =>
+      Deferred.succeed(writerReady, writeRequest).pipe(
+        Effect.as({
+          disconnects,
+          send: (_clientId: number, response: RpcMessage.FromServerEncoded) =>
+            Queue.offer(responses, response).pipe(Effect.asVoid),
+          end: () => Effect.void,
+          clientIds: Effect.succeed(new Set([0])),
+          initialMessage: Effect.succeedNone,
+          supportsAck: false,
+          supportsTransferables: false,
+          supportsSpanPropagation: false,
+          supportsNotifications: false,
+          codecFor: RpcSerialization.json.codecFor,
+        }),
+      ),
+    );
+    yield* RpcServer.make(group).pipe(
+      Effect.provideService(RpcServer.Protocol, protocol),
+      Effect.provide(
+        group.toLayer({
+          [rpc._tag]: (command) =>
+            Ref.update(entered, (count) => count + 1).pipe(
+              Effect.andThen(dispatchIntakeCommand(command)),
+              Effect.map((result) => ({ sequence: result.sequence })),
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationV2DispatchCommandError({
+                    commandId: command.commandId,
+                    commandType: command.type,
+                    message: "Failed to dispatch orchestration V2 command",
+                    cause,
+                  }),
+              ),
+            ),
+        }),
+      ),
+      Effect.forkScoped,
+    );
+    const writeRequest = yield* Deferred.await(writerReady);
+    for (const type of [
+      "paperkite.unsupported-command",
+      "thread.guest-share.close",
+      "thread.guest-message.dismiss",
+      "message.dispatch",
+    ]) {
+      const rejectedCommandId = CommandId.make(`command:a2-ingress-rejected:${type}`);
+      const requestId = `request:a2-ingress-rejected:${type}`;
+      yield* writeRequest(0, {
+        _tag: "Request",
+        id: requestId,
+        tag: rpc._tag,
+        payload: {
+          type,
+          commandId: rejectedCommandId,
+          threadId: launched.threadId,
+          ...(type === "thread.guest-message.dismiss"
+            ? { guestMessageId: "guest-message:a2-ingress" }
+            : type === "message.dispatch"
+              ? {
+                  messageId: "message:a2-ingress-rejected",
+                  guestMessageId: "guest-message:a2-ingress",
+                  text: "Must not be stored",
+                  attachments: [],
+                  dispatchMode: { type: "defer_start" },
+                  createdBy: "user",
+                  creationSource: "web",
+                }
+              : {}),
+        },
+        headers: [],
+      });
+      const rejected = yield* Queue.take(responses);
+      if (rejected._tag !== "Exit")
+        return yield* Effect.die("Expected a terminal raw RPC rejection.");
+      assert.equal(rejected.requestId, requestId);
+      // Public decode failures are failed RPC exits, not internal dispatch errors;
+      // internal dispatch errors may persist rejected receipts.
+      if (rejected.exit._tag !== "Failure")
+        return yield* Effect.die(
+          "An unknown public command must not receive a successful sequence.",
+        );
+      assert.equal(rejected.exit.cause.length, 1);
+      const rejection = rejected.exit.cause[0];
+      if (rejection?._tag !== "Die" || typeof rejection.defect !== "string")
+        return yield* Effect.die("Expected the native RPC decoder's schema-error defect.");
+      assert.include(rejection.defect, "Expected");
+      assert.include(
+        rejection.defect,
+        type === "message.dispatch" ? "guestMessageId" : '"thread.metadata.update"',
+      );
+      assert.equal(yield* Ref.get(entered), 0);
+      assert.equal(yield* threads.hasReceipt(rejectedCommandId), false);
+      assert.equal(yield* threads.getThreadEventSequence(launched.threadId), sequence);
+      assert.deepEqual(yield* threads.getThreadProjection(launched.threadId), before);
+      assert.deepEqual(yield* outbox.listByCommandId(input.commandId), beforeOutbox);
+      assert.deepEqual(yield* outbox.listByCommandId(rejectedCommandId), []);
+    }
+
+    const acceptedCommandId = CommandId.make("command:a2-ingress-rename");
+    yield* writeRequest(0, {
+      _tag: "Request",
+      id: "request:a2-ingress-rename",
+      tag: rpc._tag,
+      payload: {
+        type: "thread.metadata.update",
+        commandId: acceptedCommandId,
+        threadId: launched.threadId,
+        title: "Accepted local title",
+      },
+      headers: [],
+    });
+    assert.deepEqual(yield* Queue.take(responses), {
+      _tag: "Exit",
+      requestId: "request:a2-ingress-rename",
+      exit: { _tag: "Success", value: { sequence: sequence + 1 } },
+    });
+    assert.equal(yield* Ref.get(entered), 1);
+    assert.equal(yield* threads.hasReceipt(acceptedCommandId), true);
+    assert.equal(yield* threads.getThreadEventSequence(launched.threadId), sequence + 1);
+    assert.equal(
+      (yield* threads.getThreadProjection(launched.threadId)).thread.title,
+      "Accepted local title",
+    );
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(harness.layer, layerFiles)));
+});
+
 it.effect.each(
   (["new", "existing"] as const).flatMap((target) =>
     (["user", "agent"] as const).map((createdBy) => ({ target, createdBy })),
@@ -324,7 +488,6 @@ it.effect.each(
           Scheduler.layer,
           Layer.mock(SecretRequests.SecretRequests)({}),
           ManagedPolicy.layerTest(),
-          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         ),
       ),
     );
@@ -442,7 +605,6 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
       creationSource: "mcp",
       linkOrigin: { sessionId: "mcp-session:linked", label: "Linked laptop" },
       delegatedFrom: {
-        environmentId: EnvironmentId.make("environment:linked"),
         threadId: ThreadId.make("thread:remote-parent"),
         title: "Remote parent",
       },
@@ -452,7 +614,6 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
       createdBy: "system",
       creationSource: "server",
       workflowRun: {
-        environmentId: EnvironmentId.make("environment:local"),
         runId: "run:1",
         workflow: "review",
         step: "agent",

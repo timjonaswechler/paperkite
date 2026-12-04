@@ -1,21 +1,4 @@
-import { isListedThreadLineage, isWebhookDedupeTemplate } from "@t3tools/contracts";
-import {
-  EnvironmentId,
-  MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
-  type ProjectId,
-  ScheduledTaskId,
-  type ScheduledTask,
-  type ScheduledTaskSchedule,
-  type ScheduledTaskThreadMode,
-  type ScheduledTaskUpsertSchedule,
-  scheduledTaskThreadMode,
-  type ModelSelection,
-  type RuntimeMode,
-  type ProviderInteractionMode,
-  type ServerSettings,
-  type ThreadId,
-} from "@t3tools/contracts";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
 import {
   parseMaxDeliveryAge,
   parseWebhookFilterDrafts,
@@ -23,20 +6,35 @@ import {
   webhookFilterDraftsChanged,
   type WebhookFilterDraft,
 } from "@t3tools/client-runtime/scheduled-task-webhook";
-import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
+import type { ThreadShell } from "@t3tools/client-runtime/single-server/state/models";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { msg } from "gt-react";
+import {
+  isListedThreadLineage,
+  isWebhookDedupeTemplate,
+  MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
+  ScheduledTaskId,
+  scheduledTaskThreadMode,
+  type ModelSelection,
+  type ProjectId,
+  type ProviderInteractionMode,
+  type RuntimeMode,
+  type ScheduledTask,
+  type ScheduledTaskSchedule,
+  type ScheduledTaskThreadMode,
+  type ScheduledTaskUpsertSchedule,
+  type ServerSettings,
+  type ThreadId,
+} from "@t3tools/contracts/single-server";
 
 import {
   resolveProjectSettings,
   type LegacyProjectSettingsFields,
 } from "@t3tools/shared/projectSettings";
+import { msg } from "gt-react";
 import { getActiveLocale, m, type MessageResolver } from "../../i18n/messages";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
-
 import type { ResolvedSettingsScope } from "./settingsScope";
-
 /** Abbreviated weekday name, 0 = Sunday. */
 export function weekdayShortLabel(day: number, locale: string = getActiveLocale()): string {
   // 2024-01-07 was a Sunday.
@@ -44,7 +42,6 @@ export function weekdayShortLabel(day: number, locale: string = getActiveLocale(
     new Date(Date.UTC(2024, 0, 7 + day)),
   );
 }
-
 export function scheduleLabel(
   schedule: ScheduledTaskSchedule,
   timestampFormat: TimestampFormat,
@@ -60,7 +57,7 @@ export function scheduleLabel(
     );
   }
   if (schedule.type === "interval") {
-    const minutes = schedule.everyMs / 60_000;
+    const minutes = schedule.everyMs / 60000;
     return Number.isInteger(minutes)
       ? resolve(msg("Every {minutes} min", { minutes }))
       : resolve(msg("Every {seconds} sec", { seconds: Math.round(schedule.everyMs / 1000) }));
@@ -85,34 +82,23 @@ export function scheduleLabel(
     ? resolve(msg("{days} at {time}", { days, time }))
     : resolve(msg("{days} at {time} {zone}", { days, time, zone }));
 }
-
 export function matchesScheduledTaskScope(
   scope: ResolvedSettingsScope,
-  environmentId: EnvironmentId,
+
   projectId: ProjectId,
 ): boolean {
-  if (scope.kind === "unavailable" || !scope.environmentIds.includes(environmentId)) return false;
-  if (scope.kind === "project" || scope.kind === "checkout") {
-    return scope.members.some(
-      (member) => member.environmentId === environmentId && member.id === projectId,
-    );
-  }
-  return true;
+  if (scope.kind === "unavailable") return false;
+  return scope.kind === "server" || scope.project.id === projectId;
 }
-
 export function validateScheduledTasksSearch(raw: Record<string, unknown>) {
   return {
-    ...(typeof raw.environmentId === "string" && raw.environmentId.trim()
-      ? { environmentId: EnvironmentId.make(raw.environmentId) }
-      : {}),
+    ...(raw.environmentId !== undefined ? { unsupportedScope: true as const } : {}),
     ...(typeof raw.taskId === "string" && raw.taskId.trim()
       ? { taskId: ScheduledTaskId.make(raw.taskId) }
       : {}),
   };
 }
-
 export type ScheduleMode = "fixed" | "once" | "interval" | "webhook";
-
 export interface DraftState {
   readonly editingId: string | null;
   readonly title: string;
@@ -148,19 +134,16 @@ export interface DraftState {
   /** The filter rows the form opened with. */
   readonly savedFilters: ReadonlyArray<WebhookFilterDraft>;
 }
-
 export const WEBHOOK_SIGNATURE_DEFAULTS = {
   signatureHeader: "x-hub-signature-256",
   signatureEncoding: "hex",
   signaturePrefix: "sha256=",
 } as const;
-
 /** Formats a date as a `datetime-local` input value in the browser's time zone. */
 export function toDateTimeLocalValue(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
-
 export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver = m) {
   const invalidRunTime = (description: string) => [
     { title: resolve(msg("Invalid run time")), description },
@@ -187,7 +170,10 @@ export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver 
         ),
       },
     ];
-  const errors: Array<{ title: string; description: string }> = [];
+  const errors: Array<{
+    title: string;
+    description: string;
+  }> = [];
   for (const [description, value] of [
     [msg("Duplicate request key must contain a valid request placeholder."), draft.replayKey],
     [msg("Coalesce key must contain a valid request placeholder."), draft.coalesceKey],
@@ -206,7 +192,6 @@ export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver 
     });
   return errors;
 }
-
 const WEBHOOK_DELIVERY_LABELS: Record<string, string> = {
   dispatch_failed: msg("Run failed"),
   duplicate: msg("Duplicate", { $context: "webhook delivery outcome" }),
@@ -217,7 +202,6 @@ const WEBHOOK_DELIVERY_LABELS: Record<string, string> = {
   rate_limited: msg("Rate limited"),
   expired: msg("Too old"),
 };
-
 export function webhookDeliveryLabel(
   delivery: {
     readonly outcome: string;
@@ -233,7 +217,6 @@ export function webhookDeliveryLabel(
   const label = WEBHOOK_DELIVERY_LABELS[delivery.outcome];
   return label ? resolve(label) : delivery.outcome.replaceAll("_", " ");
 }
-
 export function scheduleFromDraft(draft: DraftState): ScheduledTaskUpsertSchedule | null {
   if (scheduleDraftErrors(draft).length > 0) return null;
   if (draft.scheduleMode === "once") {
@@ -245,7 +228,7 @@ export function scheduleFromDraft(draft: DraftState): ScheduledTaskUpsertSchedul
     const withSavedOffset =
       saved === null
         ? null
-        : new Date(Date.parse(`${draft.runAt}Z`) + saved.getTimezoneOffset() * 60_000);
+        : new Date(Date.parse(`${draft.runAt}Z`) + saved.getTimezoneOffset() * 60000);
     return {
       type: "once",
       runAt:
@@ -292,7 +275,7 @@ export function scheduleFromDraft(draft: DraftState): ScheduledTaskUpsertSchedul
     };
   }
   if (draft.scheduleMode === "interval") {
-    const everyMs = Math.round(Number(draft.intervalMinutes) * 60_000);
+    const everyMs = Math.round(Number(draft.intervalMinutes) * 60000);
     return { type: "interval", everyMs };
   }
   const selectedEveryDay = draft.weekdays.size === 0 || draft.weekdays.size === 7;
@@ -302,7 +285,6 @@ export function scheduleFromDraft(draft: DraftState): ScheduledTaskUpsertSchedul
     ...(selectedEveryDay ? {} : { weekdays: [...draft.weekdays].toSorted() }),
   };
 }
-
 export function taskToDraft(task: ScheduledTask): DraftState {
   const schedule = task.schedule;
   const filters = webhookFilterDrafts(schedule.type === "webhook" ? schedule.filters : undefined);
@@ -317,7 +299,7 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     enabled: task.enabled,
     scheduleMode: schedule.type === "fixed_time" ? "fixed" : schedule.type,
     intervalMinutes:
-      schedule.type === "interval" ? String(Math.max(1, schedule.everyMs / 60_000)) : "15",
+      schedule.type === "interval" ? String(Math.max(1, schedule.everyMs / 60000)) : "15",
     // A time input shows nothing for an unpadded hour such as 9:05, which agents may save.
     timeOfDay: schedule.type === "fixed_time" ? schedule.timeOfDay.padStart(5, "0") : "09:00",
     runAt: schedule.type === "once" ? toDateTimeLocalValue(new Date(schedule.runAt)) : "",
@@ -353,10 +335,12 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     savedFilters: filters,
   };
 }
-
 export function moveDraftToThread(
   draft: DraftState,
-  thread: { readonly id: ThreadId; readonly projectId: ProjectId },
+  thread: {
+    readonly id: ThreadId;
+    readonly projectId: ProjectId;
+  },
 ): DraftState {
   return {
     ...draft,
@@ -365,7 +349,6 @@ export function moveDraftToThread(
     threadMode: draft.threadMode === "new_thread" ? "continue" : draft.threadMode,
   };
 }
-
 /** Keeps the task mode when its destination thread is cleared. */
 export function unbindDraftFromThread(draft: DraftState): DraftState {
   if (!draft.threadId) return draft;
@@ -374,27 +357,23 @@ export function unbindDraftFromThread(draft: DraftState): DraftState {
     threadId: "",
   };
 }
-
 export function changeDraftProject(draft: DraftState, projectId: string): DraftState {
   if (projectId === draft.projectId) return draft;
   return { ...unbindDraftFromThread(draft), projectId };
 }
-
 /** Threads a task can move to. The current one is left out; the picker always shows it. */
 export function scheduledTaskDestinationThreads(
-  threads: ReadonlyArray<EnvironmentThreadShell>,
+  threads: ReadonlyArray<ThreadShell>,
   target: {
-    readonly environmentId: EnvironmentId;
     readonly projectId: string;
     readonly currentThreadId: ThreadId | null;
     readonly query: string;
   },
-): ReadonlyArray<EnvironmentThreadShell> {
+): ReadonlyArray<ThreadShell> {
   const search = target.query.trim().toLocaleLowerCase();
   return threads
     .filter(
       (thread) =>
-        thread.environmentId === target.environmentId &&
         thread.projectId === target.projectId &&
         thread.id !== target.currentThreadId &&
         thread.archivedAt === null &&
@@ -403,10 +382,13 @@ export function scheduledTaskDestinationThreads(
     )
     .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
 }
-
 export function scheduledTaskDefaultModel(
   settings: ServerSettings,
-  project: (LegacyProjectSettingsFields & { readonly id: ProjectId }) | null,
+  project:
+    | (LegacyProjectSettingsFields & {
+        readonly id: ProjectId;
+      })
+    | null,
   entries: readonly ProviderInstanceEntry[],
 ): ModelSelection | null {
   const available = entries.filter(
@@ -437,7 +419,6 @@ export function scheduledTaskDefaultModel(
   const fallback = models.find(({ model }) => model.isDefault) ?? models[0];
   return fallback ? { instanceId: fallback.instanceId, model: fallback.model.slug } : null;
 }
-
 /**
  * A new task's project: a pinned open project, then any open one. An archived
  * project only when Settings is scoped to it, so that scope can still save.
@@ -450,7 +431,7 @@ export function defaultScheduledTaskProjectId<
   },
 >(scopedProjects: ReadonlyArray<TProject>, scope: ResolvedSettingsScope): ProjectId | "" {
   const open = scopedProjects.filter((project) => project.archivedAt == null);
-  const scopedToProject = scope.kind === "project" || scope.kind === "checkout";
+  const scopedToProject = scope.kind === "project";
   return (
     (
       open.find((project) => project.pinnedAt != null) ??

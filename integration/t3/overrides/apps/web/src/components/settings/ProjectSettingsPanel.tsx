@@ -1,439 +1,172 @@
-import { m as resolveMessage } from "../../i18n/messages";
-import { useComposerMenuState } from "../chat/useComposerMenuState";
-import { useOrchestrationCommand } from "../../state/use-orchestration-command";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { useEnvironmentsWithScope } from "../../state/session";
-import { mapAtomCommandResult, settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
-import { type EnvironmentId } from "@t3tools/contracts";
+import { projectRef, threadRef } from "@t3tools/client-runtime/single-server/references";
+import { settlePromise } from "@t3tools/client-runtime/single-server/state/runtime";
 import {
-  checkProjectAccess,
-  reportProjectFailure,
-  useProjectGroupUpdate,
-  type ProjectGroupUpdate,
-} from "../../hooks/useProjectGroupUpdate";
-import { Navigate, useLocation, useNavigate } from "@tanstack/react-router";
+  AuthOrchestrationOperateScope,
+  type ProjectIconOverride,
+} from "@t3tools/contracts/single-server";
+import { useNavigate } from "@tanstack/react-router";
+import { T, useGT } from "gt-react";
 import { InfoIcon, Trash2Icon } from "lucide-react";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
-import { T, useGT } from "gt-react";
-
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { releaseProjectDraftUploads } from "../../lib/composerDraftUploads";
 import { readLocalApi } from "../../localApi";
-import {
-  type SidebarProjectGroupMember,
-  type SidebarProjectSnapshot,
-} from "../../sidebarProjectGrouping";
-import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
-import { useThreadShells, waitForProjectRemoval } from "../../state/entities";
 import { refreshProjectFaviconUrl } from "../../state/assets";
-import { projectEnvironment } from "../../state/projects";
+import { useThreadShells, waitForProjectRemoval } from "../../state/entities";
+import { useServer } from "../../state/environments";
+
+import { projectCommands } from "../../state/projects";
+import { useServerScope } from "../../state/session";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+
+import { ProjectActionsSettings } from "./ProjectActionsSettings";
+import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
+import {
+  canPickExternalProjectFavicon,
+  ProjectFaviconPickerDialog,
+} from "./ProjectFaviconPickerDialog";
+import {
+  defaultProjectIcon,
+  hasDefaultProjectIcon,
+  SCRATCH_PROJECT_TITLE,
+} from "./ProjectSettingsPanel.logic";
 import {
   SettingResetButton,
   SettingsPageContainer,
   SettingsRow,
   SettingsSection,
 } from "./settingsLayout";
-import {
-  canPickExternalProjectFavicon,
-  ProjectFaviconPickerDialog,
-} from "./ProjectFaviconPickerDialog";
-import { ProjectActionsSettings } from "./ProjectActionsSettings";
-import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
-import {
-  defaultProjectIcon,
-  hasDefaultProjectIcon,
-  projectGroupTitleNeedsUpdate,
-  SCRATCH_PROJECT_TITLE,
-  scopeProjectSettingsGroup,
-} from "./ProjectSettingsPanel.logic";
+import type { SettingsProject } from "./settingsScope";
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
-import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
-import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 
 const ProjectIconPickerDialog = lazy(() =>
   import("./ProjectIconPickerDialog").then((module) => ({
     default: module.ProjectIconPickerDialog,
   })),
 );
-
 export type ProjectSettingsCategory = "general" | "source-control" | "project";
-
-interface ProjectSelection {
-  readonly key: string;
-  readonly environmentId: EnvironmentId | null;
-  readonly checkoutKey: string | null;
-  readonly memberKeys: ReadonlyArray<string>;
-}
-
-function sameProjectSelection(a: ProjectSelection | null, b: ProjectSelection): boolean {
-  return (
-    a !== null &&
-    a.key === b.key &&
-    a.environmentId === b.environmentId &&
-    a.checkoutKey === b.checkoutKey &&
-    a.memberKeys.length === b.memberKeys.length &&
-    a.memberKeys.every((key, index) => key === b.memberKeys[index])
-  );
-}
-
 export function ProjectSettingsPanel({
   projectKey,
-  environmentId = null,
-  checkoutKey = null,
   unavailable,
 }: {
   projectKey: string;
-  environmentId?: EnvironmentId | null;
-  checkoutKey?: string | null;
   unavailable?: ReactNode;
 }) {
   const gt = useGT();
-  const groups = useSettingsProjectGroups();
-  const pathname = useLocation({ select: (location) => location.pathname });
-
-  const selected = groups.find((group) => group.projectKey === projectKey) ?? null;
-  const members =
-    selected?.memberProjects.filter(
-      (member) =>
-        (environmentId === null || member.environmentId === environmentId) &&
-        (checkoutKey === null || member.physicalProjectKey === checkoutKey),
-    ) ?? [];
-
-  // Retain group members so grouping-rule changes can follow the project to its new group.
-  const [lastSelection, setLastSelection] = useState<ProjectSelection | null>(null);
-  if (selected && members.length > 0) {
-    const current: ProjectSelection = {
-      key: selected.projectKey,
-      environmentId,
-      checkoutKey,
-      memberKeys: members.map((member) => member.physicalProjectKey),
-    };
-    if (!sameProjectSelection(lastSelection, current)) setLastSelection(current);
-  }
-
-  const successor =
-    members.length === 0 &&
-    lastSelection?.key === projectKey &&
-    lastSelection.environmentId === environmentId &&
-    lastSelection.checkoutKey === checkoutKey
-      ? groups.find((group) =>
-          group.memberProjects.some((member) =>
-            lastSelection.memberKeys.includes(member.physicalProjectKey),
-          ),
-        )
-      : undefined;
-  if (successor) {
-    return (
-      <Navigate
-        to={pathname}
-        search={{
-          project: successor.projectKey,
-          machine: environmentId ?? undefined,
-          checkout: checkoutKey ?? undefined,
-        }}
-        replace
-        hashScrollIntoView={false}
-      />
-    );
-  }
-
-  if ((!selected || members.length === 0) && unavailable != null) return unavailable;
-
-  if (!selected) {
-    return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-        {groups.length === 0
-          ? gt("Add a project from the sidebar to configure it here.")
-          : gt("This project is no longer available.")}
-      </div>
-    );
-  }
-  if (members.length === 0)
-    return (
-      <p className="p-8 text-sm text-muted-foreground">
-        <T>This checkout is no longer available in the selected project and environment.</T>
+  const project = useSettingsProjectGroups().find((candidate) => candidate.id === projectKey);
+  return project ? (
+    <ProjectDetail key={project.id} group={project} />
+  ) : (
+    (unavailable ?? (
+      <p role="status" className="p-8 text-sm text-muted-foreground">
+        {gt("This project is no longer available.")}
       </p>
-    );
-  const scopedGroup = scopeProjectSettingsGroup(selected, members);
-  return (
-    <ProjectDetail
-      key={`${selected.projectKey}:${environmentId ?? "all"}:${checkoutKey ?? "all"}`}
-      group={scopedGroup}
-      allMembers={selected.memberProjects}
-      hasOtherMembers={members.length < selected.memberProjects.length}
-    />
+    ))
   );
 }
-
-function ProjectDetail({
-  group,
-  allMembers,
-  hasOtherMembers,
-}: {
-  group: SidebarProjectSnapshot;
-  /** Pin and archive belong to the whole project, even when one machine is picked. */
-  allMembers: ReadonlyArray<SidebarProjectGroupMember>;
-  hasOtherMembers: boolean;
-}) {
+function ProjectDetail({ group }: { group: SettingsProject }) {
   const gt = useGT();
   const navigate = useNavigate({ from: "/settings" });
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const { environments } = useEnvironments();
-  const environmentById = new Map(
-    environments.map((environment) => [environment.environmentId, environment]),
-  );
-  const editableIds = useEnvironmentsWithScope(allMembers, AuthOrchestrationOperateScope);
-  const canEditGroup = group.memberProjects.every((member) =>
-    editableIds.has(member.environmentId),
-  );
-  const filePickerProject =
-    group.memberProjects.find(
-      (member) => environmentById.get(member.environmentId)?.serverConfig != null,
-    ) ?? group.memberProjects[0]!;
+  const currentServer = useServer();
+  const canEditGroup = useServerScope(AuthOrchestrationOperateScope);
   const threads = useThreadShells();
-  const deleteProject = useOrchestrationCommand(projectEnvironment.delete, {
-    reportFailure: false,
-  });
+  const update = useOrchestrationCommand(projectCommands.update, { reportFailure: false });
+  const remove = useOrchestrationCommand(projectCommands.delete, { reportFailure: false });
   const projectNameEditedRef = useRef(false);
-
   const faviconPath = group.faviconPath ?? null;
   const projectIcon = group.projectIcon ?? null;
-  const pickProjectFavicon =
-    typeof window !== "undefined" &&
-    group.memberProjects.every(
-      (member) =>
-        member.environmentId === primaryEnvironmentId &&
-        canPickExternalProjectFavicon(member.workspaceRoot, navigator.platform),
-    )
-      ? window.desktopBridge?.pickProjectFavicon
-      : undefined;
-
-  const { updateProjectGroup, canOrganizeProjectGroup } = useProjectGroupUpdate();
-  const updateAllMembers = (
-    input: ProjectGroupUpdate | ((member: SidebarProjectGroupMember) => ProjectGroupUpdate),
-    failureTitle: string,
-  ) => updateProjectGroup(group.memberProjects, input, failureTitle);
   const canOrganize =
-    allMembers.every((member) => editableIds.has(member.environmentId)) &&
-    canOrganizeProjectGroup(allMembers);
+    canEditGroup &&
+    currentServer.serverConfig?.environment.capabilities.projectOrganization === true;
   const [isOrganizing, setIsOrganizing] = useState(false);
-  const organize = async (input: ProjectGroupUpdate, failureTitle: string) => {
+  const updateAllMembers = async (
+    input: Partial<{
+      title: string;
+      faviconPath: string | null;
+      projectIcon: ProjectIconOverride | null;
+      pinned: boolean;
+      archived: boolean;
+    }>,
+    failureTitle: string,
+  ) => {
+    const result = await update({ projectId: group.id, ...input });
+    if (result._tag === "Failure") toastManager.add({ type: "error", title: failureTitle });
+    return result;
+  };
+  const organize = async (
+    input: { pinned?: boolean; archived?: boolean },
+    failureTitle: string,
+  ) => {
     setIsOrganizing(true);
-    await updateProjectGroup(allMembers, input, failureTitle);
+    await updateAllMembers(input, failureTitle);
     setIsOrganizing(false);
   };
-
-  const renameGroup = async (nextTitle: string, wasEdited: boolean) => {
-    const title = nextTitle.trim();
+  const renameGroup = async (next: string, edited: boolean) => {
+    const title = next.trim();
     if (!title) {
       toastManager.add({ type: "warning", title: gt("Project title cannot be empty") });
       return;
     }
-    if (!projectGroupTitleNeedsUpdate(group.memberProjects, title, wasEdited)) return;
-    await updateAllMembers({ title }, gt("Failed to rename project"));
+    if (edited && (title !== group.title || !group.hasCustomTitle))
+      await updateAllMembers({ title }, gt("Failed to rename project"));
   };
-
-  const [faviconPickerOpen, setFaviconPickerOpen] = useComposerMenuState(!canEditGroup);
-  const [iconPickerOpen, setIconPickerOpen] = useComposerMenuState(!canEditGroup);
+  const [faviconPickerOpen, setFaviconPickerOpen] = useState(false);
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [isSavingFavicon, setIsSavingFavicon] = useState(false);
-  const savingFaviconRef = useRef(false);
-  const setProjectIcon = async (input: Parameters<typeof updateAllMembers>[0]) => {
-    if (savingFaviconRef.current) return;
-    savingFaviconRef.current = true;
+  const setProjectIcon = async (input: {
+    faviconPath: string | null;
+    projectIcon: ProjectIconOverride | null;
+  }) => {
+    if (isSavingFavicon) return;
     setIsSavingFavicon(true);
-    await updateAllMembers(input, gt("Failed to update project icon"));
-    for (const member of group.memberProjects) {
-      const update = typeof input === "function" ? input(member) : input;
-      if (update.faviconPath === undefined || update.projectIcon) continue;
-      refreshProjectFaviconUrl({
-        environmentId: member.environmentId,
-        cwd: member.workspaceRoot,
-        faviconPath: update.faviconPath,
-      });
-    }
-    savingFaviconRef.current = false;
+    const result = await updateAllMembers(input, gt("Failed to update project icon"));
+    if (result._tag === "Success")
+      refreshProjectFaviconUrl({ cwd: group.workspaceRoot, faviconPath: input.faviconPath });
     setIsSavingFavicon(false);
   };
-
-  const hasMultipleCheckouts = group.memberProjects.length > 1;
-  const canResetScratchTitle =
-    group.memberProjects.every((member) => member.isScratch) &&
-    group.memberProjects.some((member) => member.title !== SCRATCH_PROJECT_TITLE);
-
-  const removeMembers = async (members: ReadonlyArray<SidebarProjectGroupMember>) => {
-    if (checkProjectAccess(members, gt("Failed to remove project"))) return;
+  const pickProjectFavicon =
+    typeof window !== "undefined" &&
+    canPickExternalProjectFavicon(group.workspaceRoot, navigator.platform)
+      ? window.desktopBridge?.pickProjectFavicon
+      : undefined;
+  const canResetScratchTitle = group.isScratch && group.title !== SCRATCH_PROJECT_TITLE;
+  const removeProject = async () => {
     const api = readLocalApi();
-    if (!api) return;
-
-    const { projectThreads, isWholeGroup, confirmationMessage } = planProjectRemoval(
-      {
-        members,
-        groupMemberCount: group.memberProjects.length,
-        hasOtherMembers,
-        displayName: group.displayName,
-        threads,
-        unloadedThreadCount: readUnloadedThreadCount(members, threads),
-      },
-      resolveMessage,
-    );
+    if (!api || !canEditGroup) return;
     const confirmed = await settlePromise(() =>
-      api.dialogs.confirm(confirmationMessage, { variant: "destructive" }),
-    );
-    if (confirmed._tag === "Failure" || !confirmed.value) return;
-    if (checkProjectAccess(members, gt("Failed to remove project"))) return;
-
-    const draftStore = useComposerDraftStore.getState();
-    const remainingMember = allMembers.find(
-      (candidate) =>
-        !members.some(
-          (member) =>
-            member.environmentId === candidate.environmentId && member.id === candidate.id,
-        ),
-    );
-    for (const member of members) {
-      if (checkProjectAccess([member], gt("Failed to remove project"))) return;
-      const memberThreads = projectThreads.filter(
-        (thread) => thread.environmentId === member.environmentId && thread.projectId === member.id,
-      );
-      const result = mapAtomCommandResult(
-        await deleteProject({
-          environmentId: member.environmentId,
-          input: {
-            projectId: member.id,
-            force: true,
-          },
+      api.dialogs.confirm(
+        gt('Remove "{title}" and its threads? Files on disk are not touched.', {
+          title: group.title,
         }),
-        () => undefined,
-      );
-      if (result._tag === "Failure") {
-        reportProjectFailure(gt('Failed to remove "{title}"', { title: member.title }), result);
-        return;
-      }
-      const projectRef = scopeProjectRef(member.environmentId, member.id);
-      await waitForProjectRemoval(projectRef);
-      releaseProjectDraftUploads(
-        projectRef,
-        memberThreads.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
-      );
-      const projectDraftThread = draftStore.getDraftThreadByProjectRef(projectRef);
-      if (projectDraftThread && remainingMember) {
-        draftStore.setDraftThreadContext(projectDraftThread.draftId, {
-          projectRef: scopeProjectRef(remainingMember.environmentId, remainingMember.id),
-          environmentSelection: "manual",
-          loadBalancedEnvironmentId: null,
-        });
-      } else if (projectDraftThread) {
-        draftStore.clearDraftThread(projectDraftThread.draftId);
-      }
-      draftStore.clearProjectDraftThreadId(projectRef);
+        { variant: "destructive" },
+      ),
+    );
+    if (confirmed._tag !== "Success" || !confirmed.value) return;
+    const result = await remove({ projectId: group.id, force: true });
+    if (result._tag === "Failure") {
+      toastManager.add({ type: "error", title: gt("Failed to remove project") });
+      return;
     }
-
-    if (isWholeGroup && !hasOtherMembers) {
-      void navigate({
-        to: "/settings/projects",
-        search: ({ machine }) => ({ project: undefined, machine, checkout: undefined }),
-        replace: true,
-      });
-    }
+    const ref = projectRef(group.id);
+    await waitForProjectRemoval(ref);
+    releaseProjectDraftUploads(
+      ref,
+      threads
+        .filter((thread) => thread.projectId === group.id)
+        .map((thread) => threadRef(thread.id)),
+    );
+    const drafts = useComposerDraftStore.getState();
+    const draft = drafts.getDraftThreadByProjectRef(ref);
+    if (draft) drafts.clearDraftThread(draft.draftId);
+    drafts.clearProjectDraftThreadId(ref);
+    void navigate({ to: "/settings/projects", search: { project: undefined }, replace: true });
   };
-
-  const checkoutsByEnvironment = new Map<EnvironmentId, SidebarProjectGroupMember[]>();
-  for (const member of group.memberProjects) {
-    const members = checkoutsByEnvironment.get(member.environmentId);
-    if (members) members.push(member);
-    else checkoutsByEnvironment.set(member.environmentId, [member]);
-  }
-  const checkoutControls = (member: SidebarProjectGroupMember) =>
-    hasMultipleCheckouts ? (
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={!editableIds.has(member.environmentId)}
-        onClick={() => void removeMembers([member])}
-        aria-label={gt("Remove folder {path}", { path: member.workspaceRoot })}
-      >
-        {gt("Remove", { $context: "verb, removes a project folder" })}
-      </Button>
-    ) : null;
-  const checkoutChoices = (
-    <SettingsSection title={gt("Folders")}>
-      {Array.from(checkoutsByEnvironment, ([environmentId, members]) => {
-        if (checkoutsByEnvironment.size === 1) {
-          return members.map((member) => (
-            <SettingsRow
-              key={member.physicalProjectKey}
-              title={member.environmentLabel ?? gt("Environment")}
-              description={member.workspaceRoot}
-              control={checkoutControls(member)}
-            />
-          ));
-        }
-        const firstMember = members[0]!;
-        const hasMultiple = members.length > 1;
-        const environment = environmentById.get(environmentId);
-        const labels = environment
-          ? settingsScopeEnvironmentLabels(environment, environments)
-          : {
-              primary: firstMember.environmentLabel ?? gt("Environment"),
-              secondary: environmentId,
-            };
-        return (
-          <SettingsRow
-            key={environmentId}
-            title={labels.primary}
-            description={
-              <>
-                {labels.secondary ? (
-                  <span className="block truncate">{labels.secondary}</span>
-                ) : null}
-                {!hasMultiple ? (
-                  <Tooltip>
-                    <TooltipTrigger render={<span className="block truncate" />}>
-                      {firstMember.workspaceRoot}
-                    </TooltipTrigger>
-                    <TooltipPopup>{firstMember.workspaceRoot}</TooltipPopup>
-                  </Tooltip>
-                ) : null}
-              </>
-            }
-            control={hasMultiple ? undefined : checkoutControls(firstMember)}
-          >
-            {hasMultiple ? (
-              <div className="space-y-3 pb-2 pt-1">
-                {members.map((member) => (
-                  <div
-                    key={member.physicalProjectKey}
-                    className="flex min-w-0 flex-col gap-1.5 @min-[36rem]/settings-row:flex-row @min-[36rem]/settings-row:items-center @min-[36rem]/settings-row:justify-between @min-[36rem]/settings-row:gap-3"
-                  >
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <span className="min-w-0 max-w-full truncate text-xs text-muted-foreground/80" />
-                        }
-                      >
-                        {member.workspaceRoot}
-                      </TooltipTrigger>
-                      <TooltipPopup>{member.workspaceRoot}</TooltipPopup>
-                    </Tooltip>
-                    <div className="shrink-0">{checkoutControls(member)}</div>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </SettingsRow>
-        );
-      })}
-    </SettingsSection>
-  );
 
   return (
     <>
@@ -450,16 +183,11 @@ function ProjectDetail({
         <SettingsSection id="project-overview" title={gt("Project")} hideTitle>
           {!canEditGroup ? (
             <p className="px-3 py-2 text-sm text-muted-foreground sm:px-4">
-              {group.memberProjects.length > 1
-                ? gt("Shared settings require permission to change every checkout in this group.")
-                : gt("This connection cannot change this project.")}
+              {gt("This connection cannot change this project.")}
             </p>
           ) : null}
           <SettingsRow
             title={gt("Name")}
-            description={gt(
-              "The shared name for this project group in the sidebar and thread lists.",
-            )}
             resetAction={
               canResetScratchTitle ? (
                 <SettingResetButton
@@ -509,11 +237,11 @@ function ProjectDetail({
                     : (faviconPath ?? gt("Automatic"))
             }
             resetAction={
-              group.memberProjects.some((member) => !hasDefaultProjectIcon(member)) ? (
+              !hasDefaultProjectIcon(group) ? (
                 <SettingResetButton
                   ariaLabel={gt("Reset project icon to default")}
                   disabled={isSavingFavicon || !canEditGroup}
-                  onClick={() => void setProjectIcon(defaultProjectIcon)}
+                  onClick={() => void setProjectIcon(defaultProjectIcon(group))}
                 />
               ) : null
             }
@@ -550,7 +278,7 @@ function ProjectDetail({
                 description={gt("Pinned projects come first in project pickers.")}
                 control={
                   <Switch
-                    checked={group.pinned}
+                    checked={group.pinnedAt != null}
                     disabled={isOrganizing}
                     onCheckedChange={(checked) =>
                       void organize(
@@ -565,7 +293,7 @@ function ProjectDetail({
               <SettingsRow
                 title={gt("Archive")}
                 description={
-                  group.archived
+                  group.archivedAt != null
                     ? gt("Hidden from project pickers. Threads and files are kept.")
                     : gt("Hides the project from project pickers. Threads and files are kept.")
                 }
@@ -576,14 +304,14 @@ function ProjectDetail({
                     disabled={isOrganizing}
                     onClick={() =>
                       void organize(
-                        { archived: !group.archived },
-                        group.archived
+                        { archived: !(group.archivedAt != null) },
+                        group.archivedAt != null
                           ? gt("Failed to unarchive project")
                           : gt("Failed to archive project"),
                       )
                     }
                   >
-                    {group.archived
+                    {group.archivedAt != null
                       ? gt("Unarchive")
                       : gt("Archive", { $context: "verb, archives a project" })}
                   </Button>
@@ -594,41 +322,24 @@ function ProjectDetail({
         </SettingsSection>
         <ProjectDefaultsSettings category="project" />
         <ProjectActionsSettings />
-        {checkoutChoices}
+        <SettingsSection title={gt("Folders")}>
+          <SettingsRow title={gt("Folder")} description={group.workspaceRoot} />
+        </SettingsSection>
         <SettingsSection title={gt("Danger")}>
           <SettingsRow
-            title={
-              hasOtherMembers
-                ? gt("Remove checkout")
-                : group.memberProjects.length > 1
-                  ? gt("Remove this project everywhere")
-                  : gt("Remove project")
-            }
-            description={
-              hasOtherMembers
-                ? gt(
-                    "Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched.",
-                  )
-                : group.memberProjects.length > 1
-                  ? gt(
-                      "{count, plural, other {Deletes all {count} checkout entries and their threads on every machine. Files on disk are not touched.}}",
-                      { count: group.memberProjects.length },
-                    )
-                  : gt("Deletes the project entry and its threads. Files on disk are not touched.")
-            }
+            title={gt("Remove project")}
+            description={gt(
+              "Deletes the project entry and its threads. Files on disk are not touched.",
+            )}
             control={
               <Button
                 size="sm"
                 variant="destructive-outline"
                 disabled={!canEditGroup}
-                onClick={() => void removeMembers(group.memberProjects)}
+                onClick={() => void removeProject()}
               >
                 <Trash2Icon />
-                {hasOtherMembers
-                  ? gt("Remove checkout")
-                  : group.memberProjects.length > 1
-                    ? gt("Remove all entries")
-                    : gt("Remove project")}
+                {gt("Remove project")}
               </Button>
             }
           />
@@ -636,12 +347,11 @@ function ProjectDetail({
       </SettingsPageContainer>
 
       <ProjectFaviconPickerDialog
-        key={`${filePickerProject.environmentId}:${filePickerProject.workspaceRoot}:${faviconPickerOpen}`}
-        cwd={filePickerProject.workspaceRoot}
-        environmentId={filePickerProject.environmentId}
+        key={`${group.workspaceRoot}:${faviconPickerOpen}`}
+        cwd={group.workspaceRoot}
         onOpenChange={setFaviconPickerOpen}
         {...(pickProjectFavicon
-          ? { onPickExternal: () => pickProjectFavicon(filePickerProject.workspaceRoot) }
+          ? { onPickExternal: () => pickProjectFavicon(group.workspaceRoot) }
           : {})}
         onSelect={(path) => void setProjectIcon({ faviconPath: path, projectIcon: null })}
         open={faviconPickerOpen && canEditGroup}

@@ -1,19 +1,18 @@
+import type { ComposerPathSearchTarget } from "../../state/queries";
+import { type EnvironmentMachineKind } from "@t3tools/contracts/single-server";
+import { type ProjectEntry } from "@t3tools/contracts/single-server";
+import { type ProviderDriverKind } from "@t3tools/contracts/single-server";
+import { type ProviderInstanceId } from "@t3tools/contracts/single-server";
+import { type ThreadRef } from "@t3tools/contracts/single-server";
+import { type ServerProviderSkill } from "@t3tools/contracts/single-server";
+import { type ServerProviderSlashCommand } from "@t3tools/contracts/single-server";
+import { type ComposerSlashCommand } from "../../composer-logic";
+import { type ComposerTriggerKind } from "../../composer-logic";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
-import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
 import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
-} from "@t3tools/client-runtime/providerSkills";
-import {
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-  type ProjectEntry,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ScopedThreadRef,
-  type ServerProviderSkill,
-  type ServerProviderSlashCommand,
-} from "@t3tools/contracts";
+} from "@t3tools/client-runtime/single-server/provider-skills";
 import {
   BlocksIcon,
   FolderIcon,
@@ -25,9 +24,6 @@ import {
 } from "lucide-react";
 import { msg, useGT, useMessages } from "gt-react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
-
-import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
-
 import { Badge } from "../ui/badge";
 import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -35,7 +31,6 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ComposerBanner } from "./ComposerBanner";
-
 export type ComposerCommandItem =
   | {
       id: string;
@@ -72,14 +67,13 @@ export type ComposerCommandItem =
   | {
       id: string;
       type: "thread";
-      thread: ScopedThreadRef;
+      thread: ThreadRef;
       label: string;
       description: string;
     }
   | {
       id: string;
       type: "environment";
-      environmentId: EnvironmentId;
       machine: EnvironmentMachineKind;
       label: string;
       description: string;
@@ -96,7 +90,6 @@ export type ComposerCommandItem =
       label: string;
       description: string;
     };
-
 export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   listId: string;
   items: ComposerCommandItem[];
@@ -118,9 +111,10 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
     const el = listRef.current.querySelector<HTMLElement>(
       `[data-composer-item-id="${CSS.escape(props.activeItemId)}"]`,
     );
-    el?.scrollIntoView({ block: "nearest" });
+    el?.scrollIntoView({
+      block: "nearest",
+    });
   }, [props.activeItemId]);
-
   return (
     <Command
       autoHighlight={false}
@@ -179,7 +173,6 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
     </Command>
   );
 });
-
 const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   optionId: string;
   item: ComposerCommandItem;
@@ -202,7 +195,6 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       props.isActive && !!description && description.scrollWidth > description.clientWidth,
     );
   }, [props.isActive]);
-
   return (
     <CommandItem
       render={<div id={props.optionId} />}
@@ -282,18 +274,15 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
     </CommandItem>
   );
 });
-
 export function composerSuggestionOptionId(listId: string, itemId: string): string {
   // JSON escapes lone UTF-16 surrogates before URI encoding without losing identity.
   return `${listId}-${encodeURIComponent(JSON.stringify(itemId))}`;
 }
-
 const LISTBOX_LABEL_BY_TRIGGER: Record<ComposerTriggerKind, string> = {
   path: msg("Files and folders"),
   "slash-command": msg("Commands"),
   skill: msg("Skills"),
 };
-
 const SKILL_SOURCE_ICON_BY_KIND: Record<ProviderSkillSourceKind, LucideIcon> = {
   app: BlocksIcon,
   repo: FolderIcon,
@@ -302,37 +291,50 @@ const SKILL_SOURCE_ICON_BY_KIND: Record<ProviderSkillSourceKind, LucideIcon> = {
   system: SettingsIcon,
   other: PackageIcon,
 };
-
 const SKILL_SOURCE_LABEL_BY_KIND: Record<
   ProviderSkillSourceKind,
-  { readonly label: string; readonly skillLabel: string }
+  {
+    readonly label: string;
+    readonly skillLabel: string;
+  }
 > = {
   app: {
-    label: msg("App", { $context: "skill source badge" }),
+    label: msg("App", {
+      $context: "skill source badge",
+    }),
     skillLabel: msg("App Skill"),
   },
   repo: {
-    label: msg("Repo", { $context: "skill source badge" }),
+    label: msg("Repo", {
+      $context: "skill source badge",
+    }),
     skillLabel: msg("Repo Skill"),
   },
   project: {
-    label: msg("Project", { $context: "skill source badge" }),
+    label: msg("Project", {
+      $context: "skill source badge",
+    }),
     skillLabel: msg("Project Skill"),
   },
   personal: {
-    label: msg("Personal", { $context: "skill source badge" }),
+    label: msg("Personal", {
+      $context: "skill source badge",
+    }),
     skillLabel: msg("Personal Skill"),
   },
   system: {
-    label: msg("System", { $context: "skill source badge" }),
+    label: msg("System", {
+      $context: "skill source badge",
+    }),
     skillLabel: msg("System Skill"),
   },
   other: {
-    label: msg("Provider", { $context: "skill source badge" }),
+    label: msg("Provider", {
+      $context: "skill source badge",
+    }),
     skillLabel: msg("Provider Skill"),
   },
 };
-
 function SkillSourceBadge(props: { kind: ProviderSkillSourceKind; showSkillSuffix: boolean }) {
   const m = useMessages();
   const Icon = SKILL_SOURCE_ICON_BY_KIND[props.kind];

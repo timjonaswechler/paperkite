@@ -1,15 +1,14 @@
 import {
   BackgroundActivityProfile,
   BackgroundActivityProfileSelection,
-  ExecutionEnvironmentDescriptor,
-  OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   ServerSettings,
   ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/single-server";
+import { ServerInfo } from "@t3tools/contracts/single-server";
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
-import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
+import * as ServerInfoService from "../../../paperkite/ServerInfo.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as Settings from "../../../serverSettings.ts";
@@ -25,7 +24,7 @@ const shared = {
   dependencies: [
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
-    ServerEnvironment.ServerEnvironment,
+    ServerInfoService.ServerInfo,
     Settings.ServerSettingsService,
     ThreadCommandExecutor.ThreadCommandExecutor,
   ],
@@ -34,12 +33,11 @@ const EnvironmentReadTool = Tool.make("t3_environment_read", {
   ...shared,
   description:
     "Read this server's identity and preferences. Providers and models: `orchestrator_capabilities`.",
-  parameters: Schema.Struct({ environmentId: OrchestratorMcpEnvironmentTarget }),
+  parameters: Schema.Struct({}),
   success: Schema.Struct({
-    environmentId: ExecutionEnvironmentDescriptor.fields.environmentId,
     label: Schema.String,
     serverVersion: Schema.String,
-    platform: ExecutionEnvironmentDescriptor.fields.platform,
+    platform: ServerInfo.fields.platform,
     preferences: Schema.Struct(PreferenceFields),
   }),
 })
@@ -50,7 +48,6 @@ const EnvironmentPreferencesTool = Tool.make("t3_environment_preferences_update"
   description:
     "Update environment-wide preferences. Live full-access or default caller thread only. Omitted fields are unchanged.",
   parameters: Schema.Struct({
-    environmentId: OrchestratorMcpEnvironmentTarget,
     enableProviderUpdateChecks: ServerSettingsPatch.fields.enableProviderUpdateChecks,
     backgroundActivity: Schema.optionalKey(Schema.Struct({ profile: BackgroundActivityProfile })),
   }),

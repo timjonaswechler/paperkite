@@ -46,7 +46,7 @@ const command = Command.make(
       },
       Option.none(),
       { startupPresentation: "headless", rejectRunningServer: true },
-    );
+    ).pipe(Effect.provideService(Runtime.Profile, Runtime.status(flags.profile)));
     const { runServer } = yield* Effect.promise(() => import("../server.ts"));
     const env = yield* HostProcess.Environment;
     return yield* runServer.pipe(

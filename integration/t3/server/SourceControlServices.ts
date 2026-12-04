@@ -9,7 +9,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as NativeRegistry from "../../sourceControl/SourceControlProviderRegistry.ts";
 import type * as NativeRepositories from "../../sourceControl/SourceControlRepositoryService.ts";
-import type * as NativeDiscovery from "../../sourceControl/SourceControlDiscovery.ts";
 
 // Native service keys preserve shared consumers without constructing repository/provider implementations.
 export const SourceControlProviderRegistry = Context.Service<
@@ -20,15 +19,6 @@ export const SourceControlRepositoryService = Context.Service<
   NativeRepositories.SourceControlRepositoryService,
   NativeRepositories.SourceControlRepositoryService["Service"]
 >("t3/sourceControl/SourceControlRepositoryService");
-
-export const SourceControlDiscovery = Context.Service<
-  NativeDiscovery.SourceControlDiscovery,
-  NativeDiscovery.SourceControlDiscovery["Service"]
->("t3/sourceControl/SourceControlDiscovery");
-
-export const discoveryLayer = Layer.succeed(SourceControlDiscovery, {
-  discover: Effect.succeed({ versionControlSystems: [], sourceControlProviders: [] }),
-});
 
 const rejectProvider = Effect.fn("Paperkite.SourceControl.rejectProvider")(
   (operation: string, cwd: string) =>

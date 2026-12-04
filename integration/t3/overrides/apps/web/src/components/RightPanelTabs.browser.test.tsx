@@ -1,11 +1,10 @@
 import "~/index.css";
 
-import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
-import type { RightPanelSurface } from "~/rightPanelStore";
+import { decodePersistedRightPanelState, type RightPanelSurface } from "~/rightPanelStore";
 import { render, stubGlobal } from "../../test/render";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { RightPanelTabs, type RightPanelTabsProps } from "./RightPanelTabs";
@@ -91,7 +90,6 @@ describe("RightPanelTabs", () => {
             isDesktop: false,
           })}
           surfaces={surfaces}
-          environmentId={null}
           activeSurfaceId={null}
           pendingSurfaceIds={new Set()}
           previewSessions={{}}
@@ -146,7 +144,7 @@ const BROWSER_SURFACE: RightPanelSurface = {
 };
 const DIFF_SURFACE: RightPanelSurface = { id: "diff", kind: "diff" };
 
-function panel(activeSurface: RightPanelSurface | null) {
+function panel(activeSurface: RightPanelSurface | null, restoredSurfaces?: RightPanelSurface[]) {
   const noop = () => {};
   const props: RightPanelTabsProps = {
     mode: "inline",
@@ -160,12 +158,12 @@ function panel(activeSurface: RightPanelSurface | null) {
       isDesktop: false,
     }),
     surfaces:
-      activeSurface &&
+      restoredSurfaces ??
+      (activeSurface &&
       activeSurface.id !== BROWSER_SURFACE.id &&
       activeSurface.id !== DIFF_SURFACE.id
         ? [BROWSER_SURFACE, DIFF_SURFACE, activeSurface]
-        : [BROWSER_SURFACE, DIFF_SURFACE],
-    environmentId: EnvironmentId.make("environment-local"),
+        : [BROWSER_SURFACE, DIFF_SURFACE]),
     activeSurfaceId: activeSurface?.id ?? null,
     pendingSurfaceIds: new Set(),
     previewSessions: {},
@@ -203,7 +201,27 @@ function panel(activeSurface: RightPanelSurface | null) {
 }
 
 it("ignores a restored PR surface without deleting the other panels", async () => {
-  await using _screen = await render(panel({ id: "pull-requests", kind: "pull-requests" }));
+  const restored = decodePersistedRightPanelState({
+    byThreadKey: {
+      thread: {
+        isOpen: true,
+        activeSurfaceId: "pull-requests",
+        surfaces: [
+          { id: "pull-requests", kind: "pull-requests" },
+          { id: "files", kind: "files" },
+          BROWSER_SURFACE,
+          DIFF_SURFACE,
+        ],
+      },
+    },
+  }).byThreadKey.thread!;
+  expect(restored.surfaces).toEqual([
+    { id: "files", kind: "files" },
+    BROWSER_SURFACE,
+    DIFF_SURFACE,
+  ]);
+  expect(restored.activeSurfaceId).toBe("files");
+  await using _screen = await render(panel(restored.surfaces[0]!, restored.surfaces));
   await expect.element(page.getByRole("tab", { name: /Pull requests?/i })).not.toBeInTheDocument();
   await expect.element(page.getByRole("button", { name: /^Files/ })).toBeVisible();
 });

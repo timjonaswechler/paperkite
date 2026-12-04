@@ -1,12 +1,23 @@
-import {
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-  type ScopedThreadRef,
-  type ThreadPullRequestLink,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { expect, it, vi } from "vite-plus/test";
+import { RegistryContext } from "@effect/atom-react";
+import { ProjectId, ThreadId, type ThreadPullRequestLink } from "@t3tools/contracts";
+import type { ServerConfig, ThreadRef } from "@t3tools/contracts/single-server";
+import { it } from "@effect/vitest";
+import { expect, vi } from "vite-plus/test";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Scope from "effect/Scope";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import { ServerCacheStore } from "@t3tools/client-runtime/single-server/platform/persistence";
+import { connectionAtomRuntime } from "../../connection/runtime";
+import * as Storage from "../../connection/storage";
+import { makeServerConfig } from "../../../test/fakeServer";
 import { page } from "vite-plus/test/browser";
 
 const SCRATCH_ROOT = "/home/user/.t3/scratch";
@@ -15,7 +26,6 @@ const state = vi.hoisted(() => ({
   workspaceRoot: "",
   folder: "",
   pullRequests: [] as unknown[],
-  configLoaded: true,
 }));
 
 vi.mock(import("~/state/entities"), async (importOriginal) => ({
@@ -25,7 +35,6 @@ vi.mock(import("~/state/entities"), async (importOriginal) => ({
       ? null
       : {
           id: "project",
-          environmentId: "environment",
           title: state.workspaceRoot === SCRATCH_ROOT ? "No project" : "plain",
           workspaceRoot: state.workspaceRoot,
           scripts: [],
@@ -36,60 +45,23 @@ vi.mock(import("~/state/entities"), async (importOriginal) => ({
       ? null
       : {
           id: "thread",
-          environmentId: "environment",
           projectId: "project",
           worktreePath: state.folder,
           branch: null,
           pullRequests: state.pullRequests,
         }) as never,
-  useServerConfigs: (() =>
-    new Map(
-      state.configLoaded
-        ? [
-            [
-              EnvironmentId.make("environment"),
-              {
-                scratchWorkspaceRoot: SCRATCH_ROOT,
-                environment: { capabilities: { pullRequests: true } },
-              },
-            ],
-          ]
-        : [],
-    )) as never,
 }));
-// Neither folder is a repository, which is what the server reports for both.
-vi.mock(import("~/state/vcs"), async (importOriginal) => {
-  const actual = await importOriginal();
-  const notARepo = Atom.make(
-    AsyncResult.success({
-      isRepo: false,
-      hasPrimaryRemote: false,
-      isDefaultRef: false,
-      refName: null,
-      hasWorkingTreeChanges: false,
-      workingTree: { files: [], insertions: 0, deletions: 0 },
-      hasUpstream: false,
-      aheadCount: 0,
-      behindCount: 0,
-      aheadOfDefaultCount: 0,
-      pr: null,
-    }),
-  );
-  return {
-    ...actual,
-    vcsEnvironment: { ...actual.vcsEnvironment, status: (() => notARepo) as never },
-  };
-});
 
 import { render } from "../../../test/render";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { appAtomRegistry as sharedRegistry } from "../../rpc/atomRegistry";
+import { server, serverConfigAtom } from "../../state/server";
 import { PopoverCreateHandle } from "../ui/popover";
 import { ChatCanvasContext } from "./ChatCanvasContext";
 import { resolveChatCanvasLayout } from "./chatCanvasLayout";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
 
-const threadRef: ScopedThreadRef = {
-  environmentId: EnvironmentId.make("environment"),
+const threadRef: ThreadRef = {
   threadId: ThreadId.make("thread"),
 };
 const container = { width: 1200, height: 800 };
@@ -109,9 +81,7 @@ function setup(input: {
   workspaceRoot: string;
   folder: string;
   pullRequests?: ThreadPullRequestLink[];
-  configLoaded?: boolean;
 }) {
-  state.configLoaded = input.configLoaded ?? true;
   state.workspaceRoot = input.workspaceRoot;
   state.folder = input.folder;
   state.pullRequests = input.pullRequests ?? [];
@@ -125,23 +95,99 @@ function setup(input: {
   };
 }
 
-const machines = (["This Mac", "Server"] as const).map((label, index) => ({
-  environmentId: EnvironmentId.make(index === 0 ? "environment" : "other"),
-  projectId: ProjectId.make("project"),
-  label,
-  isPrimary: index === 0,
-  machine: "server" as const,
-}));
+const unloadedServerConfig = Effect.fn("test.unloadedServerConfig")(function* () {
+  const runtimeScope = yield* Scope.make();
+  const loads = new Set<Fiber.Fiber<unknown, unknown>>();
+  const hydrated = yield* Deferred.make<void>();
+  let cacheRead: Option.Option<ServerConfig> | undefined;
+  const nativeLayer = sharedRegistry.get(connectionAtomRuntime.layer);
+  const observedLayer = Layer.effectContext(
+    Effect.gen(function* () {
+      const services = yield* Layer.buildWithScope(nativeLayer, runtimeScope);
+      const cache = Context.get(services, ServerCacheStore);
+      return Context.add(services, ServerCacheStore, {
+        ...cache,
+        loadServerConfig: () =>
+          Effect.withFiber((fiber) => {
+            loads.add(fiber);
+            return cache.loadServerConfig().pipe(
+              Effect.tap((value) =>
+                Effect.sync(() => {
+                  cacheRead = value;
+                }),
+              ),
+              Effect.tapError((error) => Deferred.die(hydrated, error)),
+            );
+          }),
+      });
+    }),
+  );
+  const registry = AtomRegistry.make({
+    initialValues: [[connectionAtomRuntime.layer, observedLayer]],
+  });
+  const name = `${Storage.DATABASE_NAME}:thread-details:${SecureRandom.uuidV4Unsafe()}`;
+  const open = indexedDB.open.bind(indexedDB);
+  const opened = new Set<IDBDatabase>();
+  const pending: Promise<void>[] = [];
+  // Only this frame's product cache uses a fresh database; prior fixture finalizers keep theirs.
+  const spy = vi.spyOn(indexedDB, "open").mockImplementation((database, version) => {
+    const request = open(database === Storage.DATABASE_NAME ? name : database, version);
+    if (database === Storage.DATABASE_NAME) {
+      pending.push(
+        new Promise<void>((resolve) => {
+          request.addEventListener("success", () => {
+            opened.add(request.result);
+            resolve();
+          });
+          request.addEventListener("error", () => resolve());
+        }),
+      );
+    }
+    return request;
+  });
+  yield* Effect.addFinalizer(() =>
+    Effect.gen(function* () {
+      registry.dispose();
+      // Atom disposal interrupts the stream but forks scope closure; join both owned lifetimes.
+      yield* Fiber.awaitAll(loads);
+      yield* Scope.close(runtimeScope, Exit.void);
+      yield* Effect.promise(async () => {
+        await Promise.all(pending);
+        for (const database of opened) database.close();
+        await new Promise<void>((resolve, reject) => {
+          const request = indexedDB.deleteDatabase(name);
+          request.addEventListener("success", () => resolve());
+          request.addEventListener("error", () => reject(request.error));
+          request.addEventListener("blocked", () =>
+            reject(new Error("Unloaded config fixture still has an owner")),
+          );
+        });
+      });
+    }).pipe(Effect.ensuring(Effect.sync(() => spy.mockRestore()))),
+  );
+  yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      registry.subscribe(server.configAtom, (value) => {
+        // Observe at emission, not when a buffered initial None is consumed later.
+        if (cacheRead !== undefined && AsyncResult.isSuccess(value)) {
+          Deferred.doneUnsafe(hydrated, Effect.void);
+        } else if (AsyncResult.isFailure(value)) {
+          Deferred.doneUnsafe(hydrated, Effect.failCause(value.cause).pipe(Effect.orDie));
+        }
+      }),
+    ),
+    (unmount) => Effect.sync(unmount),
+  );
+  return { registry, hydrated: Deferred.await(hydrated) };
+});
 
 function Panel({
   fixture,
   draftEnvMode,
-  onMachines = false,
 }: {
   fixture: ReturnType<typeof setup>;
   /** Renders an unsent draft in this mode instead of a started thread. */
   draftEnvMode?: "local" | "worktree";
-  onMachines?: boolean;
 }) {
   const noop = () => {};
   const scriptResult = async () => ({ ok: true }) as never;
@@ -162,7 +208,6 @@ function Panel({
       <ThreadDetailsPanel
         anchor={fixture.anchor}
         handle={fixture.handle}
-        environmentId={threadRef.environmentId}
         threadId={threadRef.threadId}
         projectId={ProjectId.make("project")}
         composerDraftTarget={threadRef}
@@ -179,9 +224,6 @@ function Panel({
         workspaceMutationId={null}
         isGitRepo={false}
         offersWorkspaceModes={false}
-        envLocked={draftEnvMode === undefined}
-        availableEnvironments={onMachines ? machines : []}
-        {...(onMachines ? { onEnvironmentChange: noop } : {})}
         onEnvModeChange={noop}
         envMode={draftEnvMode ?? "local"}
         startFromOrigin={false}
@@ -210,20 +252,12 @@ it("offers neither Git controls nor PR links in a No project thread", async () =
     .not.toBeInTheDocument();
 });
 
-it("omits the workspace picker even when a stored draft defaults to a worktree", async () => {
+it("omits machine and workspace pickers even when a stored draft defaults to a worktree", async () => {
   using fixture = setup({ workspaceRoot: SCRATCH_ROOT, folder: SCRATCH_ROOT });
   await using _screen = await render(<Panel fixture={fixture} draftEnvMode="worktree" />);
   await expect
     .element(page.getByLabelText("Run context: Current checkout"))
     .not.toBeInTheDocument();
-  await expect.element(page.getByRole("button", { name: /Run context/ })).not.toBeInTheDocument();
-});
-
-it("offers no machine or worktree picker when linked machines exist", async () => {
-  using fixture = setup({ workspaceRoot: SCRATCH_ROOT, folder: SCRATCH_ROOT });
-  await using _screen = await render(
-    <Panel fixture={fixture} draftEnvMode="worktree" onMachines />,
-  );
   await expect.element(page.getByRole("button", { name: /Run context/ })).not.toBeInTheDocument();
   await expect.element(page.getByText("Run on")).not.toBeInTheDocument();
   await expect.element(page.getByText("New worktree")).not.toBeInTheDocument();
@@ -243,15 +277,50 @@ it("omits linked PRs and Git initialization in a plain folder", async () => {
     .not.toBeInTheDocument();
 });
 
-it("offers no Initialize Git before the server config says where No project lives", async () => {
-  using fixture = setup({
-    workspaceRoot: SCRATCH_ROOT,
-    folder: `${SCRATCH_ROOT}/thread`,
-    configLoaded: false,
-  });
-  await using _screen = await render(<Panel fixture={fixture} />);
-  await expect.element(page.getByRole("region", { name: "Workspace" })).not.toBeInTheDocument();
-  await expect
-    .element(page.getByRole("button", { name: "Initialize Git" }))
-    .not.toBeInTheDocument();
-});
+it.live("offers no Initialize Git before the server config says where No project lives", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const cached = makeServerConfig();
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const services = yield* Layer.build(Storage.layer);
+          yield* Context.get(services, ServerCacheStore).saveServerConfig(cached);
+        }),
+      );
+      sharedRegistry.refresh(server.configAtom);
+      yield* AtomRegistry.toStream(sharedRegistry, server.configProjectionAtom).pipe(
+        Stream.filter((value) => value !== null),
+        Stream.take(1),
+        Stream.runForEach((value) =>
+          Effect.sync(() => {
+            expect(value?.source).toBe("cache");
+            expect(value?.config).toEqual(cached);
+          }),
+        ),
+      );
+      const unloaded = yield* unloadedServerConfig();
+      const appAtomRegistry = unloaded.registry;
+      yield* unloaded.hydrated;
+      expect(appAtomRegistry.get(serverConfigAtom)).toBeNull();
+      yield* Effect.promise(async () => {
+        using fixture = setup({
+          workspaceRoot: SCRATCH_ROOT,
+          folder: `${SCRATCH_ROOT}/thread`,
+        });
+        await using _screen = await render(
+          <RegistryContext.Provider value={appAtomRegistry}>
+            <Panel fixture={fixture} />
+          </RegistryContext.Provider>,
+        );
+        await expect
+          .element(page.getByRole("region", { name: "Workspace" }))
+          .not.toBeInTheDocument();
+        await expect
+          .element(page.getByRole("button", { name: "Initialize Git" }))
+          .not.toBeInTheDocument();
+        expect(appAtomRegistry.get(serverConfigAtom)).toBeNull();
+        expect(sharedRegistry.get(serverConfigAtom)).toEqual(cached);
+      });
+    }),
+  ),
+);

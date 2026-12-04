@@ -49,6 +49,7 @@ import * as CursorAgentSdk from "./CursorAgentSdk.ts";
 import * as CursorSdk from "./CursorSdk.ts";
 import { loadCursorSdk } from "./sdk.ts";
 import { cursorWorkspaceMcpServers } from "./workspaceMcpServers.ts";
+import { makeCursorAgentOptions as makeProductCursorAgentOptions } from "./single-server/adapter.ts";
 
 // The SDK reads CURSOR_BACKEND_URL once when it loads, before any test body runs.
 const cursorBackendUrl = await vi.hoisted(async () => {
@@ -62,7 +63,7 @@ const cursorBackendUrl = await vi.hoisted(async () => {
   return url;
 });
 
-const { Agent, ConfigurationError } = loadCursorSdk();
+const { ConfigurationError } = loadCursorSdk();
 
 describe("CursorAdapterV2", () => {
   it.effect.each([
@@ -2931,62 +2932,23 @@ describe("CursorAdapterV2", () => {
     ),
   );
 
-  it.live("honors the user's Cursor CLI attribution preferences", () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "cursor-attribution-" });
-      yield* fileSystem.makeDirectory(path.join(home, ".cursor"));
-      yield* fileSystem.writeFileString(
-        path.join(home, ".cursor", "cli-config.json"),
-        JSON.stringify({
-          attribution: { attributeCommitsToAgent: false, attributePRsToAgent: false },
-        }),
-      );
-      const backend = yield* fakeCursorBackend;
-      // CURSOR_CONFIG_DIR outranks an ambient XDG_CONFIG_HOME; the home overrides keep the real ~/.cursor out.
-      yield* scopedProcessEnv({
-        HOME: home,
-        USERPROFILE: home,
-        CURSOR_CONFIG_DIR: path.join(home, ".cursor"),
-      });
-      const agent = yield* Effect.acquireRelease(
-        Effect.promise(() =>
-          Agent.create(
-            makeCursorAgentOptions({
-              apiKey: "synthetic-cursor-api-key",
-              modelSelection: {
-                instanceId: ProviderInstanceId.make("cursor"),
-                model: "composer-2",
-              },
-              runtimePolicy: {
-                runtimeMode: "full-access",
-                interactionMode: "default",
-                cwd: home,
-              },
-              threadId: ThreadId.make("cursor-attribution-thread"),
-              mcpSession: undefined,
-              platform: "linux",
-            }),
-          ),
-        ),
-        (agent) => Effect.sync(() => agent.close()),
-      );
-      yield* Effect.promise(() => agent.send("Commit hello.txt."));
-
-      assert.deepEqual(yield* Deferred.await(backend.requestContext), {
-        commitAttributionMessage: undefined,
-        prAttributionMessage: undefined,
-      });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  );
-
   it.live("opens a model added to the account after its workspace already ran an agent", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "cursor-new-model-" });
-      const backend = yield* fakeCursorBackend;
+      yield* fileSystem.writeFileString(
+        path.join(home, "AGENTS.md"),
+        "Folder rule marker: retain local project instructions.",
+      );
+      yield* fileSystem.makeDirectory(path.join(home, ".cursor", "skills", "folder-skill"), {
+        recursive: true,
+      });
+      yield* fileSystem.writeFileString(
+        path.join(home, ".cursor", "skills", "folder-skill", "SKILL.md"),
+        "---\nname: folder-skill\ndescription: Folder skill marker for ordinary directories.\n---\nUse local files.\n",
+      );
+      const backend = yield* fakeCursorBackend();
       yield* scopedProcessEnv({
         HOME: home,
         USERPROFILE: home,
@@ -2999,7 +2961,7 @@ describe("CursorAdapterV2", () => {
         Effect.acquireRelease(
           runner.open({
             operation: "create",
-            options: makeCursorAgentOptions({
+            options: makeProductCursorAgentOptions({
               apiKey: "synthetic-cursor-api-key",
               modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model },
               runtimePolicy: {
@@ -3017,7 +2979,13 @@ describe("CursorAdapterV2", () => {
           (session) => Effect.ignore(session.close),
         );
 
-      yield* open("composer-2");
+      const first = yield* open("composer-2");
+      yield* first.send({ message: "Read the local project instructions." });
+      const context = (yield* Deferred.await(backend.requestContext)).toString();
+      assert.include(context, home);
+      assert.include(context, "Folder rule marker: retain local project instructions.");
+      assert.include(context, "Folder skill marker for ordinary directories.");
+      yield* first.close;
       backend.models.push("composer-2.5");
 
       const exit = yield* Effect.exit(open("composer-2.5"));
@@ -3026,6 +2994,59 @@ describe("CursorAdapterV2", () => {
         Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "opened",
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live.each(["restricted", "allowlist", "unavailable"] as const)(
+    "refuses folder startup when managed repository policy is $0",
+    (policy) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "cursor-managed-folder-",
+        });
+        const backend = yield* fakeCursorBackend(policy);
+        yield* scopedProcessEnv({
+          HOME: home,
+          USERPROFILE: home,
+          CURSOR_CONFIG_DIR: path.join(home, ".cursor"),
+        });
+        const runner = yield* CursorAgentSdk.makeCursorAgentSdkRunner(() => undefined).pipe(
+          Effect.provide(CursorSdk.layer),
+        );
+        const session = yield* Effect.acquireRelease(
+          runner.open({
+            operation: "create",
+            options: makeProductCursorAgentOptions({
+              apiKey: `synthetic-cursor-managed-${policy}`,
+              modelSelection: {
+                instanceId: ProviderInstanceId.make("cursor"),
+                model: "composer-2",
+              },
+              runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: home },
+              threadId: ThreadId.make(`cursor-managed-${policy}`),
+              mcpSession: undefined,
+              platform: "linux",
+            }),
+            threadId: ThreadId.make(`cursor-managed-${policy}`),
+            providerSessionId: ProviderSessionId.make(`cursor-managed-${policy}`),
+          }),
+          (opened) => Effect.ignore(opened.close),
+        );
+        const exit = yield* Effect.exit(
+          session.send({ message: "Read the local project instructions." }),
+        );
+        assert.isTrue(Exit.isFailure(exit));
+        if (Exit.isFailure(exit)) {
+          assert.include(
+            Cause.pretty(exit.cause),
+            policy === "unavailable"
+              ? "HTTP 503"
+              : "Repository-based managed file restrictions cannot be enforced in folder workspaces.",
+          );
+        }
+        assert.equal(backend.startedRuns(), 0);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it("maps runtime modes to the SDK sandbox and auto-review controls", () => {
@@ -4037,16 +4058,16 @@ const scopedProcessEnv = (values: Record<string, string>) =>
 
 // Loopback stand-in for Cursor's backend: it asks the local SDK runtime for its request
 // context over RunSSE and decodes the RequestContext the SDK appends back (agent.v1 protos).
-const fakeCursorBackend = Effect.gen(function* () {
-  const requestContext = yield* Deferred.make<{
-    readonly commitAttributionMessage: string | undefined;
-    readonly prAttributionMessage: string | undefined;
-  }>();
+const fakeCursorBackend = Effect.fn("fakeCursorBackend")(function* (
+  repositoryPolicy: "none" | "restricted" | "allowlist" | "unavailable" = "none",
+) {
+  const requestContext = yield* Deferred.make<Buffer>();
   const requestContextExec = protoField(
     2,
     Buffer.concat([Buffer.from([0x08, 0x01]), protoField(15, Buffer.from("ctx")), protoField(10)]),
   );
   const models = ["composer-2"];
+  let startedRuns = 0;
   const runFrame = Buffer.alloc(5 + requestContextExec.length);
   runFrame.writeUInt32BE(requestContextExec.length, 1);
   requestContextExec.copy(runFrame, 5);
@@ -4063,7 +4084,27 @@ const fakeCursorBackend = Effect.gen(function* () {
           response.setHeader("content-type", "application/json");
           response.end(JSON.stringify({ items: models.map((id) => ({ id })) }));
           return;
+        case "/aiserver.v1.DashboardService/GetTeamReposOrEmptyIfNotInTeam": {
+          if (repositoryPolicy === "unavailable") {
+            response.statusCode = 503;
+            response.end();
+            return;
+          }
+          response.setHeader("content-type", "application/proto");
+          // Pinned SDK descriptors: response repos=1/allowed_repos=3, Repo url=2/patterns=3, Pattern pattern=2.
+          const repo = Buffer.concat([
+            protoField(2, Buffer.from("https://example.invalid/restricted")),
+            protoField(3, protoField(2, Buffer.from("protected/**"))),
+          ]);
+          response.end(
+            repositoryPolicy === "none"
+              ? Buffer.alloc(0)
+              : protoField(repositoryPolicy === "allowlist" ? 3 : 1, repo),
+          );
+          return;
+        }
         case "/agent.v1.AgentService/RunSSE":
+          startedRuns += 1;
           response.writeHead(200, { "content-type": "application/connect+proto" });
           response.write(runFrame);
           return;
@@ -4077,10 +4118,7 @@ const fakeCursorBackend = Effect.gen(function* () {
               requestContext,
               context === undefined
                 ? Effect.die(new Error("RequestContextSuccess carried no RequestContext"))
-                : Effect.succeed({
-                    commitAttributionMessage: protoGet(context, 26)?.toString(),
-                    prAttributionMessage: protoGet(context, 27)?.toString(),
-                  }),
+                : Effect.succeed(context),
             );
           }
           response.setHeader("content-type", "application/proto");
@@ -4103,7 +4141,7 @@ const fakeCursorBackend = Effect.gen(function* () {
         server.close(() => resume(Effect.void));
       }),
   );
-  return { requestContext, models };
+  return { requestContext, models, startedRuns: () => startedRuns };
 });
 
 function protoVarint(value: number): Buffer {

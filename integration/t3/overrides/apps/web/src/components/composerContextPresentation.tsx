@@ -1,23 +1,21 @@
+import type { ChatAttachment } from "@t3tools/contracts/single-server";
+import type { ComposerContextId } from "@t3tools/contracts/single-server";
+import type { PreviewAnnotationPayload } from "@t3tools/contracts/single-server";
+import type { ThreadContextRecord } from "@t3tools/contracts/single-server";
+import type { MessageResolver } from "../i18n/messages";
+import type { TerminalContextDraft } from "~/lib/terminalContext";
+import type { ReviewCommentContext } from "~/reviewCommentContext";
+import type { ContextChipKind } from "./ContextChip";
 import ChatMarkdown from "./ChatMarkdown";
 import { isSvgAttachment } from "@t3tools/shared/image";
 import { ReadOnlySourcePreview } from "./files/AttachmentFilePreview";
-import type {
-  ChatAttachment,
-  ComposerContextId,
-  EnvironmentContextRecord,
-  EnvironmentId,
-  PreviewAnnotationPayload,
-  ThreadContextRecord,
-} from "@t3tools/contracts";
-import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import { formatAttachmentSize } from "@t3tools/client-runtime/single-server/state/attachments";
 import { videoMimeType } from "@t3tools/shared/video";
 import { MessageCircleIcon, MousePointerClickIcon } from "lucide-react";
-import { createContext, type ReactElement, type ReactNode, use } from "react";
+import { createContext, type ReactElement, use, type ReactNode } from "react";
 import { msg, T, useGT, useMessages } from "gt-react";
-import type { MessageResolver } from "../i18n/messages";
 import { ComposerContextActionsContext } from "./composerContextActions";
-
-import type { ComposerFileAttachment, ComposerImageAttachment } from "~/composerDraftStore";
+import type { ComposerImageAttachment, ComposerFileAttachment } from "~/composerDraftStore";
 import { composerFileNeedsReattach } from "~/composerDraftStore";
 import { useTheme } from "~/hooks/useTheme";
 import {
@@ -37,18 +35,13 @@ import {
   terminalContextReference,
   uploadedAttachmentContextRecord,
 } from "~/lib/composerContextRecords";
-import type { TerminalContextDraft } from "~/lib/terminalContext";
-import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { isQueuedFileAttachment, isQueuedImageAttachment } from "./chat/queuedMessageEdit";
 import { ComposerPendingTerminalContextChip } from "./chat/ComposerPendingTerminalContexts";
-import { EnvironmentContextChip } from "./EnvironmentContextChip";
 import { ThreadContextChip } from "./ThreadContextChip";
-import { useLinkedEnvironments } from "~/state/peerLinks";
 import {
   createContextPresentationRegistry,
   type ContextPresentationCapability,
 } from "./contextPresentationRegistry";
-import type { ContextChipKind } from "./ContextChip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import {
   ContextChipPopover,
@@ -57,15 +50,19 @@ import {
   ImageChipButton,
   UnresolvedChip,
 } from "./contextChipParts";
-
 export interface ComposerImageContextAttachment extends Omit<ComposerImageAttachment, "file"> {
   readonly file: File | null;
   readonly uploadedAttachmentId?: string | undefined;
 }
-
 export type ComposerDraftContextRecord =
-  | { kind: "terminal"; record: TerminalContextDraft }
-  | { kind: "review-comment"; record: ReviewCommentContext }
+  | {
+      kind: "terminal";
+      record: TerminalContextDraft;
+    }
+  | {
+      kind: "review-comment";
+      record: ReviewCommentContext;
+    }
   | {
       kind: "preview-annotation";
       record: PreviewAnnotationPayload;
@@ -83,33 +80,28 @@ export type ComposerDraftContextRecord =
       upload?: AttachmentUploadState | undefined;
       contextId?: ComposerContextId | undefined;
     }
-  | { kind: "thread"; record: ThreadContextRecord }
-  | { kind: "environment"; record: EnvironmentContextRecord };
-
+  | {
+      kind: "thread";
+      record: ThreadContextRecord;
+    };
 export {
   ComposerContextActionsContext,
   type ComposerContextActions,
 } from "./composerContextActions";
-
 export type ComposerDraftContextRecords = ReadonlyMap<string, ComposerDraftContextRecord>;
-
 export const EMPTY_COMPOSER_CONTEXT_RECORDS: ComposerDraftContextRecords = new Map();
-
 export function uploadedContextRecordFromDraft(entry: ComposerDraftContextRecord) {
   if (entry.kind !== "image" && entry.kind !== "file") return null;
   return uploadedAttachmentContextRecord(entry.record, entry.upload, entry.contextId);
 }
-
 export const ComposerContextRecordsContext = createContext<ComposerDraftContextRecords>(
   EMPTY_COMPOSER_CONTEXT_RECORDS,
 );
-
 export function composerContextRecordsFromDraft(input: {
   terminalContexts: ReadonlyArray<TerminalContextDraft>;
   reviewComments?: ReadonlyArray<ReviewCommentContext>;
   previewAnnotations?: ReadonlyArray<PreviewAnnotationPayload>;
   threadContexts?: ReadonlyArray<ThreadContextRecord>;
-  environmentContexts?: ReadonlyArray<EnvironmentContextRecord>;
   images?: ReadonlyArray<ComposerImageAttachment>;
   files?: ReadonlyArray<ComposerFileAttachment>;
   existingAttachments?:
@@ -119,7 +111,6 @@ export function composerContextRecordsFromDraft(input: {
         readonly contextIds?: ReadonlyArray<ComposerContextId> | undefined;
       }>
     | undefined;
-  environmentId?: EnvironmentId | undefined;
   uploadsByImageId?: Readonly<Record<string, AttachmentUploadState>>;
 }): ComposerDraftContextRecords {
   const records = new Map<string, ComposerDraftContextRecord>();
@@ -144,7 +135,6 @@ export function composerContextRecordsFromDraft(input: {
             ...entry.attachment,
             file: null,
             uploadedAttachmentId: entry.attachment.id,
-            ...(input.environmentId ? { uploadEnvironmentId: input.environmentId } : {}),
           },
         });
       }
@@ -165,11 +155,16 @@ export function composerContextRecordsFromDraft(input: {
     });
   }
   for (const record of input.terminalContexts) {
-    records.set(terminalContextReference(record).contextId, { kind: "terminal", record });
+    records.set(terminalContextReference(record).contextId, {
+      kind: "terminal",
+      record,
+    });
   }
   for (const record of input.reviewComments ?? []) {
-    if (record.pullRequest !== undefined) continue;
-    records.set(reviewCommentContextId(record.id), { kind: "review-comment", record });
+    records.set(reviewCommentContextId(record.id), {
+      kind: "review-comment",
+      record,
+    });
   }
   const imagesById = new Map((input.images ?? []).map((image) => [image.id, image]));
   for (const record of input.previewAnnotations ?? []) {
@@ -180,14 +175,13 @@ export function composerContextRecordsFromDraft(input: {
     });
   }
   for (const record of input.threadContexts ?? []) {
-    records.set(record.contextId, { kind: "thread", record });
-  }
-  for (const record of input.environmentContexts ?? []) {
-    records.set(record.contextId, { kind: "environment", record });
+    records.set(record.contextId, {
+      kind: "thread",
+      record,
+    });
   }
   return records;
 }
-
 function ContextChip(props: {
   icon: ReactElement;
   label: string;
@@ -220,7 +214,6 @@ function ContextChip(props: {
     />
   );
 }
-
 function useUploadStatusSuffix(
   key: string,
   upload: AttachmentUploadState | undefined,
@@ -230,7 +223,6 @@ function useUploadStatusSuffix(
   if (upload?.status === "failed") return gt("upload failed");
   return progress;
 }
-
 function attachmentTooltip(
   attachment: Pick<ComposerImageContextAttachment | ComposerFileAttachment, "name" | "sizeBytes">,
   upload: AttachmentUploadState | undefined,
@@ -240,7 +232,6 @@ function attachmentTooltip(
   if (upload?.status === "failed") lines.push("", attachmentUploadFailureText(upload, resolve));
   return lines.join("\n");
 }
-
 function ImageContextChip(props: {
   record: ComposerImageContextAttachment;
   upload: AttachmentUploadState | undefined;
@@ -267,7 +258,6 @@ function ImageContextChip(props: {
     </Tooltip>
   );
 }
-
 function FileContextChip(props: {
   record: ComposerFileAttachment;
   upload: AttachmentUploadState | undefined;
@@ -288,7 +278,6 @@ function FileContextChip(props: {
         isSvgAttachment(props.record)
           ? {
               file: props.record.file,
-              environmentId: props.record.uploadEnvironmentId,
               attachmentId: props.record.uploadedAttachmentId,
             }
           : undefined
@@ -301,8 +290,14 @@ function FileContextChip(props: {
       suffix={suffix}
       accessibleLabel={
         isVideo && !needsReattach
-          ? gt("Preview video attachment, {name}, {size}", { name: props.record.name, size })
-          : gt("File attachment, {name}, {size}", { name: props.record.name, size })
+          ? gt("Preview video attachment, {name}, {size}", {
+              name: props.record.name,
+              size,
+            })
+          : gt("File attachment, {name}, {size}", {
+              name: props.record.name,
+              size,
+            })
       }
       onOpen={
         !needsReattach
@@ -320,7 +315,6 @@ function FileContextChip(props: {
     />
   );
 }
-
 function ReviewCommentContextChip(props: {
   record: ReviewCommentContext;
   detailsMode: ContextPresentationCapability["details"];
@@ -338,7 +332,6 @@ function ReviewCommentContextChip(props: {
     />
   );
 }
-
 function previewAnnotationTooltip(
   annotation: PreviewAnnotationPayload,
   resolve: MessageResolver,
@@ -386,7 +379,6 @@ function previewAnnotationTooltip(
   if (targets.length > 0) lines.push("", targets.join(", "));
   return lines.join("\n");
 }
-
 function ComposerReviewCommentDetails({ comment }: { comment: ReviewCommentContext }) {
   const messages = useMessages();
   return (
@@ -407,7 +399,6 @@ function ComposerReviewCommentDetails({ comment }: { comment: ReviewCommentConte
     </div>
   );
 }
-
 function PreviewAnnotationContextChip(props: {
   annotation: PreviewAnnotationPayload;
   screenshot: ComposerImageAttachment | undefined;
@@ -430,7 +421,6 @@ function PreviewAnnotationContextChip(props: {
     />
   );
 }
-
 function ComposerPreviewAnnotationDetails({
   annotation,
   screenshot,
@@ -461,22 +451,9 @@ function ComposerPreviewAnnotationDetails({
     </div>
   );
 }
-
 function ComposerThreadContextChip(props: { record: ThreadContextRecord }) {
-  const { environmentId } = use(ComposerContextActionsContext);
-  const linkedEnvironments = useLinkedEnvironments(environmentId);
-  return (
-    <ThreadContextChip
-      record={props.record}
-      unreadable={
-        environmentId !== null &&
-        props.record.environmentId !== environmentId &&
-        !linkedEnvironments.has(props.record.environmentId)
-      }
-    />
-  );
+  return <ThreadContextChip record={props.record} unreadable={false} />;
 }
-
 function UnresolvedContextChip(props: { label: string }) {
   const gt = useGT();
   return (
@@ -486,25 +463,15 @@ function UnresolvedContextChip(props: { label: string }) {
     />
   );
 }
-
 interface ComposerContextRenderContext {
   label: string;
 }
-
 const composerContextPresentationRegistry = createContextPresentationRegistry<
   ComposerDraftContextRecord,
   ComposerContextRenderContext,
   ReactElement
 >({
-  requiredKinds: [
-    "image",
-    "file",
-    "terminal",
-    "review-comment",
-    "preview-annotation",
-    "thread",
-    "environment",
-  ],
+  requiredKinds: ["image", "file", "terminal", "review-comment", "preview-annotation", "thread"],
   handlers: [
     {
       kind: "terminal",
@@ -541,14 +508,11 @@ const composerContextPresentationRegistry = createContextPresentationRegistry<
     },
     {
       kind: "review-comment",
-      canRender: (entry) =>
-        entry.kind === "review-comment" && entry.record.pullRequest === undefined,
+      canRender: (entry) => entry.kind === "review-comment",
       render: (entry, context, definition) => {
         if (entry.kind !== "review-comment") {
           return <UnresolvedContextChip label={context.label} />;
         }
-        if (entry.record.pullRequest !== undefined)
-          return <UnresolvedContextChip label={context.label} />;
         return (
           <ReviewCommentContextChip
             record={entry.record}
@@ -582,20 +546,9 @@ const composerContextPresentationRegistry = createContextPresentationRegistry<
           <UnresolvedContextChip label={context.label} />
         ),
     },
-    {
-      kind: "environment",
-      canRender: (entry) => entry.kind === "environment",
-      render: (entry, context) =>
-        entry.kind === "environment" ? (
-          <EnvironmentContextChip record={entry.record} />
-        ) : (
-          <UnresolvedContextChip label={context.label} />
-        ),
-    },
   ],
   fallback: (_kind, _entry, context) => <UnresolvedContextChip label={context.label} />,
 });
-
 export function ComposerContextReferenceChip(props: {
   kind: string;
   contextId: string;

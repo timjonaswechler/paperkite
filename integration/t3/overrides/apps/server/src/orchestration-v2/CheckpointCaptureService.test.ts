@@ -6,7 +6,6 @@ import {
   EventId,
   MessageId,
   NodeId,
-  type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   ProjectId,
   ProviderDriverKind,
@@ -15,6 +14,7 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import { type OrchestrationV2DomainEvent } from "@t3tools/contracts/single-server";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

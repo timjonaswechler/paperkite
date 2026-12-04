@@ -50,12 +50,15 @@ jobs:
           pnpm exec vp run --filter @t3tools/source-control-github generate --check
           pnpm exec vp run --filter t3 generate --check
           pnpm exec vp run --filter @t3tools/issue-tracker-linear generate --check
-      - name: Native translation catalogs
+      - name: Product Web translation catalogs (including client-runtime/shared)
+        run: pnpm check:i18n
+      - name: Product catalog regression tests
         working-directory: .build/t3
-        run: pnpm exec vp run i18n:check
-      - name: Native unused-code checks
-        working-directory: .build/t3
-        run: pnpm exec vp run knip:check
+        run: >-
+          pnpm --config.verify-deps-before-run=error --filter @t3tools/scripts exec
+          vp test run --config ../vite.config.ts --dir . paperkite/i18n.test.ts
+      - name: Product unused-code checks
+        run: pnpm check:knip
       - name: Vendor remains unchanged
         run: pnpm upstream:check
 

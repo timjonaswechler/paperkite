@@ -1,18 +1,12 @@
-import { useScopedSettingsWriteAllowed } from "./useScopedSettings";
-import { SettingsIcon } from "lucide-react";
-import { msg, T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
-import { type BackgroundActivityProfile } from "@t3tools/contracts";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
+import { type BackgroundActivityProfile } from "@t3tools/contracts/single-server";
+
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
-import {
-  useScopedSettings,
-  useScopedSettingsMixed,
-  useUpdateScopedSettings,
-} from "./useScopedSettings";
-import { useSettingsScope } from "./SettingsScopeContext";
+import { msg, T, useGT, useMessages } from "gt-react";
+import { SettingsIcon } from "lucide-react";
+import { useState } from "react";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -26,6 +20,8 @@ import {
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { IntervalSecondsField } from "./IntervalSecondsField";
+import { PolicyTooltip, SettingResetButton, SettingsRow } from "./settingsLayout";
 import {
   backgroundActivityOverrideSettings,
   backgroundActivitySharedPolicySettings,
@@ -33,23 +29,24 @@ import {
   PROVIDER_HEALTH_INTERVAL_STEP_SECONDS,
   resolveBackgroundActivityProfileOption,
 } from "./SettingsPanels.logic";
-import { IntervalSecondsField } from "./IntervalSecondsField";
-import { PolicyTooltip, SettingResetButton, SettingsRow } from "./settingsLayout";
+import { useSettingsScope } from "./SettingsScopeContext";
 import { useSearchableSetting } from "./settingsSearch";
-
+import {
+  useScopedSettings,
+  useScopedSettingsMixed,
+  useScopedSettingsWriteAllowed,
+  useUpdateScopedSettings,
+} from "./useScopedSettings";
 const BACKGROUND_ACTIVITY_PROFILE_LABELS: Record<BackgroundActivityProfile, string> = {
   balanced: msg("Balanced"),
   performance: msg("Performance"),
   "battery-saver": msg("Battery saver"),
 };
-
 type BackgroundActivityProfileOption = BackgroundActivityProfile | "advanced";
-
 const BACKGROUND_ACTIVITY_PROFILE_OPTION_LABELS: Record<BackgroundActivityProfileOption, string> = {
   ...BACKGROUND_ACTIVITY_PROFILE_LABELS,
   advanced: msg("Advanced", { $context: "background activity power profile" }),
 };
-
 const BACKGROUND_ACTIVITY_PROFILE_DESCRIPTIONS: Record<BackgroundActivityProfile, string> = {
   balanced: msg("Pauses probes for idle clients, locked hosts, or low power mode."),
   performance: msg(
@@ -57,7 +54,6 @@ const BACKGROUND_ACTIVITY_PROFILE_DESCRIPTIONS: Record<BackgroundActivityProfile
   ),
   "battery-saver": msg("Also pauses background probes when the host or client is on battery."),
 };
-
 const BACKGROUND_ACTIVITY_BOOLEAN_OVERRIDES: ReadonlyArray<{
   readonly key:
     | "pauseWhenHostLocked"
@@ -71,13 +67,11 @@ const BACKGROUND_ACTIVITY_BOOLEAN_OVERRIDES: ReadonlyArray<{
   { key: "pauseWhenClientLowPower", label: msg("Pause on client low power") },
   { key: "pauseWhenOnBattery", label: msg("Pause on battery") },
 ];
-
 function resetBackgroundActivitySettings() {
   return {
     backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
   };
 }
-
 function backgroundActivityProfileSettings(profile: BackgroundActivityProfile) {
   return {
     backgroundActivity: {
@@ -87,7 +81,6 @@ function backgroundActivityProfileSettings(profile: BackgroundActivityProfile) {
     },
   };
 }
-
 function BackgroundActivityAdvancedDialog({
   open,
   onOpenChange,
@@ -111,7 +104,6 @@ function BackgroundActivityAdvancedDialog({
   const hostPowerMonitorIdleIntervalSeconds = durationToSeconds(
     resolvedBackgroundActivity.hostPowerMonitorIdleInterval,
   );
-
   return (
     <Dialog open={open && canWriteSettings} onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-xl">
@@ -326,16 +318,15 @@ function BackgroundActivityAdvancedDialog({
     </Dialog>
   );
 }
-
 export function BackgroundActivitySettingsRow() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const { scope, environment } = useSettingsScope();
-  const environmentId = environment?.environmentId ?? null;
-  const isEnvironmentScope = scope.environmentIds.length === 1 && environmentId !== null;
+  const { connected } = useSettingsScope();
+
+  const isEnvironmentScope = connected;
   const [backgroundActivityDialogOpen, setBackgroundActivityDialogOpen] = useState(false);
   const mixedBackgroundActivity = useScopedSettingsMixed(["backgroundActivity"]);
   const resolvedBackgroundActivity = resolveServerBackgroundActivitySettings(settings);
@@ -351,7 +342,6 @@ export function BackgroundActivitySettingsRow() {
     settings.backgroundActivity,
     DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
   );
-
   return (
     <SettingsRow
       serverScoped

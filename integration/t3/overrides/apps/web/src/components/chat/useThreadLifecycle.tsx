@@ -1,23 +1,22 @@
-import { msg, useGT, useMessages } from "gt-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { ServerConfig } from "@t3tools/contracts/single-server";
+import type { ThreadShell } from "@t3tools/client-runtime/single-server/state/models";
 import type { Dispatch } from "react";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
+import { type ThreadRef } from "@t3tools/contracts/single-server";
+import { msg, useGT, useMessages } from "gt-react";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { m } from "~/i18n/messages";
 import { isThreadWokeUnseen, makeThreadErrorSetter } from "../ChatView.logic";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useDeadlinePassed, useNowAfter } from "../../hooks/useDeadline";
 import type { usePendingThreadRequests } from "./usePendingThreadRequests";
 import {
   AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ScopedThreadRef,
   type ThreadId,
   ProviderInteractionMode,
   RuntimeMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/single-server";
 import {
   effectiveSnoozed,
   snoozeWakeLabel,
@@ -27,34 +26,37 @@ import {
   BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
   type BackgroundWorkStopRequest,
   isBackgroundWorkStopPending,
-} from "@t3tools/client-runtime/state/thread-execution";
+} from "@t3tools/client-runtime/single-server/state/thread-execution";
 import { useAcknowledgeThreadWoke, useThreadActions } from "../../hooks/useThreadActions";
 import { settleAndAdvance } from "../../settleAndAdvance";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { type SetStateAction, useRef, useState } from "react";
+import {
+  threadKey as threadRefKey,
+  threadRef as makeThreadRef,
+} from "@t3tools/client-runtime/single-server/references";
+import { useRef, useState, type SetStateAction } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@t3tools/client-runtime/single-server/state/runtime";
 import { useUiStateStore } from "../../uiStateStore";
-import { type ChatMessage, DEFAULT_INTERACTION_MODE } from "../../types";
+import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../../types";
 import { AlarmClockIcon, CheckCircle2Icon } from "lucide-react";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { titleRegenerationToast } from "../threadTitleRegenerationToast";
 import { newMessageId } from "~/lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { threadEnvironment } from "../../state/threads";
+import { threadCommands } from "../../state/threads";
 import { useChildThreadInputs, readThreadShell, waitForThreadShell } from "../../state/entities";
-import { serverEnvironment } from "../../state/server";
-import { environmentShell } from "../../state/shell";
+import { server } from "../../state/server";
+import { serverShell } from "../../state/shell";
 import { ThreadStatusLine } from "./ThreadStatusLine";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { readEnvironmentScope } from "../../state/session";
+import { readServerScope } from "../../state/session";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import {
   backgroundWorkNowItem,
@@ -64,39 +66,37 @@ import {
 } from "./ThreadActivityBanners";
 import { useForceStopThread } from "./useForceStopThread";
 import { useAtomValue } from "@effect/atom-react";
-import type { RunStopPresentation } from "@t3tools/client-runtime/state/thread-execution";
+import type { RunStopPresentation } from "@t3tools/client-runtime/single-server/state/thread-execution";
 import { Atom } from "effect/reactivity";
-import { environmentThreadDetails } from "../../state/threads";
-import { type SideThreadOpenIntent, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+import { threadDetails } from "../../state/threads";
+import { sideThreadKindOf, type SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
 import type { useLocalDispatchState } from "./useLocalDispatchState";
 const RELATED_THREAD_SHELL_WAIT_MS = 1_000;
-
 const NO_RUN_STOP_ATOM = Atom.make<RunStopPresentation | null>(null).pipe(
   Atom.withLabel("web-thread-run-stop:empty"),
 );
-
 type PendingThreadRequests = ReturnType<typeof usePendingThreadRequests>;
 type LocalDispatchState = ReturnType<typeof useLocalDispatchState>;
-
 interface ThreadLifecycleInput {
-  readonly environmentId: EnvironmentId;
   readonly routeThreadKey: string;
-  readonly currentRouteThreadKeyRef: { readonly current: string | null };
+  readonly currentRouteThreadKeyRef: {
+    readonly current: string | null;
+  };
   readonly canOperateThread: boolean;
   readonly clientSettingsHydrated: boolean;
-  readonly activeThread: EnvironmentThreadShell | undefined;
+  readonly activeThread: ThreadShell | undefined;
   readonly activeThreadId: ThreadId | null;
-  readonly activeThreadRef: ScopedThreadRef | null;
+  readonly activeThreadRef: ThreadRef | null;
   /** Null until the thread's detail may load; see resolveThreadDetailRef. */
-  readonly threadDetailRef: ScopedThreadRef | null;
+  readonly threadDetailRef: ThreadRef | null;
   readonly activeThreadKey: string | null;
-  readonly activeThreadShell: EnvironmentThreadShell | null;
+  readonly activeThreadShell: ThreadShell | null;
   /** The usage-limit recovery banner shows this snooze and its Wake now. */
   readonly limitRecoveryHoldsSnooze: boolean;
-  readonly activeLatestRun: EnvironmentThreadShell["latestRun"];
+  readonly activeLatestRun: ThreadShell["latestRun"];
   readonly activeProjectCwd: string | null;
-  readonly serverConfig: EnvironmentServerConfig | null;
+  readonly serverConfig: ServerConfig | null;
   readonly runtimeMode: RuntimeMode;
   readonly isWorking: boolean;
   /** Also true while the server prepares, starts, or queues a run this client did not send. */
@@ -108,7 +108,9 @@ interface ThreadLifecycleInput {
   readonly nowMinute: string;
   readonly composerRef: ComposerHandleRef;
   readonly composerDraftTarget: ComposerThreadTarget;
-  readonly sendInFlightRef: { current: boolean };
+  readonly sendInFlightRef: {
+    current: boolean;
+  };
   readonly setOptimisticUserMessages: Dispatch<SetStateAction<ChatMessage[]>>;
   readonly setThreadError: ReturnType<typeof makeThreadErrorSetter>;
   readonly clearUsageLimitsFor: (threadKey: string) => void;
@@ -131,7 +133,6 @@ interface ThreadLifecycleInput {
  */
 export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const {
-    environmentId,
     routeThreadKey,
     currentRouteThreadKeyRef,
     canOperateThread,
@@ -168,19 +169,18 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const navigate = useNavigate();
   const router = useRouter();
   const { settleThread, pinThread, confirmAndUnpinThread } = useThreadActions();
-  const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
+  const updateThreadMetadata = useOrchestrationCommand(threadCommands.updateMetadata, {
     reportFailure: false,
   });
-  const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
+  const regenerateThreadTitle = useOrchestrationCommand(threadCommands.regenerateTitle, {
     reportFailure: false,
   });
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
+  const startThreadTurn = useOrchestrationCommand(threadCommands.startTurn, {
     reportFailure: false,
   });
-  const interruptThreadTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
+  const interruptThreadTurn = useOrchestrationCommand(threadCommands.interruptTurn, {
     reportFailure: false,
   });
-
   const serverConfigLoaded = serverConfig !== null;
   const activeThreadPinned = serverConfigLoaded && activeThreadShell?.pinnedAt != null;
   // A clock read in render would stay frozen in the compiler's cache, so the
@@ -191,10 +191,14 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const activeThreadSnoozed =
     activeThreadShell !== null &&
     serverConfigLoaded &&
-    effectiveSnoozed(activeThreadShell, { now: snoozeClock });
+    effectiveSnoozed(activeThreadShell, {
+      now: snoozeClock,
+    });
   const activeThreadWokeAt =
     activeThreadShell !== null && serverConfigLoaded
-      ? threadWokeAt(activeThreadShell, { now: snoozeClock })
+      ? threadWokeAt(activeThreadShell, {
+          now: snoozeClock,
+        })
       : null;
   const acknowledgeThreadWoke = useAcknowledgeThreadWoke();
   const acknowledgeActiveThreadWoke = () => {
@@ -217,23 +221,19 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   });
   const activeThreadSettled =
     serverConfigLoaded && activeThreadShell?.settledOverride === "settled";
-  const unsettleThreadMutation = useOrchestrationCommand(threadEnvironment.unsettle, {
+  const unsettleThreadMutation = useOrchestrationCommand(threadCommands.unsettle, {
     reportFailure: false,
   });
   const [unsettlingThreadKey, setUnsettlingThreadKey] = useState<string | null>(null);
   const isUnsettling = unsettlingThreadKey !== null && unsettlingThreadKey === activeThreadKey;
   const handleUnsettleActiveThread = async () => {
-    if (
-      !activeThreadRef ||
-      !readEnvironmentScope(activeThreadRef.environmentId, AuthOrchestrationOperateScope)
-    )
-      return;
-    const threadKey = scopedThreadKey(activeThreadRef);
+    if (!activeThreadRef || !readServerScope(AuthOrchestrationOperateScope)) return;
+    const threadKey = threadRefKey(activeThreadRef);
     setUnsettlingThreadKey(threadKey);
     // Commands settle into a result, so this always runs.
     const result = await unsettleThreadMutation({
-      environmentId: activeThreadRef.environmentId,
-      input: { threadId: activeThreadRef.threadId, reason: "user" },
+      threadId: activeThreadRef.threadId,
+      reason: "user",
     });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
@@ -248,18 +248,14 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     setUnsettlingThreadKey((current) => (current === threadKey ? null : current));
   };
   const handleUnsettleActiveThreadStable = useStableCallback(handleUnsettleActiveThread);
-  const unsnoozeThreadMutation = useOrchestrationCommand(threadEnvironment.unsnooze, {
+  const unsnoozeThreadMutation = useOrchestrationCommand(threadCommands.unsnooze, {
     reportFailure: false,
   });
   const [unsnoozingThreadKey, setUnsnoozingThreadKey] = useState<string | null>(null);
   const isUnsnoozing = unsnoozingThreadKey !== null && unsnoozingThreadKey === activeThreadKey;
   const handleUnsnoozeActiveThread = async () => {
-    if (
-      !activeThreadRef ||
-      !readEnvironmentScope(activeThreadRef.environmentId, AuthOrchestrationOperateScope)
-    )
-      return;
-    const threadKey = scopedThreadKey(activeThreadRef);
+    if (!activeThreadRef || !readServerScope(AuthOrchestrationOperateScope)) return;
+    const threadKey = threadRefKey(activeThreadRef);
     setUnsnoozingThreadKey(threadKey);
     // Commands settle into a result, so this always runs.
     const recovery = activeThreadShell?.limitRecovery;
@@ -270,15 +266,16 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       Date.parse(activeThreadShell.snoozedUntil) === Date.parse(recovery.resetAt);
     const result = recoveryOwnsSnooze
       ? await updateThreadMetadata({
-          environmentId: activeThreadRef.environmentId,
-          input: {
-            threadId: activeThreadRef.threadId,
-            limitRecovery: { runId: recovery.runId, resetAt: recovery.resetAt, snooze: false },
+          threadId: activeThreadRef.threadId,
+          limitRecovery: {
+            runId: recovery.runId,
+            resetAt: recovery.resetAt,
+            snooze: false,
           },
         })
       : await unsnoozeThreadMutation({
-          environmentId: activeThreadRef.environmentId,
-          input: { threadId: activeThreadRef.threadId, reason: "user" },
+          threadId: activeThreadRef.threadId,
+          reason: "user",
         });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
@@ -297,10 +294,10 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const [backgroundWorkStops, setBackgroundWorkStops] = useState<
     Record<string, BackgroundWorkStopRequest | undefined>
   >({});
-  const backgroundWorkStop = backgroundWorkStops[`${environmentId}:${activeThreadId}`] ?? null;
+  const backgroundWorkStop = backgroundWorkStops[`${activeThreadId}`] ?? null;
   const isStoppingBackgroundWork = isBackgroundWorkStopPending(
     backgroundWorkStop,
-    `${environmentId}:${activeThreadId}`,
+    `${activeThreadId}`,
     pendingBackgroundTasks,
     useDeadlinePassed(backgroundWorkStop?.retryAt ?? null),
   );
@@ -308,18 +305,20 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     if (
       isStoppingBackgroundWork ||
       !activeThread ||
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
+      !readServerScope(AuthOrchestrationOperateScope)
     )
       return;
     const request: BackgroundWorkStopRequest = {
-      threadKey: `${environmentId}:${activeThread.id}`,
+      threadKey: `${activeThread.id}`,
       taskIds: pendingBackgroundTasks.map((task) => task.taskId),
       retryAt: null,
     };
-    setBackgroundWorkStops((current) => ({ ...current, [request.threadKey]: request }));
+    setBackgroundWorkStops((current) => ({
+      ...current,
+      [request.threadKey]: request,
+    }));
     const result = await interruptThreadTurn({
-      environmentId,
-      input: { threadId: activeThread.id },
+      threadId: activeThread.id,
     });
     setBackgroundWorkStops((current) =>
       current[request.threadKey] !== request
@@ -329,7 +328,10 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
             [request.threadKey]:
               result._tag === "Failure"
                 ? undefined
-                : { ...request, retryAt: Date.now() + BACKGROUND_WORK_STOP_RETRY_AFTER_MS },
+                : {
+                    ...request,
+                    retryAt: Date.now() + BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
+                  },
           },
     );
     if (result._tag === "Failure") {
@@ -346,20 +348,15 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const openRelatedThreadGenerationRef = useRef(0);
   // A task delegated to a linked environment opens there; the default is this thread's own.
   // `intent` comes from the rows that open a subagent, and says the thread is one.
-  const onOpenRelatedThread = async (
-    threadId: ThreadId,
-    threadEnvironmentId: EnvironmentId = environmentId,
-    intent?: SideThreadOpenIntent,
-  ) => {
+  const onOpenRelatedThread = async (threadId: ThreadId, intent?: SideThreadOpenIntent) => {
     const generation = ++openRelatedThreadGenerationRef.current;
-    const threadRef = scopeThreadRef(threadEnvironmentId, threadId);
+    const threadRef = makeThreadRef(threadId);
     const isEnvironmentLive = () =>
-      appAtomRegistry.get(environmentShell.stateValueAtom(threadEnvironmentId)).status === "live";
+      appAtomRegistry.get(serverShell.stateValueAtom).status === "live";
     // The shell can leave idle subagent children out, so absence is not deletion there: the
     // route decides from the thread's own detail.
     const shellOmitsChildren =
-      appAtomRegistry.get(serverEnvironment.configValueAtom(threadEnvironmentId))
-        ?.shellThreadFamilies === true;
+      appAtomRegistry.get(server.configValueAtom)?.shellThreadFamilies === true;
     // A just-launched child can reach this timeline before its shell syncs.
     if (!shellOmitsChildren && isEnvironmentLive() && readThreadShell(threadRef) === null) {
       const location = router.latestLocation;
@@ -374,7 +371,10 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     }
     const shell = readThreadShell(threadRef);
     if (shell === null ? !shellOmitsChildren && isEnvironmentLive() : shell.deletedAt != null) {
-      toastManager.add({ type: "info", title: m(msg("This thread is no longer available")) });
+      toastManager.add({
+        type: "info",
+        title: m(msg("This thread is no longer available")),
+      });
       return;
     }
     // A subagent or side chat opens beside this thread or in its place; its own parent, like any
@@ -388,14 +388,17 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         panelRef: activeThreadRef,
         intent: intent ?? "primary",
         navigate: (ref) =>
-          void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) }),
+          void navigate({
+            to: "/threads/$threadId",
+            params: buildThreadRouteParams(ref),
+          }),
       });
       return;
     }
     const routeRef = resolveThreadOpenRoute(threadRef, shell);
-    if (scopedThreadKey(routeRef) === routeThreadKey) return;
+    if (threadRefKey(routeRef) === routeThreadKey) return;
     void navigate({
-      to: "/$environmentId/$threadId",
+      to: "/threads/$threadId",
       params: buildThreadRouteParams(routeRef),
     });
   };
@@ -411,12 +414,10 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     },
     messages,
   );
-
   const sendStandaloneCommand = async (text: string, failureMessage: string) => {
     if (!activeThread || !clientSettingsHydrated || sendInFlightRef.current) return;
     const context = composerRef.current?.getSendContext();
     if (!context?.providerAvailable) return;
-
     const threadId = activeThread.id;
     const messageId = newMessageId();
     const createdAt = new Date().toISOString();
@@ -447,15 +448,17 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       settingsResult._tag === "Failure"
         ? settingsResult
         : await startThreadTurn({
-            environmentId,
-            input: {
-              threadId,
-              message: { messageId, role: "user", text, attachments: [] },
-              modelSelection: context.selectedModelSelection,
-              runtimeMode,
-              interactionMode: DEFAULT_INTERACTION_MODE,
-              createdAt,
+            threadId,
+            message: {
+              messageId,
+              role: "user",
+              text,
+              attachments: [],
             },
+            modelSelection: context.selectedModelSelection,
+            runtimeMode,
+            interactionMode: DEFAULT_INTERACTION_MODE,
+            createdAt,
           });
     if (result._tag === "Failure") {
       setOptimisticUserMessages((messages) =>
@@ -485,10 +488,9 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           messages,
         )
       : null;
-
-  const forceStop = useForceStopThread(environmentId);
+  const forceStop = useForceStopThread();
   const anyRunStop = useAtomValue(
-    threadDetailRef ? environmentThreadDetails.runStopAtom(threadDetailRef) : NO_RUN_STOP_ATOM,
+    threadDetailRef ? threadDetails.runStopAtom(threadDetailRef) : NO_RUN_STOP_ATOM,
   );
   // A background Stop matters only while that work is still pending.
   const runStop = anyRunStop?.background && activeBackgroundTasks.length === 0 ? null : anyRunStop;
@@ -505,7 +507,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const backgroundWorkNow = activeThread
     ? backgroundWorkNowItem(
         {
-          environmentId,
           threadId: activeThread.id,
           tasks: activeBackgroundTasks,
           turnItems,
@@ -525,7 +526,13 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const snoozeNow = `${nowMinute}:00.000Z`;
   const snoozeWake =
     snoozedUntil && Date.parse(snoozedUntil) > Date.parse(snoozeNow)
-      ? snoozeWakeLabel(snoozedUntil, { now: snoozeNow }, messages)
+      ? snoozeWakeLabel(
+          snoozedUntil,
+          {
+            now: snoozeNow,
+          },
+          messages,
+        )
       : null;
   const threadStatusLine = activeThreadSnoozed ? (
     limitRecoveryHoldsSnooze ? null : (
@@ -533,8 +540,12 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         icon={<AlarmClockIcon />}
         label={
           snoozeWake
-            ? gt("Snoozed, {remaining} left", { remaining: snoozeWake })
-            : gt("Snoozed", { $context: "thread status" })
+            ? gt("Snoozed, {remaining} left", {
+                remaining: snoozeWake,
+              })
+            : gt("Snoozed", {
+                $context: "thread status",
+              })
         }
         clockMinute={nowMinute}
         actionLabel={isUnsnoozing ? gt("Waking...") : gt("Wake now")}
@@ -547,8 +558,12 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       icon={<CheckCircle2Icon />}
       label={
         settledAt
-          ? gt("Settled {time}", { time: formatRelativeTimeLabel(settledAt, undefined, messages) })
-          : gt("Settled", { $context: "thread status" })
+          ? gt("Settled {time}", {
+              time: formatRelativeTimeLabel(settledAt, undefined, messages),
+            })
+          : gt("Settled", {
+              $context: "thread status",
+            })
       }
       clockMinute={nowMinute}
       actionLabel={isUnsettling ? gt("Un-settling...") : gt("Un-settle")}
@@ -567,7 +582,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     (title: string) => (result: AtomCommandResult<unknown, unknown>) => {
       if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
       const error = squashAtomCommandFailure(result);
-
       toastManager.add(
         stackedThreadToast({
           type: "error",
@@ -578,7 +592,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     };
   const shortcuts = {
     "thread.settle": () => {
-      if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
+      if (!readServerScope(AuthOrchestrationOperateScope)) return false;
       if (!activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
       if (activeThreadSettled) {
         void handleUnsettleActiveThread();
@@ -597,7 +611,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       ) {
         return false;
       }
-      if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
+      if (!readServerScope(AuthOrchestrationOperateScope)) return false;
       if (!activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
       void (
         activeThreadPinned ? confirmAndUnpinThread(activeThreadRef) : pinThread(activeThreadRef)
@@ -608,12 +622,11 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       );
     },
     "thread.regenerateTitle": () => {
-      if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
+      if (!readServerScope(AuthOrchestrationOperateScope)) return false;
       if (!activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
       if (activeThreadShell.titleRegeneration != null) return;
       void regenerateThreadTitle({
-        environmentId: activeThreadRef.environmentId,
-        input: { threadId: activeThreadRef.threadId },
+        threadId: activeThreadRef.threadId,
       }).then((result) => {
         const toast = titleRegenerationToast([result]);
         if (toast) toastManager.add(toast);

@@ -10,9 +10,9 @@ import {
   type ModelSelection,
   type ProjectScript,
   type RuntimeMode,
-  type OrchestrationV2ThreadShell,
   ThreadId,
 } from "@t3tools/contracts";
+import { type OrchestrationV2ThreadShell } from "@t3tools/contracts/single-server";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Cause from "effect/Cause";
@@ -31,7 +31,6 @@ import * as ServerConfig from "../../../config.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
-import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -90,7 +89,6 @@ const clientLaunchHarness = (input: {
           }),
     }),
     Layer.succeed(McpInvocationContext.McpInvocationContext, {
-      environmentId: EnvironmentId.make("environment"),
       requestNamespace: "client:session-1",
       thread: undefined,
       client: {
@@ -166,7 +164,6 @@ const clientLaunchHarness = (input: {
         ),
       workspaceScanDirectory: Effect.succeed,
     }),
-    Layer.mock(PeerForwarding.PeerForwarding)({}),
     Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
       namedProjectsRoot: "/projects",
       isScratchProject: () => Effect.succeed(false),
@@ -632,7 +629,7 @@ it.effect("a retried launch replays after the project loses its default model", 
   }),
 );
 
-it.effect("MCP rejects legacy worktree launches before creating a thread", () =>
+it.effect("MCP rejects unsupported workspace and remote launches before creating a thread", () =>
   Effect.gen(function* () {
     const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
     const { projectId, dependencies } = clientLaunchHarness({
@@ -671,6 +668,8 @@ it.effect("MCP rejects legacy worktree launches before creating a thread", () =>
         const rejected = yield* call(args).pipe(Effect.flip);
         expect(rejected).toMatchObject({ _tag: "InvalidParams" });
       }
+      const remote = yield* call({ environmentId: EnvironmentId.make("environment:elsewhere") });
+      expect(remote.isError).toBe(true);
       expect(launched).toEqual([]);
       const result = yield* call({});
       expect(result.isError).toBe(false);

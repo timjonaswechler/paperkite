@@ -1,38 +1,34 @@
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
-import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
-import type {
-  ProviderApprovalDecision,
-  ResponseContextRecord,
-  RuntimeRequestId,
-  WorktreeSetupSnapshot,
-} from "@t3tools/contracts";
-import {
-  type EnvironmentId,
-  type MessageId,
-  type OrchestrationV2TurnItem,
-  type RunAttemptId,
-  type ScopedThreadRef,
-  type ServerProviderSkill,
-  type RunId,
-  ThreadId,
-  type TurnItemId,
-} from "@t3tools/contracts";
-import type { AsyncResult, Atom } from "effect/reactivity";
+import type { ThreadRunSummary } from "@t3tools/client-runtime/single-server/state/models";
+import type { ProviderApprovalDecision } from "@t3tools/contracts/single-server";
+import type { ResponseContextRecord } from "@t3tools/contracts/single-server";
+import type { RuntimeRequestId } from "@t3tools/contracts/single-server";
+import type { WorktreeSetupSnapshot } from "@t3tools/contracts/single-server";
+import { type MessageId } from "@t3tools/contracts/single-server";
+import { type OrchestrationV2TurnItem } from "@t3tools/contracts/single-server";
+import { type RunAttemptId } from "@t3tools/contracts/single-server";
+import { type ThreadRef } from "@t3tools/contracts/single-server";
+import { type ServerProviderSkill } from "@t3tools/contracts/single-server";
+import { type RunId } from "@t3tools/contracts/single-server";
+import { ThreadId } from "@t3tools/contracts/single-server";
+import { type TurnItemId } from "@t3tools/contracts/single-server";
+import type { AsyncResult } from "effect/reactivity";
+import type { Atom } from "effect/reactivity";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
-import { useEffect, useRef, createContext, type ReactNode } from "react";
 import { type LegendListRef } from "@legendapp/list/react";
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 import type { PendingApproval } from "../../session-logic";
 import { type ChatFileAttachment } from "../../types";
-import { type ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
+import { type ExpandedImageItem } from "./ExpandedImagePreview";
+import { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { type AssistantCitationTarget } from "./AssistantCitationSource";
-import { type MessagesTimelineRow, type WorkGroupScrollAnchor } from "./MessagesTimeline.logic";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import type { TurnItemDetailSource } from "../../state/queries";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
-
+import { useEffect, useRef, createContext, type ReactNode } from "react";
+import { type MessagesTimelineRow, type WorkGroupScrollAnchor } from "./MessagesTimeline.logic";
 /**
  * Where an expanded row reads an item's detail and a command's output. The owner's rows read them
  * from the environment; the guest page reads them through its own routes.
@@ -45,7 +41,6 @@ export interface TurnItemSource {
     readonly itemId: TurnItemId;
   }) => Atom.Atom<AsyncResult.AsyncResult<CommandOutputView, unknown>>;
 }
-
 export interface TimelineRowSharedState {
   pendingApprovals: ReadonlyMap<RuntimeRequestId, PendingApproval>;
   respondingRequestIds: ReadonlyArray<RuntimeRequestId>;
@@ -59,13 +54,12 @@ export interface TimelineRowSharedState {
   listRef: React.RefObject<LegendListRef | null>;
   timestampFormat: TimestampFormat;
   routeThreadKey: string;
-  threadRef: ScopedThreadRef | null;
+  threadRef: ThreadRef | null;
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
   workspaceRoot: string | undefined;
   skills: ReadonlyArray<ServerProviderSkill>;
   runs: ReadonlyArray<HandoffTimelineRun>;
-  activeThreadEnvironmentId: EnvironmentId;
   onRevertToTurnCount?: ((targetTurnCount: number, messageId: MessageId) => void) | undefined;
   onUseArtifactTemplate: (template: CodexArtifactTemplate) => void;
   onSendAppMessage: ((text: string) => Promise<void>) | undefined;
@@ -79,13 +73,20 @@ export interface TimelineRowSharedState {
    * Draws a published HTML visual. Unset, the row loads it from the environment; the guest page
    * loads it through its own route.
    */
-  renderHtmlRender: ((row: Extract<TimelineRow, { kind: "html-render" }>) => ReactNode) | undefined;
+  renderHtmlRender:
+    | ((
+        row: Extract<
+          TimelineRow,
+          {
+            kind: "html-render";
+          }
+        >,
+      ) => ReactNode)
+    | undefined;
   /** Unset, expanded rows read detail and command output from the environment. */
   turnItemSource: TurnItemSource | undefined;
   onOpenThread: (
-    threadId: OrchestrationV2TurnItem["threadId"],
-    environmentId?: EnvironmentId,
-    /** How the click asked to open a subagent or side chat; a plain click when absent. */
+    threadId: OrchestrationV2TurnItem["threadId"] /** How the click asked to open a subagent or side chat; a plain click when absent. */,
     intent?: SideThreadOpenIntent,
   ) => void;
   workflowOpening: WorkflowOpening | null;
@@ -107,7 +108,6 @@ export interface TimelineRowSharedState {
   onOpenWorktreeSetupTerminal: ((terminalId: string) => void) | null;
   workGroupViewState: WorkGroupViewState;
 }
-
 export interface TimelineRowActivityState {
   isWorking: boolean;
   isCompacting: boolean;
@@ -120,11 +120,8 @@ export interface TimelineRowActivityState {
   backgroundWorktreeSetup: WorktreeSetupSnapshot | null;
   liveAnswerPreview: string | null;
 }
-
 export const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);
-
 export const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
-
 export interface WorkGroupViewState {
   scrollPositions: Map<string, WorkGroupScrollAnchor>;
   expandedEntries: Set<string>;
@@ -135,21 +132,19 @@ export interface WorkGroupViewedImage {
   readonly path: string;
   readonly item: ExpandedImageItem | null;
 }
-
 export const WorkGroupViewCtx = createContext<{
   state: WorkGroupViewState;
   viewedImages: ReadonlyArray<WorkGroupViewedImage>;
   onToggleEntry: (collapsed: boolean, entryId: string) => void;
   onContentReady?: ((entryId: string) => void) | undefined;
 } | null>(null);
-
 export type TimelineWorkEntry = Extract<
   MessagesTimelineRow,
-  { kind: "work" }
+  {
+    kind: "work";
+  }
 >["groupedEntries"][number];
-
 export type TimelineRow = MessagesTimelineRow;
-
 export function useInitialOutputReady(pending: boolean, onReady: (() => void) | undefined) {
   const notified = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reveals a disclosure after its first async output commits

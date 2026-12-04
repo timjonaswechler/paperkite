@@ -1,89 +1,40 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ThreadId } from "@t3tools/contracts/single-server";
+import { threadRef as makeThreadRef } from "@t3tools/client-runtime/single-server/references";
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import {
   claimThreadOpen,
   nextShownOrder,
-  type EnvironmentThreadSearchMatch,
   type ShownOrder,
-} from "@t3tools/client-runtime/state/thread-search";
+} from "@t3tools/client-runtime/single-server/state/thread-search";
 import {
   foldSearchQuery,
   PALETTE_MESSAGE_LIMIT,
   pickedQuery,
   rankMessageMatches,
 } from "@t3tools/shared/paletteSearch";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { MessageSquareIcon } from "lucide-react";
 import { useState } from "react";
-import { useGT, useMessages } from "gt-react";
-
-import {
-  applyProviderInstanceSettings,
-  deriveProviderInstanceEntries,
-  type ProviderInstanceEntry,
-} from "../providerInstances";
+import { useMessages } from "gt-react";
+import { applyProviderInstanceSettings, deriveProviderInstanceEntries } from "../providerInstances";
 import { useDelegatedUnderParent, useVisibleThreadShells } from "../state/entities";
-import {
-  useEnvironmentProviders,
-  useEnvironments,
-  usePrimaryEnvironmentId,
-} from "../state/environments";
+import { useServerProviders } from "../state/environments";
 import { useThreadSearch } from "../state/queries";
-import { primaryServerProvidersAtom } from "../state/server";
-import { threadEnvironment } from "../state/threads";
+import { useServerConfig } from "../state/server";
+import { threadCommands } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { formatRelativeTimeLabel } from "../timestampFormat";
 import { buildThreadActionItems, ITEM_ICON_CLASS } from "./CommandPalette.logic";
-import { useEnvironmentLookups, useProjectLookups } from "./CommandPaletteLookups";
+import { useProjectLookups } from "./CommandPaletteLookups";
 import { ThreadCommandSubtitle } from "./ThreadCommandSubtitle";
 import { ThreadRowLeadingStatus, ThreadRowTrailingStatus } from "./ThreadStatusIndicators";
-
-function useProviderEntryByEnvironmentAndInstanceId() {
-  const { environments } = useEnvironments();
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const providers = useAtomValue(primaryServerProvidersAtom);
-  const providersByEnvironment = useEnvironmentProviders();
-  return new Map<string, ProviderInstanceEntry>(
-    environments.flatMap((environment) => {
-      const serverConfig = environment.serverConfig;
-      const derived = deriveProviderInstanceEntries(
-        providersByEnvironment.get(environment.environmentId) ??
-          (environment.environmentId === primaryEnvironmentId ? providers : []),
-      );
-      const entries = serverConfig
-        ? applyProviderInstanceSettings(derived, serverConfig.settings, null)
-        : derived;
-      return entries.map(
-        (entry) => [`${environment.environmentId}:${entry.instanceId}`, entry] as const,
-      );
-    }),
-  );
-}
-
-function useConnectedThreadSearch(query: string) {
-  const { environments } = useEnvironments();
-  const { projectEnvironmentLocationById } = useEnvironmentLookups();
-  const environmentIds: ReadonlyArray<EnvironmentId> = environments
-    .filter((environment) => environment.connection.phase === "connected")
-    .map((environment) => environment.environmentId);
-  // The palette matches environment names when there are several; older rows must match the same.
-  const environmentLabels =
-    environments.length > 1
-      ? Object.fromEntries(
-          environmentIds.flatMap((environmentId) => {
-            const label = projectEnvironmentLocationById.get(environmentId)?.label;
-            return label === undefined || label === null ? [] : [[environmentId, label]];
-          }),
-        )
-      : undefined;
-  return useThreadSearch(
-    environmentIds,
-    query,
-    environmentLabels === undefined ? {} : { environmentLabels },
-  );
+function useProviderEntryByInstanceId() {
+  const providers = useServerProviders();
+  const config = useServerConfig();
+  const derived = deriveProviderInstanceEntries(providers);
+  const entries = config ? applyProviderInstanceSettings(derived, config.settings, null) : derived;
+  return new Map(entries.map((entry) => [entry.instanceId, entry]));
 }
 
 /**
@@ -91,35 +42,33 @@ function useConnectedThreadSearch(query: string) {
  * `threadSearchQuery`, the threads whose messages match, best first.
  */
 export function useCommandPaletteThreadItems(input: {
-  readonly activeThread: { readonly environmentId: EnvironmentId; readonly id: ThreadId } | null;
+  readonly activeThread: {
+    readonly id: ThreadId;
+  } | null;
   readonly threadSearchQuery: string;
 }) {
   const { activeThread, threadSearchQuery } = input;
   const messages = useMessages();
-  const gt = useGT();
   const navigate = useNavigate();
   const threads = useVisibleThreadShells();
   const delegatedUnderParent = useDelegatedUnderParent();
-  const { projectEnvironmentLocationById } = useEnvironmentLookups();
-  const providerEntryByEnvironmentAndInstanceId = useProviderEntryByEnvironmentAndInstanceId();
-  const messageSearch = useConnectedThreadSearch(threadSearchQuery);
+  const providerEntryByInstanceId = useProviderEntryByInstanceId();
+  const messageSearch = useThreadSearch(threadSearchQuery);
   const { projectByKey } = useProjectLookups();
-  const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
+  const visitThread = useAtomCommand(threadCommands.visit, {
+    reportFailure: false,
+  });
   // Ranking is relative to when the palette opened, so rows do not reorder as time passes.
   const [now] = useState(() => Date.now());
-
-  const { environments } = useEnvironments();
   const threadItems = buildThreadActionItems(
     {
       threads,
       delegatedUnderParent,
-      ...(environments.length > 1
+      ...(activeThread
         ? {
-            environmentLabelOf: (thread: (typeof threads)[number]) =>
-              projectEnvironmentLocationById.get(thread.environmentId)?.label ?? null,
+            activeThread,
           }
         : {}),
-      ...(activeThread ? { activeThread } : {}),
       projectByKey,
       icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
       renderLeadingContent: (thread) => <ThreadRowLeadingStatus thread={thread} />,
@@ -131,23 +80,14 @@ export function useCommandPaletteThreadItems(input: {
       renderDescription: (thread, { projectTitle }) => {
         const modelInstanceId =
           thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-        const providerEntry =
-          providerEntryByEnvironmentAndInstanceId.get(
-            `${thread.environmentId}:${modelInstanceId}`,
-          ) ?? null;
+        const providerEntry = providerEntryByInstanceId.get(modelInstanceId) ?? null;
         return (
           <ThreadCommandSubtitle
-            project={projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null}
+            project={projectByKey.get(thread.projectId) ?? null}
             projectTitle={projectTitle ?? null}
-            environmentLabel={
-              projectEnvironmentLocationById.get(thread.environmentId)?.label ??
-              gt("Remote", { $context: "machine location" })
-            }
             branch={null}
             worktreePath={null}
-            isCurrent={
-              thread.id === activeThread?.id && thread.environmentId === activeThread.environmentId
-            }
+            isCurrent={thread.id === activeThread?.id}
             driverKind={providerEntry?.driverKind ?? null}
             providerDisplayName={
               thread.runtime?.providerName ?? providerEntry?.displayName ?? modelInstanceId
@@ -160,11 +100,10 @@ export function useCommandPaletteThreadItems(input: {
       runThread: async (thread) => {
         // A pick sends its open with the query, always, so the server records
         // it; the thread view then skips its own open. The open thread is no pick.
-        const isOpen =
-          activeThread?.environmentId === thread.environmentId && activeThread.id === thread.id;
+        const isOpen = activeThread?.id === thread.id;
         if (threadSearchQuery.trim().length > 0 && !threadSearchQuery.startsWith(">") && !isOpen) {
           // oxlint-disable-next-line react/purity -- runs in an event handler (oxc#27309)
-          claimThreadOpen(thread.environmentId, thread.id, Date.now());
+          claimThreadOpen(thread.id, Date.now());
         }
         if (
           threadSearchQuery.trim().length > 0 &&
@@ -173,33 +112,31 @@ export function useCommandPaletteThreadItems(input: {
           !isOpen
         ) {
           void visitThread({
-            environmentId: thread.environmentId,
-            input: {
-              threadId: thread.id,
-              visitedAt: thread.updatedAt,
-              opened: true,
-              searchQuery: pickedQuery(threadSearchQuery),
-            },
+            threadId: thread.id,
+            visitedAt: thread.updatedAt,
+            opened: true,
+            searchQuery: pickedQuery(threadSearchQuery),
           });
         }
         await navigate({
-          to: "/$environmentId/$threadId",
-          params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
+          to: "/threads/$threadId",
+          params: buildThreadRouteParams(makeThreadRef(thread.id)),
         });
       },
     },
     messages,
   );
-
   const itemByValue = new Map(threadItems.map((item) => [item.value, item]));
-  const itemForMatch = (match: EnvironmentThreadSearchMatch) =>
-    itemByValue.get(`thread:${match.environmentId}:${match.threadId}`);
+  const itemForMatch = (match: (typeof messageSearch.matches)[number]) =>
+    itemByValue.get(`thread:${match.threadId}`);
   const rankedMessageItems = rankMessageMatches(
     messageSearch.matches,
     (match) => itemForMatch(match)?.threadSearch,
     foldSearchQuery(threadSearchQuery),
     now,
-    { withoutTitleMatches: true },
+    {
+      withoutTitleMatches: true,
+    },
   ).flatMap((match) => {
     const item = itemForMatch(match);
     if (!item) return [];
@@ -210,7 +147,9 @@ export function useCommandPaletteThreadItems(input: {
         ...rest,
         // When the matching message was written, not when the thread last moved.
         ...(match.messageCreatedAt
-          ? { timestamp: formatRelativeTimeLabel(match.messageCreatedAt, undefined, messages) }
+          ? {
+              timestamp: formatRelativeTimeLabel(match.messageCreatedAt, undefined, messages),
+            }
           : {}),
         threadContentMatch: {
           source: match.source,
@@ -220,10 +159,7 @@ export function useCommandPaletteThreadItems(input: {
         // Opens the thread with find on the word at the matched message, so it is in view.
         run: async () => {
           await item.run();
-          openThreadFindOnQuery(
-            scopedThreadKey(scopeThreadRef(match.environmentId, match.threadId)),
-            findForMessageMatch(match, messageSearch.query),
-          );
+          openThreadFindOnQuery(match.threadId, findForMessageMatch(match, messageSearch.query));
         },
       },
     ];
@@ -242,7 +178,6 @@ export function useCommandPaletteThreadItems(input: {
   const threadMessageItems = order.keys
     .slice(0, order.shown)
     .flatMap((value) => messageItemByValue.get(value) ?? []);
-
   return {
     threadItems,
     threadMessageItems,

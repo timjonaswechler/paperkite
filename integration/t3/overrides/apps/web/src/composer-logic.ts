@@ -1,14 +1,13 @@
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import type {
   AssistantCitation,
-  EnvironmentId,
   ResolvedKeybindingsConfig,
-} from "@t3tools/contracts";
-import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
+} from "@t3tools/contracts/single-server";
+import type { ComposerPathSearchTarget } from "./state/queries";
 import {
   serializeAssistantCitation,
   withAssistantCitationComment,
-} from "@t3tools/shared/assistantCitations";
+} from "@t3tools/shared/single-server/assistantCitations";
 import { isCurrencyAmountQuery, isPathWord } from "@t3tools/shared/composerTrigger";
 import {
   splitPromptIntoComposerSegments,
@@ -35,12 +34,10 @@ export interface ComposerTrigger {
 export function isPathSuggestionCurrent(
   searchTarget: ComposerPathSearchTarget,
   trigger: ComposerTrigger | null,
-  environmentId: EnvironmentId | null,
   cwd: string | null,
 ) {
   return (
     trigger?.kind === "path" &&
-    searchTarget.environmentId === environmentId &&
     searchTarget.cwd === cwd &&
     searchTarget.query === trigger.query.trim()
   );

@@ -1,27 +1,20 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { RegistryContext } from "@effect/atom-react";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { availableScratchWorkspaceRoot } from "@t3tools/client-runtime/state/projects";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { projectRef } from "@t3tools/client-runtime/single-server/references";
+import type { Project } from "@t3tools/client-runtime/single-server/state/models";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
+} from "@t3tools/client-runtime/single-server/state/runtime";
 import type { AtomRegistry } from "effect/reactivity";
 import { msg } from "gt-react";
 import { useContext } from "react";
-
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
-import {
-  type EnvironmentPresentation,
-  useEnvironments,
-  usePrimaryEnvironmentId,
-} from "~/state/environments";
-import { projectEnvironment } from "~/state/projects";
-import { type NewThreadHandler, useNewThreadHandler } from "./useHandleNewThread";
+import { readServer, useServer, type ServerPresentation } from "~/state/environments";
+import { projectCommands } from "~/state/projects";
+import { useNewThreadHandler, type NewThreadHandler } from "./useHandleNewThread";
 
 function reportScratchFailure(title: string, error: unknown) {
   toastManager.add(
@@ -32,77 +25,45 @@ function reportScratchFailure(title: string, error: unknown) {
     }),
   );
 }
-
-type ScratchEnvironment = Pick<EnvironmentPresentation, "connection" | "serverConfig"> & {
-  readonly environmentId: EnvironmentId;
-};
-
 export function createScratchProjectActions(input: {
-  readonly environments: () => Iterable<ScratchEnvironment>;
-  readonly primaryEnvironmentId: () => EnvironmentId | null;
+  readonly server: () => ServerPresentation;
   readonly registry: AtomRegistry.AtomRegistry;
   readonly handleNewThread: NewThreadHandler;
 }) {
-  const scratchWorkspaceRootFor = (environmentId: EnvironmentId | null): string | null => {
-    let environment: ScratchEnvironment | undefined;
-    for (const entry of input.environments()) {
-      if (entry.environmentId === environmentId) environment = entry;
-    }
-    return availableScratchWorkspaceRoot(environment?.connection.phase, environment?.serverConfig);
+  const scratchWorkspaceRootFor = () => {
+    const server = input.server();
+    return server.connection.phase === "connected"
+      ? (server.serverConfig?.scratchWorkspaceRoot ?? null)
+      : null;
   };
-
-  // The primary (local) environment wins; `fallback` only applies when it offers no scratch root.
-  const scratchEnvironmentId = (fallback: EnvironmentId | null): EnvironmentId | null => {
-    const primary = input.primaryEnvironmentId();
-    if (primary !== null && scratchWorkspaceRootFor(primary) !== null) return primary;
-    if (fallback !== null && scratchWorkspaceRootFor(fallback) !== null) return fallback;
-    const offering = [...input.environments()].filter(
-      (entry) => scratchWorkspaceRootFor(entry.environmentId) !== null,
-    );
-    return offering.length === 1 ? (offering[0]?.environmentId ?? null) : null;
-  };
-
   const openScratchProject = async (
-    environmentId: EnvironmentId,
     failureTitle = m(msg("Could not start without a project")),
-  ): Promise<EnvironmentProject | null> => {
-    const command = projectEnvironment.openScratch;
+  ): Promise<Project | null> => {
     const result = await runAtomCommand(
       input.registry,
-      command,
-      { environmentId, input: {} },
-      { label: command.label, reportFailure: false, reportDefect: true },
+      projectCommands.openScratch,
+      {},
+      { reportFailure: false, reportDefect: true },
     );
     if (result._tag === "Success") return result.value;
-    if (!isAtomCommandInterrupted(result)) {
+    if (!isAtomCommandInterrupted(result))
       reportScratchFailure(failureTitle, squashAtomCommandFailure(result));
-    }
     return null;
   };
-
-  const startScratchThread = async (environmentId: EnvironmentId) => {
-    const project = await openScratchProject(environmentId);
-    if (project) {
+  const startScratchThread = async () => {
+    const project = await openScratchProject();
+    if (project)
       await input
-        .handleNewThread(scopeProjectRef(project.environmentId, project.id))
+        .handleNewThread(projectRef(project.id))
         .catch((error: unknown) =>
           reportScratchFailure(m(msg("Could not start without a project")), error),
         );
-    }
   };
-
-  return { scratchWorkspaceRootFor, scratchEnvironmentId, openScratchProject, startScratchThread };
+  return { scratchWorkspaceRootFor, openScratchProject, startScratchThread };
 }
-
 export function useScratchProject() {
-  const { environments } = useEnvironments();
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  useServer();
   const registry = useContext(RegistryContext);
   const handleNewThread = useNewThreadHandler();
-  return createScratchProjectActions({
-    environments: () => environments,
-    primaryEnvironmentId: () => primaryEnvironmentId,
-    registry,
-    handleNewThread,
-  });
+  return createScratchProjectActions({ server: readServer, registry, handleNewThread });
 }

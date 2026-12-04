@@ -1,20 +1,20 @@
 import {
-  EnvironmentId,
   ProjectId,
   DEFAULT_SERVER_SETTINGS,
   type ServerConfig,
   ProviderInstanceId,
+  ProviderDriverKind,
   ScheduledTaskId,
   type ScheduledTask,
   ThreadId,
 } from "@t3tools/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type {
-  SidebarProjectGroupMember,
-  SidebarProjectSnapshot,
-} from "../../sidebarProjectGrouping";
-import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
+import {
+  resolveSettingsScope,
+  validateSettingsScopeSearch,
+  type SettingsProject,
+} from "./settingsScope";
 
 import { deriveProviderInstanceEntries } from "../../providerInstances";
 import {
@@ -27,82 +27,41 @@ import {
   unbindDraftFromThread,
 } from "./scheduledTasksSettings.logic";
 
-const laptopId = EnvironmentId.make("laptop");
-const serverId = EnvironmentId.make("server");
-const environments = [
-  { environmentId: laptopId, label: "Laptop" },
-  { environmentId: serverId, label: "Server" },
-];
-
-function member(id: string, environmentId: EnvironmentId): SidebarProjectGroupMember {
+function member(id: string): SettingsProject {
   return {
     id: ProjectId.make(id),
-    environmentId,
+    projectKey: id,
+    displayName: id,
     title: "T3 Code",
-    workspaceRoot: `/repos/${id}`,
-    physicalProjectKey: `${environmentId}:/repos/${id}`,
-    environmentLabel:
-      environments.find((environment) => environment.environmentId === environmentId)?.label ??
-      null,
+    workspaceRoot: "/workspace/same-folder",
     defaultModelSelection: null,
     scripts: [],
     createdAt: "2026-09-07T00:00:00.000Z",
     updatedAt: "2026-09-07T00:00:00.000Z",
   };
 }
-
-const first = member("first", laptopId);
-const second = member("second", laptopId);
-const third = member("third", serverId);
-const other = member("other", serverId);
-
-function group(
-  projectKey: string,
-  members: readonly SidebarProjectGroupMember[],
-): SidebarProjectSnapshot {
-  return {
-    ...members[0]!,
-    projectKey,
-    displayName: projectKey,
-    memberProjects: members,
-    memberProjectRefs: members.map((project) => ({
-      environmentId: project.environmentId,
-      projectId: project.id,
-    })),
-    groupedProjectCount: members.length,
-    environmentPresence: "mixed",
-    allRemoteMembersAreDesktopLocal: false,
-    allRemoteMembersAreWsl: false,
-    remoteEnvironmentLabels: [],
-    pinned: false,
-    archived: false,
-  };
-}
-
-const sameIdElsewhere = member("first", serverId);
-const groups = [group("t3code", [first, second, third]), group("other", [other, sameIdElsewhere])];
-const tasks = [first, second, third, other, sameIdElsewhere].map((project, index) => ({
+const groups = [member("first"), member("second"), member("third"), member("other")];
+const tasks = ["first", "second", "third", "other", "removed"].map((id, index) => ({
   id: `task-${index}`,
-  environmentId: project.environmentId,
-  projectId: project.id,
+  projectId: ProjectId.make(id),
 }));
 
 describe("scheduled task settings scope", () => {
-  it.each<{ search: SettingsScopeSearch; expected: string[] }>([
+  it.each<{ search: Record<string, unknown>; expected: string[] }>([
     { search: {}, expected: ["task-0", "task-1", "task-2", "task-3", "task-4"] },
-    { search: { machine: laptopId }, expected: ["task-0", "task-1"] },
-    { search: { project: "t3code" }, expected: ["task-0", "task-1", "task-2"] },
-    { search: { project: "t3code", machine: serverId }, expected: ["task-2"] },
-    { search: { project: "t3code", checkout: second.physicalProjectKey }, expected: ["task-1"] },
+    { search: { project: "first" }, expected: ["task-0"] },
+    { search: { project: "second" }, expected: ["task-1"] },
+    { search: { project: "first", machine: "old" }, expected: [] },
+    { search: { project: "first", checkout: "/workspace/same-folder" }, expected: [] },
     { search: { project: "missing" }, expected: [] },
     { search: { machine: "removed" }, expected: [] },
-    { search: { project: "t3code", checkout: "removed" }, expected: [] },
-    { search: { project: "other", machine: laptopId }, expected: [] },
+    { search: { environmentId: "removed" }, expected: [] },
+    { search: { project: "other", environmentId: "removed" }, expected: [] },
   ])("lists only matching tasks for $search", ({ search, expected }) => {
-    const scope = resolveSettingsScope(search, groups, environments);
+    const scope = resolveSettingsScope(validateSettingsScopeSearch(search), groups);
     expect(
       tasks
-        .filter((task) => matchesScheduledTaskScope(scope, task.environmentId, task.projectId))
+        .filter((task) => matchesScheduledTaskScope(scope, task.projectId))
         .map((task) => task.id),
     ).toEqual(expected);
   });
@@ -114,8 +73,8 @@ describe("scheduled task settings scope", () => {
       pinnedAt,
       archivedAt,
     });
-    const all = resolveSettingsScope({}, groups, environments);
-    const scoped = resolveSettingsScope({ project: "t3code" }, groups, environments);
+    const all = resolveSettingsScope({}, groups);
+    const scoped = resolveSettingsScope({ project: "first" }, groups);
     expect(
       defaultScheduledTaskProjectId([project("a", null, null), project("b", at, null)], all),
     ).toBe("b");
@@ -125,19 +84,9 @@ describe("scheduled task settings scope", () => {
 
   it("keeps tasks with removed projects manageable at environment scope", () => {
     const removedProject = ProjectId.make("removed");
+    expect(matchesScheduledTaskScope(resolveSettingsScope({}, groups), removedProject)).toBe(true);
     expect(
-      matchesScheduledTaskScope(
-        resolveSettingsScope({}, groups, environments),
-        laptopId,
-        removedProject,
-      ),
-    ).toBe(true);
-    expect(
-      matchesScheduledTaskScope(
-        resolveSettingsScope({ project: "t3code" }, groups, environments),
-        laptopId,
-        removedProject,
-      ),
+      matchesScheduledTaskScope(resolveSettingsScope({ project: "first" }, groups), removedProject),
     ).toBe(false);
   });
 });
@@ -360,16 +309,20 @@ describe("scheduled task model defaults", () => {
     options: [{ id: "reasoning", value: "high" }],
   };
   const projectSelection = { instanceId, model: "project-model" };
-  const config = {
+  const config: Pick<ServerConfig, "settings" | "providers"> = {
     settings: { ...DEFAULT_SERVER_SETTINGS, defaultModelSelection: environmentSelection },
     providers: [
       {
         instanceId,
-        driver: "codex",
+        driver: ProviderDriverKind.make("codex"),
         displayName: "Codex",
         enabled: true,
         installed: true,
         status: "ready",
+        version: null,
+        checkedAt: "2026-09-07T00:00:00.000Z",
+        skills: [],
+        slashCommands: [],
         auth: { status: "authenticated" },
         models: [
           { slug: "first-model", name: "First", isCustom: false, capabilities: null },
@@ -385,9 +338,9 @@ describe("scheduled task model defaults", () => {
         ],
       },
     ],
-  } as unknown as ServerConfig;
+  };
   const resolve = (
-    value: ServerConfig,
+    value: Pick<ServerConfig, "settings" | "providers">,
     project: { id: typeof projectId; defaultModelSelection?: typeof projectSelection } | null,
   ) =>
     scheduledTaskDefaultModel(

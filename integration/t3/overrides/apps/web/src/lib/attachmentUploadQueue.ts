@@ -1,0 +1,597 @@
+import { msg } from "gt-react";
+import {
+  AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
+  PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
+  type ChatAttachment,
+} from "@t3tools/contracts";
+import { threadRef } from "@t3tools/client-runtime/single-server/references";
+import { ThreadId } from "@t3tools/contracts";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { resolveAssetUrl } from "@t3tools/client-runtime/single-server/state/assets";
+import {
+  attachmentUploadError,
+  createAttachmentUploadRegistry,
+} from "@t3tools/client-runtime/single-server/state/attachment-uploads";
+import {
+  deletePendingAttachmentUpload,
+  runAttachmentUploadCycle,
+  verifyPersistedAttachmentUpload,
+  type PersistedAttachmentVerification,
+} from "@t3tools/client-runtime/single-server/state/attachments";
+import { create } from "zustand";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import { AsyncResult } from "effect/reactivity";
+
+import {
+  DraftId,
+  useComposerDraftStore,
+  type ComposerFileAttachment,
+  type ComposerImageAttachment,
+  type ComposerThreadTarget,
+} from "../composerDraftStore";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { serverConnection } from "../connection/catalog";
+import { asset } from "../state/assets";
+import { attachment } from "../state/attachments";
+import { readServerScope, readPreparedConnection } from "../state/session";
+import type { AttachmentUploadState, ReadyAttachmentUpload } from "./attachmentUploadState";
+import { m } from "../i18n/messages";
+
+const MAX_UPLOADS = 3;
+const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+
+interface AttachmentUploadStore {
+  readonly uploadsByImageId: Readonly<Record<string, AttachmentUploadState>>;
+}
+
+export const useAttachmentUploadStore = create<AttachmentUploadStore>(() => ({
+  uploadsByImageId: {},
+}));
+
+interface UploadJob {
+  readonly image: ComposerImageAttachment | ComposerFileAttachment;
+  /** Original owner; completion resolves the current owner because uploads can outlive draft moves. */
+  readonly draftTarget?: ComposerThreadTarget;
+  readonly previous?: ReadyAttachmentUpload;
+  /** Draft-owned; delete only through releasePersistedAttachmentUpload, never queue cancel/retry. */
+  readonly persistedAttachmentId?: string;
+}
+
+type DraftFileOwner = Pick<UploadJob, "image" | "draftTarget">;
+
+/** The upload each image holds; a failed one stays held for its retry. */
+interface HeldUpload {
+  readonly job: UploadJob;
+  readonly release: () => void;
+  readonly stopWatchingConnection: () => void;
+}
+
+const heldUploads = new Map<string, HeldUpload>();
+const jobKey = (job: UploadJob) => job.image.id;
+
+function setUploadState(imageId: string, upload: AttachmentUploadState): void {
+  useAttachmentUploadStore.setState((state) => ({
+    uploadsByImageId: { ...state.uploadsByImageId, [imageId]: upload },
+  }));
+}
+
+function clearUploadState(imageId: string): void {
+  useAttachmentUploadStore.setState((state) => {
+    if (!(imageId in state.uploadsByImageId)) {
+      return state;
+    }
+    const uploadsByImageId = { ...state.uploadsByImageId };
+    delete uploadsByImageId[imageId];
+    return { uploadsByImageId };
+  });
+}
+
+export function readAttachmentUpload(imageId: string): AttachmentUploadState | undefined {
+  return useAttachmentUploadStore.getState().uploadsByImageId[imageId];
+}
+
+function resolveCurrentFileDraftTarget(job: DraftFileOwner): ComposerThreadTarget | undefined {
+  if (job.draftTarget === undefined || job.image.type !== "file") {
+    return undefined;
+  }
+  const store = useComposerDraftStore.getState();
+  for (const [key, draft] of Object.entries(store.draftsByThreadKey)) {
+    if (!draft.files.some((file) => file.id === job.image.id)) {
+      continue;
+    }
+    const draftSession = store.draftThreadsByThreadKey[key];
+    if (draftSession !== undefined) {
+      return DraftId.make(key);
+    }
+    if (typeof job.draftTarget === "string" && job.draftTarget === key) {
+      return DraftId.make(key);
+    }
+    return threadRef(ThreadId.make(key));
+  }
+  return undefined;
+}
+
+/** Persist background completions even when no composer is mounted. */
+function stampDraftFileUpload(job: DraftFileOwner, attachmentId: string): void {
+  const draftTarget = resolveCurrentFileDraftTarget(job);
+  if (draftTarget === undefined) {
+    return;
+  }
+  useComposerDraftStore.getState().setFileUpload(draftTarget, job.image.id, attachmentId);
+}
+
+function deletePendingUpload(attachmentId: string): void {
+  if (!readServerScope(AuthOrchestrationOperateScope)) return;
+  deletePendingAttachmentUpload({
+    registry: appAtomRegistry,
+    remove: attachment.remove,
+    attachmentId,
+  });
+}
+
+function uploadBytes(input: {
+  readonly url: string;
+  readonly file: File;
+  readonly mimeType: string;
+  readonly signal: AbortSignal;
+  readonly onProgress: (progress: number) => void;
+}): Promise<void> {
+  const xhr = new XMLHttpRequest();
+  return new Promise<void>((resolve, reject) => {
+    xhr.open("POST", input.url, true);
+    xhr.timeout = UPLOAD_TIMEOUT_MS;
+    xhr.setRequestHeader("Content-Type", input.mimeType);
+    xhr.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        input.onProgress(event.loaded / event.total);
+      }
+    });
+    xhr.addEventListener("load", () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+      } else {
+        reject(new Error(m(msg("Upload rejected ({status})", { status: xhr.status }))));
+      }
+    });
+    xhr.addEventListener("error", () => reject(new Error(m(msg("Upload failed")))));
+    xhr.addEventListener("timeout", () => reject(new Error(m(msg("Upload timed out")))));
+    xhr.addEventListener("abort", () => reject(new Error(m(msg("Upload cancelled")))));
+    input.signal.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.send(input.file);
+  });
+}
+
+const canOperate = () => readServerScope(AuthOrchestrationOperateScope);
+
+const uploadFailureReason = (reasonMessage: string) => ({
+  reason: m(reasonMessage),
+  reasonMessage,
+});
+
+/** Records the failure the composer shows, then fails the upload with it. */
+const failUpload = (job: UploadJob, reasonMessage: string, attachmentId?: string) =>
+  Effect.sync(() =>
+    setUploadState(job.image.id, {
+      status: "failed",
+      reason: m(reasonMessage),
+      reasonMessage,
+      ...(attachmentId ? { attachmentId } : {}),
+      ...(job.previous ? { previous: job.previous } : {}),
+    }),
+  ).pipe(Effect.andThen(Effect.fail(attachmentUploadError(new Error(m(reasonMessage))))));
+
+/** Uploads one composer attachment, writing the state its composer shows as it goes. */
+const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: UploadJob) {
+  if (!canOperate()) {
+    return yield* failUpload(job, msg("This connection cannot upload attachments."));
+  }
+  if (job.persistedAttachmentId) {
+    const verification = yield* verifyPersistedAttachmentUpload({
+      registry: appAtomRegistry,
+      createAssetUrl: asset.createUrl,
+      attachmentId: job.persistedAttachmentId,
+    });
+    if (verification.status === "verified") {
+      setUploadState(job.image.id, {
+        status: "ready",
+        attachmentId: job.persistedAttachmentId,
+      });
+      stampDraftFileUpload(job, job.persistedAttachmentId);
+      return job.persistedAttachmentId;
+    }
+    if (verification.status === "missing" && !job.image.file && job.image.type === "file") {
+      const draftTarget = resolveCurrentFileDraftTarget(job);
+      if (
+        draftTarget !== undefined &&
+        useComposerDraftStore
+          .getState()
+          .markFileUploadMissing(draftTarget, job.image.id, job.persistedAttachmentId)
+      ) {
+        // The draft now shows the file as missing, so the composer has no upload to show.
+        clearUploadState(job.image.id);
+        return yield* attachmentUploadError(new Error(m(msg("Uploaded file expired."))));
+      }
+    }
+    if (verification.status === "failed" || !job.image.file) {
+      // Failed-state ids get deleted on retry/release; exclude persisted ids after transient verification failure.
+      return yield* failUpload(
+        job,
+        verification.status === "missing"
+          ? msg("Uploaded file expired. Remove it and attach it again.")
+          : msg("Uploaded file could not be verified. Retry when the server reconnects."),
+      );
+    }
+  }
+
+  const imageMimeType = PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES.find(
+    (supported) => supported === job.image.mimeType.toLowerCase(),
+  );
+  const file = job.image.file;
+  if (!file) return yield* failUpload(job, msg("Original file is no longer available"));
+  const upload =
+    job.image.type === "file"
+      ? {
+          type: "file" as const,
+          name: job.image.name,
+          mimeType: job.image.mimeType.toLowerCase(),
+          sizeBytes: file.size,
+        }
+      : imageMimeType
+        ? { name: job.image.name, mimeType: imageMimeType, sizeBytes: file.size }
+        : null;
+  if (!upload) return yield* failUpload(job, msg("Unsupported image type"));
+  const { mimeType } = upload;
+  if (!canOperate()) {
+    return yield* failUpload(job, msg("This connection cannot upload attachments."));
+  }
+
+  let lastStep = -1;
+  const result = yield* runAttachmentUploadCycle({
+    registry: appAtomRegistry,
+    createUploadUrl: attachment.createUploadUrl,
+    remove: attachment.remove,
+    upload,
+    resolveUploadUrl: (relativeUrl) => {
+      if (!canOperate()) return null;
+      const connection = readPreparedConnection();
+      return connection ? resolveAssetUrl(connection.httpUrl, relativeUrl) : null;
+    },
+    transport: (url) =>
+      Effect.tryPromise({
+        try: (signal) =>
+          uploadBytes({
+            url,
+            file,
+            mimeType,
+            signal,
+            onProgress: (progress) => {
+              const step = Math.floor(progress * 20);
+              if (step === lastStep || signal.aborted) return;
+              lastStep = step;
+              setUploadState(job.image.id, {
+                status: "uploading",
+                progress,
+                ...(job.previous ? { previous: job.previous } : {}),
+              });
+            },
+          }),
+        catch: attachmentUploadError,
+      }),
+  });
+  if (result.status === "uploaded") {
+    setUploadState(job.image.id, {
+      status: "ready",
+      attachmentId: result.attachmentId,
+    });
+    stampDraftFileUpload(job, result.attachmentId);
+    if (job.previous) {
+      deletePendingUpload(job.previous.attachmentId);
+    }
+    return result.attachmentId;
+  }
+  return yield* failUpload(
+    job,
+    result.step === "mint"
+      ? msg("Upload could not start")
+      : result.step === "resolve-url"
+        ? canOperate()
+          ? msg("Not connected")
+          : msg("This connection cannot upload attachments.")
+        : result.error instanceof Error
+          ? msg("{reason}", {
+              reason: errorDisplayMessage(result.error, m) ?? result.error.message,
+            })
+          : msg("Upload failed"),
+    result.attachmentId ?? undefined,
+  );
+});
+
+const uploads = createAttachmentUploadRegistry<UploadJob>({
+  key: jobKey,
+  concurrency: MAX_UPLOADS,
+  upload: (job) =>
+    uploadJob(job).pipe(
+      Effect.catchDefect((defect) =>
+        failUpload(job, msg("Upload failed")).pipe(
+          Effect.ensuring(Effect.logWarning("Composer attachment upload threw", defect)),
+        ),
+      ),
+    ),
+});
+
+/** Waits for an image's held upload to finish, without keeping it running. */
+function awaitHeldUpload(imageId: string): Effect.Effect<void> {
+  const held = heldUploads.get(imageId);
+  const fiber = held === undefined ? undefined : uploads.current(jobKey(held.job));
+  return fiber === undefined ? Effect.void : Effect.asVoid(Fiber.await(fiber));
+}
+
+export function startAttachmentUpload(input: {
+  readonly image: ComposerImageAttachment | ComposerFileAttachment;
+  readonly draftTarget?: ComposerThreadTarget;
+  readonly force?: boolean;
+  readonly verifyPrevious?: boolean;
+}): void {
+  if (!canOperate()) return;
+  const existingHold = heldUploads.get(input.image.id);
+  if (existingHold) {
+    return;
+  }
+
+  const existing = readAttachmentUpload(input.image.id);
+  if (!input.force && existing?.status === "ready") {
+    // A file restored into a draft after its upload finished (stash, failed send) missed the
+    // completion stamp; stamping here keeps it from re-uploading after a reload.
+    stampDraftFileUpload(input, existing.attachmentId);
+    return;
+  }
+  if (!input.force && existing?.status === "failed") return;
+  const previous = existing?.status === "ready" ? existing : existing?.previous;
+  const job: UploadJob = {
+    image: input.image,
+    ...(input.draftTarget !== undefined ? { draftTarget: input.draftTarget } : {}),
+    ...(previous ? { previous } : {}),
+    ...(input.verifyPrevious && previous
+      ? { persistedAttachmentId: previous.attachmentId }
+      : (!input.force || !input.image.file) &&
+          input.image.type === "file" &&
+          input.image.uploadedAttachmentId
+        ? { persistedAttachmentId: input.image.uploadedAttachmentId }
+        : {}),
+  };
+
+  setUploadState(input.image.id, {
+    status: "uploading",
+    progress: 0,
+    ...(previous ? { previous } : {}),
+  });
+  const connectionAtom = serverConnection.stateAtom;
+  const isConnected = () =>
+    Option.exists(
+      AsyncResult.value(appAtomRegistry.get(connectionAtom)),
+      (state) => state.phase === "connected",
+    );
+  const ownsImage = () => heldUploads.get(input.image.id)?.job === job;
+  let wasConnected = isConnected();
+  const stopWatchingConnection = appAtomRegistry.subscribe(connectionAtom, () => {
+    const connected = isConnected();
+    const reconnected = connected && !wasConnected;
+    wasConnected = connected;
+    if (!reconnected) return;
+    // HTTP failures can follow reconnection; await the attempt and retry only if this job still owns the file.
+    Effect.runFork(
+      awaitHeldUpload(input.image.id).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            if (
+              ownsImage() &&
+              readAttachmentUpload(input.image.id)?.status === "failed" &&
+              isConnected()
+            ) {
+              retryAttachmentUpload(input);
+            }
+          }),
+        ),
+      ),
+    );
+  });
+  heldUploads.set(input.image.id, {
+    job,
+    release: uploads.hold(job),
+    stopWatchingConnection,
+  });
+  // A finished upload lets go of its image; a failed one stays held for its retry.
+  uploads.current(jobKey(job))?.addObserver((exit) => {
+    if (exit._tag !== "Success" || !ownsImage()) return;
+    const held = heldUploads.get(input.image.id)!;
+    heldUploads.delete(input.image.id);
+    held.stopWatchingConnection();
+    held.release();
+  });
+}
+
+function cancelAttachmentUpload(imageId: string): void {
+  const held = heldUploads.get(imageId);
+  if (!held) {
+    return;
+  }
+  heldUploads.delete(imageId);
+  held.stopWatchingConnection();
+  // Releasing interrupts a running upload, which aborts its transfer and deletes its mint.
+  held.release();
+}
+
+export function releaseAttachmentUpload(imageId: string): void {
+  const upload = readAttachmentUpload(imageId);
+  cancelAttachmentUpload(imageId);
+  if (upload?.status === "ready") {
+    deletePendingUpload(upload.attachmentId);
+  } else if (upload) {
+    if (upload.status === "failed" && upload.attachmentId) {
+      deletePendingUpload(upload.attachmentId);
+    }
+    if (upload.previous) {
+      deletePendingUpload(upload.previous.attachmentId);
+    }
+  }
+  clearUploadState(imageId);
+}
+
+export function releasePersistedAttachmentUpload(input: {
+  readonly id: string;
+  readonly attachmentId: string;
+}): void {
+  const upload = readAttachmentUpload(input.id);
+  if (upload?.status === "ready" && upload.attachmentId === input.attachmentId) {
+    releaseAttachmentUpload(input.id);
+    return;
+  }
+  const held = heldUploads.get(input.id);
+  if (held !== undefined && held.job.persistedAttachmentId === input.attachmentId) {
+    releaseAttachmentUpload(input.id);
+  }
+  deletePendingUpload(input.attachmentId);
+}
+
+export function retryAttachmentUpload(input: {
+  readonly image: ComposerImageAttachment | ComposerFileAttachment;
+  readonly draftTarget?: ComposerThreadTarget;
+}): void {
+  if (!canOperate()) return;
+  const previous = readAttachmentUpload(input.image.id);
+  const held = heldUploads.get(input.image.id);
+  cancelAttachmentUpload(input.image.id);
+  // The failed upload stays cached until dropped, and the retry must start a fresh one.
+  if (held) uploads.invalidate(jobKey(held.job));
+  if (previous?.status === "failed" && previous.attachmentId) {
+    deletePendingUpload(previous.attachmentId);
+  }
+  if (!(previous && "previous" in previous && previous.previous)) clearUploadState(input.image.id);
+  startAttachmentUpload({ ...input, force: true, verifyPrevious: true });
+}
+
+/** Verifies uploads before stash restore; pending uploads expire after 24 hours. */
+export function verifyStashedAttachmentUpload(input: {
+  readonly attachmentId: string;
+}): Promise<PersistedAttachmentVerification> {
+  return Effect.runPromise(
+    verifyPersistedAttachmentUpload({
+      registry: appAtomRegistry,
+      createAssetUrl: asset.createUrl,
+      attachmentId: input.attachmentId,
+    }),
+  );
+}
+
+/** Resolves once these images' uploads finish, fail or are cancelled. */
+export function awaitAttachmentUploads(imageIds: ReadonlyArray<string>): Promise<void> {
+  return Effect.runPromise(
+    Effect.forEach(imageIds, awaitHeldUpload, { concurrency: "unbounded", discard: true }),
+  );
+}
+
+/** Revalidate ready uploads at send time; a long-lived draft can outlive server cleanup. */
+export async function refreshExpiredAttachmentUploads(input: {
+  readonly images: ReadonlyArray<ComposerImageAttachment | ComposerFileAttachment>;
+  readonly draftTarget?: ComposerThreadTarget;
+}): Promise<void> {
+  const canVerify = readServerScope(AuthOrchestrationReadScope);
+  await Promise.all(
+    input.images.map(async (image) => {
+      const upload = readAttachmentUpload(image.id);
+      if (upload?.status !== "ready") return;
+      if (!canVerify) {
+        if (image.file) {
+          startAttachmentUpload({
+            image,
+            force: true,
+            ...(input.draftTarget !== undefined ? { draftTarget: input.draftTarget } : {}),
+          });
+        } else {
+          setUploadState(image.id, {
+            status: "failed",
+            previous: upload,
+            ...uploadFailureReason(
+              msg("Uploaded attachment could not be verified. Attach the file again."),
+            ),
+          });
+        }
+        return;
+      }
+      const verification = await verifyStashedAttachmentUpload({
+        attachmentId: upload.attachmentId,
+      }).catch((error: unknown): PersistedAttachmentVerification => ({ status: "failed", error }));
+      // The user may have removed or replaced the attachment while verification was in flight.
+      if (readAttachmentUpload(image.id) !== upload) return;
+      if (verification.status === "verified") return;
+      if (verification.status === "missing" && image.file) {
+        clearUploadState(image.id);
+        startAttachmentUpload({
+          image,
+          force: true,
+          ...(input.draftTarget !== undefined ? { draftTarget: input.draftTarget } : {}),
+        });
+        return;
+      }
+      setUploadState(image.id, {
+        status: "failed",
+        previous: upload,
+        ...uploadFailureReason(
+          verification.status === "missing"
+            ? msg("Uploaded attachment expired. Remove it and attach it again.")
+            : msg("Uploaded attachment could not be verified. Retry when the server reconnects."),
+        ),
+      });
+    }),
+  );
+  await awaitAttachmentUploads(input.images.map((image) => image.id));
+}
+
+export function getUploadedAttachments(input: {
+  readonly images: ReadonlyArray<ComposerImageAttachment | ComposerFileAttachment>;
+}): ChatAttachment[] | null {
+  const attachments: ChatAttachment[] = [];
+  for (const image of input.images) {
+    const upload = readAttachmentUpload(image.id);
+    if (upload?.status !== "ready") {
+      return null;
+    }
+    attachments.push({
+      type: image.type,
+      id: upload.attachmentId,
+      name: image.name,
+      mimeType: image.mimeType,
+      sizeBytes: image.sizeBytes,
+      ...(image.source ? { source: image.source } : {}),
+    });
+  }
+  return attachments;
+}
+
+/** In-memory queue releases miss uploads after reload; every draft discard must use this path. */
+export function releaseDraftAttachment(
+  attachment: ComposerImageAttachment | ComposerFileAttachment,
+): void {
+  if (attachment.type === "file" && attachment.uploadedAttachmentId !== undefined) {
+    releasePersistedAttachmentUpload({
+      id: attachment.id,
+      attachmentId: attachment.uploadedAttachmentId,
+    });
+    if (heldUploads.has(attachment.id) || readAttachmentUpload(attachment.id)) {
+      releaseAttachmentUpload(attachment.id);
+    }
+    return;
+  }
+  releaseAttachmentUpload(attachment.id);
+}
+
+export function releaseDraftAttachments(
+  attachments: ReadonlyArray<ComposerImageAttachment | ComposerFileAttachment>,
+): void {
+  for (const attachment of attachments) {
+    releaseDraftAttachment(attachment);
+  }
+}

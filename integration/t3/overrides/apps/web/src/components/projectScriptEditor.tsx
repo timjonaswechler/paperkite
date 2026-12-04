@@ -2,16 +2,15 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ProjectScript,
   type ProjectScriptIcon,
+  type ProjectScript,
   type ResolvedKeybindingsConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/single-server";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@t3tools/client-runtime/single-server/state/runtime";
 import {
   BugIcon,
   FlaskConicalIcon,
@@ -21,15 +20,14 @@ import {
   WrenchIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import React, { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-
+import React, { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   keybindingValueForCommand,
   decodeProjectScriptKeybindingRule,
 } from "~/lib/projectScriptKeybindings";
 import { keybindingFromKeyboardEvent } from "~/components/settings/KeybindingsSettings.logic";
 import { commandForProjectScript, nextProjectScriptId } from "~/projectScripts";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import { readServerScope, useServerScope } from "~/state/session";
 import { useComposerMenuState } from "./chat/useComposerMenuState";
 import {
   AlertDialog,
@@ -55,16 +53,35 @@ import { Label } from "./ui/label";
 import { Popover, PopoverPopup, PopoverTrigger } from "./ui/popover";
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
-
-const SCRIPT_ICONS: Array<{ id: ProjectScriptIcon; label: string }> = [
-  { id: "play", label: msg("Play") },
-  { id: "test", label: msg("Test") },
-  { id: "lint", label: msg("Lint") },
-  { id: "configure", label: msg("Configure") },
-  { id: "build", label: msg("Build") },
-  { id: "debug", label: msg("Debug") },
+const SCRIPT_ICONS: Array<{
+  id: ProjectScriptIcon;
+  label: string;
+}> = [
+  {
+    id: "play",
+    label: msg("Play"),
+  },
+  {
+    id: "test",
+    label: msg("Test"),
+  },
+  {
+    id: "lint",
+    label: msg("Lint"),
+  },
+  {
+    id: "configure",
+    label: msg("Configure"),
+  },
+  {
+    id: "build",
+    label: msg("Build"),
+  },
+  {
+    id: "debug",
+    label: msg("Debug"),
+  },
 ];
-
 export function ScriptIcon({
   icon,
   className = "size-3.5",
@@ -79,7 +96,6 @@ export function ScriptIcon({
   if (icon === "debug") return <BugIcon className={className} />;
   return <PlayIcon className={className} />;
 }
-
 export interface NewProjectScriptInput {
   name: string;
   command: string;
@@ -93,9 +109,7 @@ export interface NewProjectScriptInput {
   previewUrl: string | null;
   autoOpenPreview: boolean;
 }
-
 export type ProjectScriptActionResult = AtomCommandResult<void, unknown>;
-
 export const EMPTY_PROJECT_SCRIPT_INPUT: NewProjectScriptInput = {
   name: "",
   command: "",
@@ -108,13 +122,11 @@ export const EMPTY_PROJECT_SCRIPT_INPUT: NewProjectScriptInput = {
   previewUrl: null,
   autoOpenPreview: false,
 };
-
 export interface ProjectScriptEditorRequest {
   scriptId: string | null;
   initial: NewProjectScriptInput;
   error?: string;
 }
-
 export function editorRequestForScript(
   script: ProjectScript,
   keybindings: ResolvedKeybindingsConfig,
@@ -135,9 +147,7 @@ export function editorRequestForScript(
     },
   };
 }
-
 export function ProjectScriptEditorDialog({
-  environmentId,
   editScope = AuthOrchestrationOperateScope,
   request,
   scripts,
@@ -145,7 +155,6 @@ export function ProjectScriptEditorDialog({
   onDelete,
   onClose,
 }: {
-  environmentId: EnvironmentId;
   editScope?: typeof AuthOrchestrationOperateScope | typeof AuthSettingsWriteScope;
   request: ProjectScriptEditorRequest | null;
   scripts: ReadonlyArray<ProjectScript>;
@@ -157,7 +166,7 @@ export function ProjectScriptEditorDialog({
   onClose: () => void;
 }) {
   const gt = useGT();
-  const canEditActions = useEnvironmentScope(environmentId, editScope);
+  const canEditActions = useServerScope(editScope);
   // Scope errors by request so late saves cannot overwrite a newer request's error.
   const [errorState, setErrorState] = useState<{
     readonly request: ProjectScriptEditorRequest;
@@ -170,20 +179,33 @@ export function ProjectScriptEditorDialog({
         ? errorState.message
         : (request.error ?? null);
   const setValidationError = (message: string | null) => {
-    if (request !== null) setErrorState({ request, message });
+    if (request !== null)
+      setErrorState({
+        request,
+        message,
+      });
   };
   // The last opened request stays shown while the dialog animates closed. Each
   // new request mounts a fresh form, which drops the previous request's save.
   const [shown, setShown] = useState<{
     readonly request: ProjectScriptEditorRequest;
     readonly key: number;
-  } | null>(request === null ? null : { request, key: 0 });
+  } | null>(
+    request === null
+      ? null
+      : {
+          request,
+          key: 0,
+        },
+  );
   if (request !== null && request !== shown?.request) {
-    setShown({ request, key: (shown?.key ?? 0) + 1 });
+    setShown({
+      request,
+      key: (shown?.key ?? 0) + 1,
+    });
   }
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useComposerMenuState(!canEditActions);
   const [deleteName, setDeleteName] = useState("");
-
   return (
     <>
       <Dialog
@@ -199,7 +221,6 @@ export function ProjectScriptEditorDialog({
           {shown ? (
             <ProjectScriptEditorForm
               key={shown.key}
-              environmentId={environmentId}
               editScope={editScope}
               request={shown.request}
               scripts={scripts}
@@ -237,7 +258,7 @@ export function ProjectScriptEditorDialog({
               disabled={!canEditActions}
               onClick={() => {
                 if (!request?.scriptId) return;
-                if (!readEnvironmentScope(environmentId, editScope)) {
+                if (!readServerScope(editScope)) {
                   setValidationError(gt("This connection cannot change project actions."));
                   return;
                 }
@@ -254,9 +275,7 @@ export function ProjectScriptEditorDialog({
     </>
   );
 }
-
 function ProjectScriptEditorForm({
-  environmentId,
   editScope,
   request,
   scripts,
@@ -266,7 +285,6 @@ function ProjectScriptEditorForm({
   onRequestDelete,
   onClose,
 }: {
-  environmentId: EnvironmentId;
   editScope: typeof AuthOrchestrationOperateScope | typeof AuthSettingsWriteScope;
   request: ProjectScriptEditorRequest;
   scripts: ReadonlyArray<ProjectScript>;
@@ -281,8 +299,8 @@ function ProjectScriptEditorForm({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const canEditActions = useEnvironmentScope(environmentId, editScope);
-  const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const canEditActions = useServerScope(editScope);
+  const canWriteSettings = useServerScope(AuthSettingsWriteScope);
   const formId = React.useId();
   const [name, setName] = useState(request.initial.name);
   const [command, setCommand] = useState(request.initial.command);
@@ -307,19 +325,16 @@ function ProjectScriptEditorForm({
     },
     [],
   );
-
   const isEditing = request.scriptId != null;
-
   const close = () => {
     pendingSubmissionRef.current = null;
     setIsSaving(false);
     setIconPickerOpen(false);
     onClose();
   };
-
   const captureKeybinding = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (!readEnvironmentScope(environmentId, editScope)) return;
-    if (!readEnvironmentScope(environmentId, AuthSettingsWriteScope)) return;
+    if (!readServerScope(editScope)) return;
+    if (!readServerScope(AuthSettingsWriteScope)) return;
     if (event.key === "Tab") return;
     event.preventDefault();
     if (event.key === "Backspace" || event.key === "Delete") {
@@ -330,17 +345,16 @@ function ProjectScriptEditorForm({
     if (!next) return;
     setKeybinding(next);
   };
-
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (pendingSubmissionRef.current !== null) return;
-    if (!readEnvironmentScope(environmentId, editScope)) {
+    if (!readServerScope(editScope)) {
       setValidationError(gt("This connection cannot change project actions."));
       return;
     }
     const changesKeybinding =
       (keybinding.trim() || null) !== (request.initial.keybinding?.trim() || null);
-    const canChangeKeybinding = readEnvironmentScope(environmentId, AuthSettingsWriteScope);
+    const canChangeKeybinding = readServerScope(AuthSettingsWriteScope);
     if (changesKeybinding && !canChangeKeybinding) {
       setValidationError(gt("This connection cannot change keyboard shortcuts."));
       return;
@@ -355,7 +369,6 @@ function ProjectScriptEditorForm({
       setValidationError(gt("Command is required."));
       return;
     }
-
     setValidationError(null);
     let payload: NewProjectScriptInput;
     try {
@@ -379,7 +392,9 @@ function ProjectScriptEditorForm({
         runOnSettle,
         stopOnSettle,
         ...((request.scriptId === null && canChangeKeybinding) || changesKeybinding
-          ? { keybinding: keybindingRule?.key ?? null }
+          ? {
+              keybinding: keybindingRule?.key ?? null,
+            }
           : {}),
         previewUrl: trimmedPreviewUrl.length > 0 ? trimmedPreviewUrl : null,
         autoOpenPreview: trimmedPreviewUrl.length > 0 ? autoOpenPreview : false,
@@ -388,7 +403,6 @@ function ProjectScriptEditorForm({
       setValidationError(thrownErrorMessage(error, m) ?? gt("Failed to save action."));
       return;
     }
-
     const submission = {};
     pendingSubmissionRef.current = submission;
     setIsSaving(true);
@@ -415,7 +429,6 @@ function ProjectScriptEditorForm({
       setIsSaving(false);
     }
   };
-
   return (
     <>
       <DialogHeader>
@@ -453,11 +466,7 @@ function ProjectScriptEditorForm({
                           <button
                             key={entry.id}
                             type="button"
-                            className={`relative flex flex-col items-center gap-2 rounded-md border px-2 py-2 text-xs dark:border-transparent ${
-                              isSelected
-                                ? "border-primary/70 bg-primary/10 ring-inset dark:ring-1 dark:ring-primary/30"
-                                : "border-border/70 hover:bg-accent/60 dark:bg-white/[0.035]"
-                            }`}
+                            className={`relative flex flex-col items-center gap-2 rounded-md border px-2 py-2 text-xs dark:border-transparent ${isSelected ? "border-primary/70 bg-primary/10 ring-inset dark:ring-1 dark:ring-primary/30" : "border-border/70 hover:bg-accent/60 dark:bg-white/[0.035]"}`}
                             onClick={() => {
                               setIcon(entry.id);
                               setIconPickerOpen(false);
@@ -474,7 +483,9 @@ function ProjectScriptEditorForm({
                 <Input
                   id="script-name"
                   autoFocus
-                  placeholder={gt("Test", { $context: "example action name" })}
+                  placeholder={gt("Test", {
+                    $context: "example action name",
+                  })}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                 />
@@ -535,9 +546,7 @@ function ProjectScriptEditorForm({
               />
             </label>
             <label
-              className={`flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035] ${
-                previewUrl.trim().length === 0 ? "opacity-60" : ""
-              }`}
+              className={`flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035] ${previewUrl.trim().length === 0 ? "opacity-60" : ""}`}
             >
               <span>
                 <T>Open preview automatically when this action runs</T>

@@ -1,331 +1,208 @@
 import { useAtomValue } from "@effect/atom-react";
-import { msg } from "gt-react";
 import {
-  type CheckpointDiffTarget,
-  type ComposerPathSearchTarget,
-} from "@t3tools/client-runtime/state/threads";
-import {
-  createThreadSearchResultsAtomFamily,
-  makeThreadSearchKey,
-  visibleThreadSearch,
-  type EnvironmentThreadSearchMatch,
-  type SettledThreadSearch,
-  type ThreadSearchResultsState,
-  type ThreadSearchScope,
-} from "@t3tools/client-runtime/state/thread-search";
-import {
-  ProjectSearchContentsError,
   PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH,
+  ProjectSearchContentsError,
   THREAD_SEARCH_QUERY_MAX_LENGTH,
-} from "@t3tools/contracts";
+  type OrchestrationV2GetTurnItemResult,
+  type OrchestrationV2SearchThreadsInput,
+  type OrchestrationV2SearchThreadsResult,
+  type ProjectContentMatch,
+  type ProjectEntry,
+  type ProjectEntryKind,
+  type ProjectId,
+  type ThreadId,
+  type TurnItemId,
+} from "@t3tools/contracts/single-server";
 import { messageSearchTokens } from "@t3tools/shared/paletteSearch";
-import type {
-  EnvironmentId,
-  OrchestrationV2GetTurnItemResult,
-  ProjectContentMatch,
-  ProjectEntry,
-  ProjectEntryKind,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { msg } from "gt-react";
 import { useEffect, useState } from "react";
-
 import { m, type MessageResolver } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useFilesystemReadAccess } from "./filesystem";
-import { orchestrationEnvironment } from "./orchestration";
+import { orchestration } from "./orchestration";
+import { projectCommands, projectContentSearch } from "./projects";
+import { useServerQuery } from "./query";
+import { serverShell } from "./shell";
 import { olderSettledThreads, threadFamilies } from "./threads";
-import { projectContentSearch, projectEnvironment } from "./projects";
-import { useEnvironmentQuery } from "./query";
-
-const PROJECT_PATH_SEARCH_DEBOUNCE_MS = 120;
-const COMPOSER_PATH_SEARCH_LIMIT = 80;
-const PROJECT_CONTENT_SEARCH_DEBOUNCE_MS = 120;
-const PROJECT_CONTENT_SEARCH_LIMIT = 500;
-const PROJECT_CONTENT_SEARCH_SCAN_RETRY_MS = 30_000;
-const isProjectSearchContentsError = Schema.is(ProjectSearchContentsError);
-const THREAD_SEARCH_DEBOUNCE_MS = 120;
-const EMPTY_PROJECT_ENTRIES: ReadonlyArray<ProjectEntry> = [];
-const EMPTY_CONTENT_MATCHES: ReadonlyArray<ProjectContentMatch> = [];
-const EMPTY_THREAD_SEARCH_MATCHES: ReadonlyArray<EnvironmentThreadSearchMatch> = Object.freeze([]);
-const EMPTY_THREAD_SEARCH_ATOM = Atom.make<ThreadSearchResultsState>({
-  matches: EMPTY_THREAD_SEARCH_MATCHES,
-  isLoading: false,
-  failed: false,
-  rows: [],
-}).pipe(Atom.withLabel("web:thread-search:empty"));
-
-const olderSettledBeforeAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get) => get(olderSettledThreads.olderSettledAtom(environmentId))?.before ?? null).pipe(
-    Atom.withLabel(`web:older-settled-before:${environmentId}`),
-  ),
-);
-// Whether any of these environments leaves older settled threads out, so short queries matter.
-const anyOlderSettledAtom = Atom.family((environmentIdsKey: string) =>
-  Atom.make((get) =>
-    (JSON.parse(environmentIdsKey) as ReadonlyArray<EnvironmentId>).some(
-      (environmentId) => get(olderSettledBeforeAtom(environmentId)) !== null,
-    ),
-  ).pipe(Atom.withLabel(`web:any-older-settled:${environmentIdsKey}`)),
-);
-const threadSearch = createThreadSearchResultsAtomFamily({
-  getSearchAtom: (environmentId, input) =>
-    input.olderSettledBefore === undefined
-      ? orchestrationEnvironment.threadSearch({ environmentId, input })
-      : olderSettledThreads.searchAtom(environmentId, input),
-  olderSettledBefore: olderSettledBeforeAtom,
-  labelPrefix: "web:thread-search",
-});
 
 export function useDebouncedValue<A>(value: A, delayMs: number): A {
   const [debounced, setDebounced] = useState(value);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- debounce timer that publishes the value after delayMs
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the input after the debounce timer
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDebounced(value);
-    }, delayMs);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [delayMs, value]);
-
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
   return debounced;
 }
-
-/**
- * Server matches for a thread search: message hits, and on environments that leave older settled
- * threads out of the shell, the rows of the best older matches, mounted into the thread list while
- * they show so the caller's own ranking finds them.
- */
-export function useThreadSearch(
-  environmentIds: ReadonlyArray<EnvironmentId>,
-  query: string,
-  scope: ThreadSearchScope = {},
-): {
-  readonly matches: ReadonlyArray<EnvironmentThreadSearchMatch>;
-  readonly query: string;
-  readonly isPending: boolean;
-  /** No environment could run the search for the current query, so an empty result is not "no matches". */
-  readonly failed: boolean;
-} {
-  // A pasted wall of text searches by its start rather than failing the request.
-  const normalizedQuery = query.trim().slice(0, THREAD_SEARCH_QUERY_MAX_LENGTH).trim();
-  const debouncedQuery = useDebouncedValue(normalizedQuery, THREAD_SEARCH_DEBOUNCE_MS);
-  const anyOlderSettled = useAtomValue(anyOlderSettledAtom(JSON.stringify(environmentIds)));
-  // Messages need a word of three or more letters; older settled titles match from two.
-  const canSearch =
-    environmentIds.length > 0 &&
-    ((scope.titlesOnly !== true && messageSearchTokens(normalizedQuery).long.length > 0) ||
-      (anyOlderSettled && normalizedQuery.length >= 2));
-  const settledQuery = canSearch && normalizedQuery === debouncedQuery ? debouncedQuery : null;
-  const searchKeyOf = (searchQuery: string) =>
-    makeThreadSearchKey(environmentIds, searchQuery, scope);
-  const searchKey = settledQuery === null ? null : searchKeyOf(settledQuery);
-  const result = useAtomValue(
-    searchKey === null ? EMPTY_THREAD_SEARCH_ATOM : threadSearch.results(searchKey),
+export interface ThreadSearchScope {
+  readonly projectIds?: ReadonlyArray<ProjectId>;
+  readonly titlesOnly?: boolean;
+}
+const emptySearch = Atom.make(AsyncResult.initial<OrchestrationV2SearchThreadsResult>());
+const searchQuery = (input: OrchestrationV2SearchThreadsInput) =>
+  input.olderSettledBefore === undefined
+    ? orchestration.threadSearch(input)
+    : olderSettledThreads.searchAtom(input);
+const searchRows = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const result = AsyncResult.getOrElse(get(searchQuery(JSON.parse(key))), () => null);
+    return result?.threads?.length
+      ? [{ snapshotSequence: result.snapshotSequence ?? 0, threads: result.threads }]
+      : [];
+  }),
+);
+export function useThreadSearch(query: string, scope: ThreadSearchScope = {}) {
+  const normalized = query.trim().slice(0, THREAD_SEARCH_QUERY_MAX_LENGTH).trim();
+  const debounced = useDebouncedValue(normalized, 120);
+  const older = useAtomValue(
+    serverShell.stateValueAtom,
+    (state) => Option.getOrNull(state.snapshot)?.olderSettled?.before ?? null,
   );
-  const isPending = canSearch && (normalizedQuery !== debouncedQuery || result.isLoading);
-  const failed = settledQuery !== null && !result.isLoading && result.failed;
-  // What fast environments returned shows without waiting for a slow one;
-  // callers keep shown rows in place with `nextShownOrder`.
-  const ready =
-    settledQuery !== null &&
-    (!result.isLoading || result.matches.length > 0 || result.rows.length > 0)
-      ? { query: settledQuery, matches: result.matches }
+  const searchMessages =
+    scope.titlesOnly !== true && messageSearchTokens(normalized).long.length > 0;
+  const canSearch = searchMessages || (older !== null && normalized.length >= 2);
+  const key =
+    canSearch && normalized === debounced
+      ? JSON.stringify({
+          query: debounced,
+          ...(older === null ? {} : { olderSettledBefore: older }),
+          ...(scope.projectIds === undefined ? {} : { projectIds: scope.projectIds }),
+          ...(searchMessages ? {} : { titlesOnly: true }),
+        })
       : null;
-  // Kept from earlier renders: React's pattern for information from previous renders.
-  const [previous, setPrevious] = useState<SettledThreadSearch | null>(null);
+  const result = useAtomValue(key === null ? emptySearch : searchQuery(JSON.parse(key)));
+  const answer = AsyncResult.getOrElse(result, () => null);
+  const ready =
+    answer === null || key === null ? null : { query: debounced, matches: answer.matches, key };
+  const [previous, setPrevious] = useState<typeof ready>(null);
   if (ready !== null && previous?.matches !== ready.matches) setPrevious(ready);
-  const visible = canSearch
-    ? visibleThreadSearch(normalizedQuery, ready, previous)
-    : { query: "", matches: EMPTY_THREAD_SEARCH_MATCHES };
-  // The shown results' rows stay mounted until newer results replace them.
-  const shownKey = visible.query === "" ? null : searchKeyOf(visible.query);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mounts the shown search results' rows into the thread family registry until newer results replace them
-  useEffect(() => {
-    if (shownKey === null) return;
-    const environments = (JSON.parse(shownKey) as [ReadonlyArray<EnvironmentId>])[0];
-    const releases = environments.map((environmentId) =>
-      threadFamilies.mountRows(
-        appAtomRegistry,
-        environmentId,
-        `search:${shownKey}`,
-        threadSearch.rows(shownKey, environmentId),
-      ),
-    );
-    return () => {
-      for (const release of releases) release();
-    };
-  }, [shownKey]);
+  const kept =
+    ready ?? (previous !== null && normalized.startsWith(previous.query) ? previous : null);
+  const shown = canSearch ? kept : null;
+  const shownKey = shown?.key ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps shown search rows in the partial shell until replaced
+  useEffect(
+    () =>
+      shownKey === null
+        ? undefined
+        : threadFamilies.mountRows(appAtomRegistry, `search:${shownKey}`, searchRows(shownKey)),
+    [shownKey],
+  );
   return {
-    matches: visible.matches,
-    query: visible.query,
-    isPending,
-    failed,
+    matches: shown?.matches ?? [],
+    query: shown?.query ?? "",
+    isPending: canSearch && (normalized !== debounced || result.waiting),
+    failed: key !== null && !result.waiting && result._tag === "Failure",
   };
 }
-
-type ProjectPathSearchTarget = ComposerPathSearchTarget & {
-  readonly kind?: ProjectEntryKind | undefined;
-  readonly imageOnly?: boolean | undefined;
-};
-
-function areProjectPathSearchTargetsEqual(
-  left: ProjectPathSearchTarget,
-  right: ProjectPathSearchTarget,
-): boolean {
-  return (
-    left.environmentId === right.environmentId &&
-    left.cwd === right.cwd &&
-    left.query === right.query &&
-    left.kind === right.kind &&
-    left.imageOnly === right.imageOnly
-  );
+export interface ComposerPathSearchTarget {
+  readonly cwd: string | null;
+  readonly query: string | null;
 }
-
+type ProjectPathSearchTarget = ComposerPathSearchTarget & {
+  readonly kind?: ProjectEntryKind;
+  readonly imageOnly?: boolean;
+};
+const EMPTY_ENTRIES: ReadonlyArray<ProjectEntry> = [];
 export function useProjectPathSearch(
   target: ProjectPathSearchTarget,
   limit: number,
   options?: { readonly allowEmptyQuery?: boolean },
   resolve: MessageResolver = m,
 ) {
-  const allowEmptyQuery = options?.allowEmptyQuery === true;
-  const normalizedTarget = {
-    environmentId: target.environmentId,
-    cwd: target.cwd,
-    query: target.query == null ? null : target.query.trim(),
-    kind: target.kind,
-    imageOnly: target.imageOnly,
-  };
-  const debouncedTarget = useDebouncedValue(normalizedTarget, PROJECT_PATH_SEARCH_DEBOUNCE_MS);
-  const fileAccess = useFilesystemReadAccess(debouncedTarget.environmentId, resolve);
-  const { canReadFiles } = fileAccess;
-  const searchTarget =
-    debouncedTarget.environmentId !== null &&
-    debouncedTarget.cwd !== null &&
-    debouncedTarget.query !== null &&
-    (allowEmptyQuery || debouncedTarget.query.length > 0)
+  const normalized = { ...target, query: target.query === null ? null : target.query.trim() };
+  const debounced = useDebouncedValue(normalized, 120);
+  const access = useFilesystemReadAccess(resolve);
+  const input =
+    debounced.cwd !== null &&
+    debounced.query !== null &&
+    (options?.allowEmptyQuery === true || debounced.query.length > 0)
       ? {
-          environmentId: debouncedTarget.environmentId,
-          input: {
-            cwd: debouncedTarget.cwd,
-            query: debouncedTarget.query.slice(0, 256).replace(/[\uD800-\uDBFF]$/, ""),
-            limit,
-            ...(debouncedTarget.kind ? { kind: debouncedTarget.kind } : {}),
-            ...(debouncedTarget.imageOnly ? { imageOnly: true } : {}),
-          },
+          cwd: debounced.cwd,
+          query: debounced.query.slice(0, 256).replace(/[\uD800-\uDBFF]$/, ""),
+          limit,
+          ...(debounced.kind ? { kind: debounced.kind } : {}),
+          ...(debounced.imageOnly ? { imageOnly: true } : {}),
         }
       : null;
-  const result = useEnvironmentQuery(
-    canReadFiles && searchTarget !== null ? projectEnvironment.searchEntries(searchTarget) : null,
+  const result = useServerQuery(
+    access.canReadFiles && input !== null ? projectCommands.searchEntries(input) : null,
     resolve,
   );
-  const hasTarget = searchTarget !== null;
-
   return {
-    entries: result.data?.entries ?? EMPTY_PROJECT_ENTRIES,
+    entries: result.data?.entries ?? EMPTY_ENTRIES,
     error:
-      !hasTarget || fileAccess.isPending
-        ? null
-        : canReadFiles
-          ? result.error
-          : (fileAccess.error ?? resolve(msg("This connection cannot search host files."))),
+      input === null || access.isPending ? null : access.canReadFiles ? result.error : access.error,
     isPending:
-      !areProjectPathSearchTargetsEqual(normalizedTarget, debouncedTarget) ||
-      (hasTarget && (fileAccess.isPending || result.isPending)),
-    searchedTarget: debouncedTarget,
-    searchedQuery: debouncedTarget.query ?? "",
+      JSON.stringify(normalized) !== JSON.stringify(debounced) ||
+      (input !== null && (access.isPending || result.isPending)),
+    searchedTarget: debounced,
+    searchedQuery: debounced.query ?? "",
     truncated: result.data?.truncated ?? false,
     refresh: result.refresh,
   };
 }
-
 export function useComposerPathSearch(
   target: ComposerPathSearchTarget,
   resolve: MessageResolver = m,
 ) {
-  return useProjectPathSearch(
-    target,
-    COMPOSER_PATH_SEARCH_LIMIT,
-    { allowEmptyQuery: true },
-    resolve,
-  );
+  return useProjectPathSearch(target, 80, { allowEmptyQuery: true }, resolve);
 }
-
 interface ProjectContentSearchTarget {
-  readonly environmentId: EnvironmentId | null;
   readonly cwd: string | null;
   readonly query: string;
   readonly caseSensitive: boolean;
   readonly wholeWord: boolean;
   readonly useRegex: boolean;
 }
-
+const isSearchError = Schema.is(ProjectSearchContentsError);
+const EMPTY_MATCHES: ReadonlyArray<ProjectContentMatch> = [];
 export function useProjectContentSearch(
   target: ProjectContentSearchTarget,
   resolve: MessageResolver = m,
 ) {
-  const hasTarget = target.environmentId !== null && target.cwd !== null;
-  const fileAccess = useFilesystemReadAccess(target.environmentId, resolve);
-  const canReadFiles = hasTarget && fileAccess.canReadFiles;
-  const isCheckingAccess = hasTarget && fileAccess.isPending;
-  // Preserve query whitespace; trim only to detect blank input.
+  const access = useFilesystemReadAccess(resolve);
   const query = target.query;
+  const debounced = useDebouncedValue(query, 120);
   const hasQuery = query.trim().length > 0;
-  const queryTooLong = query.length > PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH;
-  const debouncedQuery = useDebouncedValue(query, PROJECT_CONTENT_SEARCH_DEBOUNCE_MS);
-  const result = useEnvironmentQuery(
+  const tooLong = query.length > PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH;
+  const canReadFiles = target.cwd !== null && access.canReadFiles;
+  const result = useServerQuery(
     canReadFiles &&
-      target.environmentId !== null &&
       target.cwd !== null &&
       hasQuery &&
-      !queryTooLong &&
-      debouncedQuery.trim().length > 0 &&
-      debouncedQuery.length <= PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH
-      ? projectContentSearch({
-          environmentId: target.environmentId,
-          input: {
-            cwd: target.cwd,
-            query: debouncedQuery,
-            limit: PROJECT_CONTENT_SEARCH_LIMIT,
-            caseSensitive: target.caseSensitive,
-            wholeWord: target.wholeWord,
-            useRegex: target.useRegex,
-          },
-        })
+      !tooLong &&
+      debounced.trim().length > 0 &&
+      debounced.length <= PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH
+      ? projectContentSearch({ ...target, cwd: target.cwd, query: debounced, limit: 500 })
       : null,
     resolve,
   );
-  // Only once the timeout has come back: a refresh restarts a search still in flight.
-  const settledScanTimeout =
+  const scanTimedOut =
     !result.isPending &&
-    isProjectSearchContentsError(result.failure) &&
-    result.failure.failure === "search_index_scan_timed_out"
-      ? result.failure
-      : null;
+    isSearchError(result.failure) &&
+    result.failure.failure === "search_index_scan_timed_out";
   const { refresh } = result;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retry timer: nothing tells the client when the server's first scan ends
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a retry is needed after the server's background first index scan timed out
   useEffect(() => {
-    if (settledScanTimeout === null) return;
-    const timer = window.setTimeout(refresh, PROJECT_CONTENT_SEARCH_SCAN_RETRY_MS);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [refresh, settledScanTimeout]);
-
+    if (!scanTimedOut) return;
+    const timer = window.setTimeout(refresh, 30000);
+    return () => window.clearTimeout(timer);
+  }, [scanTimedOut, refresh]);
+  const isCheckingAccess = target.cwd !== null && access.isPending;
   return {
     canReadFiles,
     isCheckingAccess,
-    matches: result.data?.matches ?? EMPTY_CONTENT_MATCHES,
+    matches: result.data?.matches ?? EMPTY_MATCHES,
     error:
-      !hasTarget || isCheckingAccess
+      target.cwd === null || isCheckingAccess
         ? null
         : !canReadFiles
-          ? (fileAccess.error ?? resolve(msg("This connection cannot search host files.")))
-          : queryTooLong
+          ? access.error
+          : tooLong
             ? resolve(
                 msg("Search is limited to {count} characters.", {
                   count: PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH,
@@ -334,80 +211,20 @@ export function useProjectContentSearch(
             : result.error,
     isPending:
       isCheckingAccess ||
-      (canReadFiles && hasQuery && !queryTooLong && (query !== debouncedQuery || result.isPending)),
+      (canReadFiles && hasQuery && !tooLong && (query !== debounced || result.isPending)),
     hasQuery,
     truncated: result.data?.truncated ?? false,
     invalidRegex: target.useRegex && result.data?.regexFallbackError !== undefined,
   };
 }
-
-export function useCheckpointDiff(
-  target: CheckpointDiffTarget,
-  options?: { readonly enabled?: boolean },
-) {
-  const enabled =
-    options?.enabled !== false &&
-    target.environmentId !== null &&
-    target.threadId !== null &&
-    target.fromTurnCount !== null &&
-    target.toTurnCount !== null;
-  const fullThreadTarget =
-    enabled && target.fromTurnCount === 0
-      ? {
-          environmentId: target.environmentId!,
-          input: {
-            threadId: target.threadId!,
-            toTurnCount: target.toTurnCount!,
-            ignoreWhitespace: target.ignoreWhitespace,
-          },
-        }
-      : null;
-  const turnTarget =
-    enabled && target.fromTurnCount !== 0
-      ? {
-          environmentId: target.environmentId!,
-          input: {
-            threadId: target.threadId!,
-            fromTurnCount: target.fromTurnCount!,
-            toTurnCount: target.toTurnCount!,
-            ignoreWhitespace: target.ignoreWhitespace,
-          },
-        }
-      : null;
-  const fullThread = useEnvironmentQuery(
-    fullThreadTarget === null ? null : orchestrationEnvironment.fullThreadDiff(fullThreadTarget),
-  );
-  const turn = useEnvironmentQuery(
-    turnTarget === null ? null : orchestrationEnvironment.turnDiff(turnTarget),
-  );
-  return fullThreadTarget === null ? turn : fullThread;
-}
-
-/** Reads one item's detail from somewhere other than the environment, as the guest page does. */
 export type TurnItemDetailSource = (input: {
   readonly threadId: ThreadId;
   readonly itemId: TurnItemId;
   readonly revision: string;
 }) => Atom.Atom<AsyncResult.AsyncResult<OrchestrationV2GetTurnItemResult, unknown>>;
-
 export function useTurnItemDetail(
-  target: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly itemId: TurnItemId;
-    readonly revision: string;
-  } | null,
-  source?: TurnItemDetailSource,
+  input: Parameters<TurnItemDetailSource>[0] | null,
+  source: TurnItemDetailSource = orchestration.turnItem,
 ) {
-  const input =
-    target === null
-      ? null
-      : { threadId: target.threadId, itemId: target.itemId, revision: target.revision };
-  return useEnvironmentQuery<OrchestrationV2GetTurnItemResult, unknown>(
-    target === null || input === null
-      ? null
-      : source
-        ? source(input)
-        : orchestrationEnvironment.turnItem({ environmentId: target.environmentId, input }),
-  );
+  return useServerQuery(input === null ? null : source(input));
 }

@@ -1,4 +1,6 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import type { CommandPaletteLinkedThreads } from "../commandPaletteBus";
+import { type ThreadRef } from "@t3tools/contracts/single-server";
+import { type ReactNode } from "react";
 import {
   foldSearchQuery,
   PALETTE_SECONDARY_LIMIT,
@@ -10,51 +12,62 @@ import {
   type SearchRange,
   type ThreadSearchSubject,
 } from "@t3tools/shared/paletteSearch";
-import { threadSearchSubject } from "@t3tools/client-runtime/state/thread-search";
-import type { CommandPaletteLinkedThreads } from "../commandPaletteBus";
+import { threadSearchSubject } from "@t3tools/client-runtime/single-server/state/thread-search";
 import {
-  type ScopedThreadRef,
-  type EnvironmentId,
+  THREAD_JUMP_KEYBINDING_COMMANDS,
   type ProjectId,
-  type EnvironmentMachineKind,
   type FilesystemBrowseEntry,
   type KeybindingCommand,
-  THREAD_JUMP_KEYBINDING_COMMANDS,
-} from "@t3tools/contracts";
-import { filterFilesystemBrowseEntries } from "@t3tools/client-runtime/state/filesystem";
-import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
-import { type ReactNode } from "react";
+} from "@t3tools/contracts/single-server";
+import { filterFilesystemBrowseEntries } from "@t3tools/client-runtime/single-server/state/filesystem";
+import { isShownUnderParent } from "../state/threadShells";
 import { msg } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
 import { formatRelativeTimeLabel } from "../timestampFormat";
 import { type Project, type SidebarThreadSummary, type Thread } from "../types";
-
+export function visibleLinkedThreads<
+  Row extends {
+    readonly id: ThreadRef["threadId"];
+  },
+>(
+  rows: ReadonlyArray<Row>,
+  loadedThreadRefs: ReadonlyArray<ThreadRef>,
+  hiddenKeys: ReadonlySet<string>,
+  hiding: boolean,
+): ReadonlyArray<Row> {
+  if (!hiding && hiddenKeys.size === 0) return rows;
+  const loaded = new Set(loadedThreadRefs.map((ref) => ref.threadId));
+  return rows.filter((row) => (loaded.has(row.id) ? !hiddenKeys.has(row.id) : !hiding));
+}
 export const RECENT_THREAD_LIMIT = 12;
 const NO_THREAD_KEYS: ReadonlySet<string> = new Set();
 export const ITEM_ICON_CLASS = "size-4 text-icon-muted";
 export const ADDON_ICON_CLASS = "size-4";
-
 export function buildLinkedThreadActionItems(
   input: CommandPaletteLinkedThreads & {
     query: string;
     icon: ReactNode;
-    runThread: (thread: Pick<SidebarThreadSummary, "environmentId" | "id">) => Promise<void>;
+    runThread: (thread: Pick<SidebarThreadSummary, "id">) => Promise<void>;
   },
   resolve: MessageResolver = m,
 ): CommandPaletteActionItem[] {
   return input.threads.map((thread) => ({
     kind: "action",
-    value: `thread:${input.environmentId}:${thread.id}`,
-    threadRef: { environmentId: input.environmentId, threadId: thread.id },
+    value: `thread:${thread.id}`,
+    threadRef: {
+      threadId: thread.id,
+    },
     title: thread.title || resolve(msg("Untitled thread")),
     description:
       thread.archivedAt === null ? resolve(msg("Linked thread")) : resolve(msg("Archived thread")),
     searchTerms: [input.query, thread.title],
     icon: input.icon,
-    run: () => input.runThread({ environmentId: input.environmentId, id: thread.id }),
+    run: () =>
+      input.runThread({
+        id: thread.id,
+      }),
   }));
 }
-
 export function browseInputEndPaddingClass(input: {
   readonly willCreateProjectPath: boolean;
   readonly hasHighlightedBrowseItem: boolean;
@@ -67,17 +80,16 @@ export function browseInputEndPaddingClass(input: {
   }
   return "*:data-[slot=autocomplete-input]:pe-24!";
 }
-
 export type SearchOverlayMode = "command" | "files" | "content";
-
 export type CommandPaletteOpenIntent =
-  | { readonly kind: "add-project" | "new-thread-in" | "change-theme" }
+  | {
+      readonly kind: "add-project" | "new-thread-in" | "change-theme";
+    }
   | {
       readonly kind: "search";
       readonly query: string;
       readonly linkedThreads?: CommandPaletteLinkedThreads;
     };
-
 export interface CommandPaletteUiState {
   readonly open: boolean;
   readonly mode: SearchOverlayMode;
@@ -88,25 +100,37 @@ export interface CommandPaletteUiState {
   readonly parentSearch?: CommandPaletteReturnContext;
   readonly restoredSearch?: CommandPaletteReturnContext;
 }
-
 export type CommandPaletteUiAction =
-  | { readonly _tag: "SetOpen"; readonly open: boolean }
-  | { readonly _tag: "ToggleMode"; readonly mode: SearchOverlayMode }
+  | {
+      readonly _tag: "SetOpen";
+      readonly open: boolean;
+    }
+  | {
+      readonly _tag: "ToggleMode";
+      readonly mode: SearchOverlayMode;
+    }
   | {
       readonly _tag: "OpenSearch";
       readonly query: string;
       readonly linkedThreads?: CommandPaletteLinkedThreads;
     }
-  | { readonly _tag: "OpenAddProject" }
-  | { readonly _tag: "OpenNewThreadIn" }
-  | { readonly _tag: "OpenChangeTheme" }
+  | {
+      readonly _tag: "OpenAddProject";
+    }
+  | {
+      readonly _tag: "OpenNewThreadIn";
+    }
+  | {
+      readonly _tag: "OpenChangeTheme";
+    }
   | {
       readonly _tag: "OpenChildSearch";
       readonly mode: "files" | "content";
       readonly context: CommandPaletteReturnContext;
     }
-  | { readonly _tag: "BackToCommand" };
-
+  | {
+      readonly _tag: "BackToCommand";
+    };
 export function reduceCommandPaletteUiState(
   state: CommandPaletteUiState,
   action: CommandPaletteUiAction,
@@ -121,12 +145,32 @@ export function reduceCommandPaletteUiState(
   switch (action._tag) {
     case "SetOpen":
       return action.open
-        ? { open: true, mode: "command", openIntent: state.openIntent, session }
-        : { open: false, mode: state.mode, openIntent: null, session };
+        ? {
+            open: true,
+            mode: "command",
+            openIntent: state.openIntent,
+            session,
+          }
+        : {
+            open: false,
+            mode: state.mode,
+            openIntent: null,
+            session,
+          };
     case "ToggleMode":
       return state.open && state.mode === action.mode
-        ? { open: false, mode: state.mode, openIntent: null, session }
-        : { open: true, mode: action.mode, openIntent: null, session };
+        ? {
+            open: false,
+            mode: state.mode,
+            openIntent: null,
+            session,
+          }
+        : {
+            open: true,
+            mode: action.mode,
+            openIntent: null,
+            session,
+          };
     case "OpenChildSearch":
       return {
         open: true,
@@ -142,45 +186,67 @@ export function reduceCommandPaletteUiState(
             mode: "command",
             openIntent: null,
             session,
-            ...(state.parentSearch ? { restoredSearch: state.parentSearch } : {}),
+            ...(state.parentSearch
+              ? {
+                  restoredSearch: state.parentSearch,
+                }
+              : {}),
           }
         : state;
     case "OpenSearch":
       return openWithIntent({
         kind: "search",
         query: action.query,
-        ...(action.linkedThreads ? { linkedThreads: action.linkedThreads } : {}),
+        ...(action.linkedThreads
+          ? {
+              linkedThreads: action.linkedThreads,
+            }
+          : {}),
       });
     case "OpenAddProject":
-      return openWithIntent({ kind: "add-project" });
+      return openWithIntent({
+        kind: "add-project",
+      });
     case "OpenNewThreadIn":
-      return openWithIntent({ kind: "new-thread-in" });
+      return openWithIntent({
+        kind: "new-thread-in",
+      });
     case "OpenChangeTheme":
-      return openWithIntent({ kind: "change-theme" });
+      return openWithIntent({
+        kind: "change-theme",
+      });
   }
 }
 
 /** Where "Add project" starts, given the environments that can take a new project. */
 export type AddProjectEntry =
-  | { readonly kind: "connect-environment" }
-  | { readonly kind: "choose-environment" }
-  | { readonly kind: "choose-source"; readonly environmentId: EnvironmentId };
-
-export function resolveAddProjectEntry(
-  options: ReadonlyArray<Pick<AddProjectEnvironmentOption, "environmentId">>,
-  defaultEnvironmentId: EnvironmentId | null,
-): AddProjectEntry {
-  if (options.length === 0) return { kind: "connect-environment" };
-  if (options.length > 1 || defaultEnvironmentId === null) return { kind: "choose-environment" };
-  return { kind: "choose-source", environmentId: defaultEnvironmentId };
+  | {
+      readonly kind: "connect-environment";
+    }
+  | {
+      readonly kind: "choose-environment";
+    }
+  | {
+      readonly kind: "choose-source";
+    };
+export function resolveAddProjectEntry(options: ReadonlyArray<{}>): AddProjectEntry {
+  if (options.length === 0)
+    return {
+      kind: "connect-environment",
+    };
+  if (options.length > 1)
+    return {
+      kind: "choose-environment",
+    };
+  return {
+    kind: "choose-source",
+  };
 }
-
 export interface CommandPaletteThreadContentMatch {
   readonly source: "user" | "assistant";
   readonly snippet: string;
   readonly query: string;
 }
-
 export interface CommandPaletteItem {
   readonly kind: "action" | "submenu";
   readonly value: string;
@@ -193,7 +259,7 @@ export interface CommandPaletteItem {
   readonly timestamp?: string;
   /** Thread rows rank by this, with use history, instead of by `searchTerms`. */
   readonly threadSearch?: ThreadSearchSubject;
-  readonly threadRef?: ScopedThreadRef;
+  readonly threadRef?: ThreadRef;
   /** Shown in place of the description when the match is not in the title. */
   readonly matchHint?: SearchMatchHint;
   readonly icon: ReactNode;
@@ -203,7 +269,6 @@ export interface CommandPaletteItem {
   readonly shortcutCommand?: KeybindingCommand;
   readonly secondary?: boolean;
 }
-
 export interface CommandPaletteActionItem extends CommandPaletteItem {
   readonly kind: "action";
   readonly keepOpen?: boolean;
@@ -213,26 +278,22 @@ export interface CommandPaletteActionItem extends CommandPaletteItem {
   /** Set on toggle rows; exposed to assistive technology as `aria-checked`. */
   readonly checked?: boolean;
 }
-
 export interface CommandPaletteItemPin {
   readonly name: string;
   readonly pinned: boolean;
   readonly toggle: () => void;
 }
-
 export interface CommandPaletteSubmenuItem extends CommandPaletteItem {
   readonly kind: "submenu";
   readonly addonIcon: ReactNode;
   readonly groups: ReadonlyArray<CommandPaletteGroup>;
   readonly initialQuery?: string;
 }
-
 export interface CommandPaletteGroup {
   readonly value: string;
   readonly label: string;
   readonly items: ReadonlyArray<CommandPaletteActionItem | CommandPaletteSubmenuItem>;
 }
-
 export interface CommandPaletteView {
   readonly addonIcon: ReactNode;
   readonly groups: ReadonlyArray<CommandPaletteGroup>;
@@ -242,9 +303,13 @@ export interface CommandPaletteView {
 // Child search unmounts the palette; retain search data without its view closures.
 export interface CommandPaletteReturnContext {
   readonly query: string;
-  readonly linkedThreadSearch: Extract<CommandPaletteOpenIntent, { kind: "search" }> | null;
+  readonly linkedThreadSearch: Extract<
+    CommandPaletteOpenIntent,
+    {
+      kind: "search";
+    }
+  > | null;
 }
-
 export interface CommandPaletteSearchState {
   readonly query: string;
   readonly views: ReadonlyArray<{
@@ -252,36 +317,61 @@ export interface CommandPaletteSearchState {
     readonly parentQuery: string;
   }>;
 }
-
 export function createCommandPaletteSearchState(query = ""): CommandPaletteSearchState {
-  return { query, views: [] };
+  return {
+    query,
+    views: [],
+  };
 }
-
 export function reduceCommandPaletteSearchState(
   state: CommandPaletteSearchState,
   action:
-    | { readonly type: "query"; readonly query: string }
-    | { readonly type: "push"; readonly view: CommandPaletteView }
-    | { readonly type: "back" }
-    | { readonly type: "reset"; readonly query?: string },
+    | {
+        readonly type: "query";
+        readonly query: string;
+      }
+    | {
+        readonly type: "push";
+        readonly view: CommandPaletteView;
+      }
+    | {
+        readonly type: "back";
+      }
+    | {
+        readonly type: "reset";
+        readonly query?: string;
+      },
 ): CommandPaletteSearchState {
   switch (action.type) {
     case "query":
-      return { ...state, query: action.query };
+      return {
+        ...state,
+        query: action.query,
+      };
     case "push":
       return {
         query: action.view.initialQuery ?? "",
-        views: [...state.views, { view: action.view, parentQuery: state.query }],
+        views: [
+          ...state.views,
+          {
+            view: action.view,
+            parentQuery: state.query,
+          },
+        ],
       };
     case "back": {
       const parent = state.views.at(-1);
-      return parent ? { query: parent.parentQuery, views: state.views.slice(0, -1) } : state;
+      return parent
+        ? {
+            query: parent.parentQuery,
+            views: state.views.slice(0, -1),
+          }
+        : state;
     }
     case "reset":
       return createCommandPaletteSearchState(action.query);
   }
 }
-
 export type CommandPaletteRow =
   | {
       readonly kind: "label";
@@ -295,7 +385,6 @@ export type CommandPaletteRow =
       readonly item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
       readonly itemIndex: number | null;
     };
-
 export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGroup>) {
   const rows: CommandPaletteRow[] = [];
   const itemValues: string[] = [];
@@ -315,12 +404,20 @@ export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGrou
         itemValues.push(item.value);
         rowIndexByItemIndex.push(rows.length);
       }
-      rows.push({ kind: "item", key: `${group.value}:${item.value}`, item, itemIndex });
+      rows.push({
+        kind: "item",
+        key: `${group.value}:${item.value}`,
+        item,
+        itemIndex,
+      });
     }
   }
-  return { rows, itemValues, rowIndexByItemIndex };
+  return {
+    rows,
+    itemValues,
+    rowIndexByItemIndex,
+  };
 }
-
 export function findHighlightedCommandPaletteItem(
   groups: ReadonlyArray<CommandPaletteGroup>,
   highlightedItemValue: string | null,
@@ -333,44 +430,31 @@ export function findHighlightedCommandPaletteItem(
   }
   return null;
 }
-
 export function enumerateCommandPaletteItems(
   items: ReadonlyArray<CommandPaletteActionItem>,
 ): CommandPaletteActionItem[] {
   return items.map((item, index) => {
     const shortcutCommand = THREAD_JUMP_KEYBINDING_COMMANDS[index];
-    if (shortcutCommand) return { ...item, shortcutCommand };
-
+    if (shortcutCommand)
+      return {
+        ...item,
+        shortcutCommand,
+      };
     const { shortcutCommand: _shortcutCommand, ...itemWithoutShortcut } = item;
     return itemWithoutShortcut;
   });
 }
-
 export type CommandPaletteMode = "root" | "root-browse" | "submenu" | "submenu-browse";
-
-export type CommandPaletteProject = Project & { readonly displayName: string };
-
-export function buildCommandPaletteProjectMetadata(
-  input: {
-    readonly projects: ReadonlyArray<Pick<Project, "environmentId" | "title" | "workspaceRoot">>;
-    readonly locationByEnvironmentId: ReadonlyMap<EnvironmentId, { readonly label: string }>;
-  },
-  resolve: MessageResolver = m,
-) {
-  const searchTerms: string[] = [];
-  const environmentLabels = new Set<string>();
-
-  for (const project of input.projects) {
-    const label =
-      input.locationByEnvironmentId.get(project.environmentId)?.label ??
-      resolve(msg("Remote", { $context: "machine location" }));
-    searchTerms.push(project.title, project.workspaceRoot, label);
-    environmentLabels.add(label);
-  }
-
-  return { searchTerms, environmentLabels: [...environmentLabels] };
+export type CommandPaletteProject = Project & {
+  readonly displayName: string;
+};
+export function buildCommandPaletteProjectMetadata(input: {
+  readonly projects: ReadonlyArray<Pick<Project, "title" | "workspaceRoot">>;
+}) {
+  return {
+    searchTerms: input.projects.flatMap((project) => [project.title, project.workspaceRoot]),
+  };
 }
-
 export function buildProjectActionItems(input: {
   projects: ReadonlyArray<CommandPaletteProject>;
   valuePrefix: string;
@@ -385,7 +469,7 @@ export function buildProjectActionItems(input: {
     const pin = input.pin?.(project) ?? null;
     return {
       kind: "action",
-      value: `${input.valuePrefix}:${project.environmentId}:${project.id}`,
+      value: `${input.valuePrefix}:${project.id}`,
       searchTerms: [
         project.displayName,
         project.title,
@@ -395,21 +479,27 @@ export function buildProjectActionItems(input: {
       title: project.displayName,
       description: input.renderDescription?.(project) ?? project.workspaceRoot,
       icon: input.icon(project),
-      ...(input.shortcutCommand !== undefined ? { shortcutCommand: input.shortcutCommand } : {}),
-      ...(pin ? { pin } : {}),
+      ...(input.shortcutCommand !== undefined
+        ? {
+            shortcutCommand: input.shortcutCommand,
+          }
+        : {}),
+      ...(pin
+        ? {
+            pin,
+          }
+        : {}),
       run: async () => {
         await input.runProject(project);
       },
     };
   });
 }
-
 export type BuildThreadActionItemsThread = Pick<
   SidebarThreadSummary,
   | "archivedAt"
   | "branch"
   | "createdAt"
-  | "environmentId"
   | "id"
   | "lineage"
   | "modelSelection"
@@ -418,24 +508,23 @@ export type BuildThreadActionItemsThread = Pick<
   | "title"
   | "worktreePath"
 > &
-  Partial<
-    Pick<
-      SidebarThreadSummary,
-      "pullRequests" | "linkedPullRequest" | "branchPullRequest" | "opens" | "latestUserMessageAt"
-    >
-  > & {
+  Partial<Pick<SidebarThreadSummary, "opens" | "latestUserMessageAt">> & {
     updatedAt: string;
   };
-
 export function buildThreadActionItems<TThread extends BuildThreadActionItemsThread>(
   input: {
     threads: ReadonlyArray<TThread>;
-    activeThread?: Pick<Thread, "environmentId" | "id">;
+    activeThread?: Pick<Thread, "id">;
     projectByKey: ReadonlyMap<string, Pick<Project, "title">>;
     icon: ReactNode;
     renderLeadingContent?: (thread: TThread) => ReactNode;
     renderTrailingContent?: (thread: TThread) => ReactNode;
-    renderDescription?: (thread: TThread, meta: { projectTitle: string | undefined }) => ReactNode;
+    renderDescription?: (
+      thread: TThread,
+      meta: {
+        projectTitle: string | undefined;
+      },
+    ) => ReactNode;
     runThread: (thread: TThread) => Promise<void>;
     /** Makes the environment searchable; pass it only with two or more environments. */
     environmentLabelOf?: (thread: TThread) => string | null;
@@ -450,39 +539,37 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
     (thread) =>
       thread.archivedAt === null &&
       !isShownUnderParent(
-        { environmentId: thread.environmentId, threadId: thread.id },
+        {
+          threadId: thread.id,
+        },
         thread.lineage,
         delegatedUnderParent,
       ),
   );
-
   return visibleThreads.map((thread) => {
-    const projectTitle = input.projectByKey.get(
-      `${thread.environmentId}:${thread.projectId}`,
-    )?.title;
+    const projectTitle = input.projectByKey.get(`${thread.projectId}`)?.title;
     const descriptionParts: string[] = [];
-
     if (projectTitle) {
       descriptionParts.push(projectTitle);
     }
-    const isCurrent =
-      thread.id === input.activeThread?.id &&
-      thread.environmentId === input.activeThread.environmentId;
+    const isCurrent = thread.id === input.activeThread?.id;
     if (isCurrent) {
       descriptionParts.push(resolve(msg("Current thread")));
     }
-
     const leadingContent = input.renderLeadingContent?.(thread);
     const trailingContent = input.renderTrailingContent?.(thread);
     const description = input.renderDescription
-      ? input.renderDescription(thread, { projectTitle })
+      ? input.renderDescription(thread, {
+          projectTitle,
+        })
       : descriptionParts.join(` · `);
-
     return Object.assign(
       {
         kind: "action" as const,
-        value: `thread:${thread.environmentId}:${thread.id}`,
-        threadRef: { environmentId: thread.environmentId, threadId: thread.id },
+        value: `thread:${thread.id}`,
+        threadRef: {
+          threadId: thread.id,
+        },
         searchTerms: [thread.title],
         threadSearch: threadSearchSubject(
           {
@@ -491,7 +578,6 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
             opens: thread.opens ?? null,
           },
           projectTitle,
-          input.environmentLabelOf?.(thread),
         ),
         title: thread.title,
         description,
@@ -502,10 +588,22 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
         ),
         icon: input.icon,
       },
-      leadingContent ? { titleLeadingContent: leadingContent } : {},
-      trailingContent ? { titleTrailingContent: trailingContent } : {},
+      leadingContent
+        ? {
+            titleLeadingContent: leadingContent,
+          }
+        : {},
+      trailingContent
+        ? {
+            titleTrailingContent: trailingContent,
+          }
+        : {},
       // Last in its group: picking the thread already open does nothing.
-      isCurrent ? { secondary: true } : {},
+      isCurrent
+        ? {
+            secondary: true,
+          }
+        : {},
       {
         run: async () => {
           await input.runThread(thread);
@@ -514,14 +612,14 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
     );
   });
 }
-
 type PaletteItem = CommandPaletteActionItem | CommandPaletteSubmenuItem;
-
 function rankPaletteItem(
   item: PaletteItem,
   normalizedQuery: string,
   now: number,
-  options: { readonly typos: boolean },
+  options: {
+    readonly typos: boolean;
+  },
 ): {
   readonly score: number;
   readonly quality: number;
@@ -535,14 +633,20 @@ function rankPaletteItem(
   const match = scorePaletteItem(item, normalizedQuery, now, options);
   // A row listed last in its group (a keybinding setting, the open thread)
   // does not decide where the group sits.
-  return match && item.secondary ? { ...match, groupQuality: 0 } : match;
+  return match && item.secondary
+    ? {
+        ...match,
+        groupQuality: 0,
+      }
+    : match;
 }
-
 function scorePaletteItem(
   item: PaletteItem,
   normalizedQuery: string,
   now: number,
-  options: { readonly typos: boolean },
+  options: {
+    readonly typos: boolean;
+  },
 ) {
   if (item.threadSearch) return scoreThreadSearch(normalizedQuery, item.threadSearch, now, options);
   // The title names the item; search terms are keywords. Ranges index the
@@ -553,7 +657,15 @@ function scorePaletteItem(
       ? [name, ...item.searchTerms]
       : item.searchTerms;
   const match = scoreSearchTerms(normalizedQuery, terms, options);
-  return match && (item.title === terms[0] ? match : { ...match, ranges: [] });
+  return (
+    match &&
+    (item.title === terms[0]
+      ? match
+      : {
+          ...match,
+          ranges: [],
+        })
+  );
 }
 
 /**
@@ -592,25 +704,21 @@ export function filterCommandPaletteGroups(
       resolve,
     );
   }
-
   const isActionsFilter = input.query.startsWith(">");
   const searchQuery = isActionsFilter ? input.query.slice(1) : input.query;
   const normalizedQuery = foldSearchQuery(searchQuery);
-
   if (normalizedQuery.length === 0) {
     if (isActionsFilter) {
       return input.activeGroups.filter((group) => group.value === "actions");
     }
     return [...input.activeGroups];
   }
-
   let baseGroups = [...input.activeGroups];
   if (isActionsFilter) {
     baseGroups = baseGroups.filter((group) => group.value === "actions");
   } else if (!input.isInSubmenu) {
     baseGroups = baseGroups.filter((group) => group.value !== "recent-threads");
   }
-
   const searchableGroups = [...baseGroups];
   const searchesEverything = !input.isInSubmenu && !isActionsFilter;
   // On equal match classes, groups keep this order: threads, what people search
@@ -645,10 +753,12 @@ export function filterCommandPaletteGroups(
       });
     }
   }
-
   const now = input.now ?? Date.now();
   const ranked = rankSearchGroups(
-    searchableGroups.map((group) => ({ group, items: group.items })),
+    searchableGroups.map((group) => ({
+      group,
+      items: group.items,
+    })),
     (item, options) => rankPaletteItem(item, normalizedQuery, now, options),
   );
   const threadsMatch = ranked.some(({ group }) => group.value === "threads-search");
@@ -671,11 +781,19 @@ export function filterCommandPaletteGroups(
         if (match.ranges.length > 0) return item;
         // Built only for the rows shown.
         const matchHint = match.explain?.();
-        return matchHint ? { ...item, matchHint } : item;
+        return matchHint
+          ? {
+              ...item,
+              matchHint,
+            }
+          : item;
       });
-    return { value: group.value, label: group.label, items };
+    return {
+      value: group.value,
+      label: group.label,
+      items,
+    };
   });
-
   if (!searchesEverything) return groups;
   const listed = new Set(groups.flatMap((group) => group.items.map((item) => item.value)));
   // The items arrive cut to what the palette shows; see `nextShownOrder`.
@@ -684,7 +802,11 @@ export function filterCommandPaletteGroups(
     ? groups
     : [
         ...groups,
-        { value: "threads-messages", label: resolve(msg("In messages")), items: messageItems },
+        {
+          value: "threads-messages",
+          label: resolve(msg("In messages")),
+          items: messageItems,
+        },
       ];
 }
 
@@ -711,12 +833,17 @@ export function buildNestedSearchItems(
         if (topLevelNames.has(title)) return [];
         const { searchTitle: _searchTitle, ...rest } = child;
         // Only the combined title: child keywords like "theme" would list every theme.
-        return [{ ...rest, title, searchTerms: [title] }];
+        return [
+          {
+            ...rest,
+            title,
+            searchTerms: [title],
+          },
+        ];
       }),
     );
   });
 }
-
 export function buildBrowseGroups(
   input: {
     browseEntries: ReadonlyArray<FilesystemBrowseEntry>;
@@ -730,7 +857,6 @@ export function buildBrowseGroups(
   resolve: MessageResolver = m,
 ): CommandPaletteGroup[] {
   const items: CommandPaletteActionItem[] = [];
-
   if (input.canBrowseUp) {
     items.push({
       kind: "action",
@@ -744,7 +870,6 @@ export function buildBrowseGroups(
       },
     });
   }
-
   for (const entry of input.browseEntries) {
     items.push({
       kind: "action",
@@ -758,10 +883,14 @@ export function buildBrowseGroups(
       },
     });
   }
-
-  return [{ value: "directories", label: resolve(msg("Directories")), items }];
+  return [
+    {
+      value: "directories",
+      label: resolve(msg("Directories")),
+      items,
+    },
+  ];
 }
-
 export function filterPinnedBrowseEntries(input: {
   browseEntries: ReadonlyArray<FilesystemBrowseEntry>;
   filterQuery: string;
@@ -783,9 +912,11 @@ export function filterPinnedBrowseEntries(input: {
       ? (input.browseEntries.find((entry) => namesMatch(entry.name, input.filterQuery)) ??
         (normalizedMatches.length === 1 ? normalizedMatches[0] : null))
       : null;
-  return { visibleEntries, exactEntry };
+  return {
+    visibleEntries,
+    exactEntry,
+  };
 }
-
 export function getCommandPaletteMode(input: {
   currentView: CommandPaletteView | null;
   isBrowsing: boolean;
@@ -795,7 +926,6 @@ export function getCommandPaletteMode(input: {
   }
   return input.isBrowsing ? "root-browse" : "root";
 }
-
 export function buildRootGroups(
   input: {
     actionItems: ReadonlyArray<CommandPaletteActionItem | CommandPaletteSubmenuItem>;
@@ -805,7 +935,11 @@ export function buildRootGroups(
 ): CommandPaletteGroup[] {
   const groups: CommandPaletteGroup[] = [];
   if (input.actionItems.length > 0) {
-    groups.push({ value: "actions", label: resolve(msg("Actions")), items: input.actionItems });
+    groups.push({
+      value: "actions",
+      label: resolve(msg("Actions")),
+      items: input.actionItems,
+    });
   }
   if (input.recentThreadItems.length > 0) {
     groups.push({
@@ -816,7 +950,6 @@ export function buildRootGroups(
   }
   return groups;
 }
-
 export function getCommandPaletteInputPlaceholder(
   mode: CommandPaletteMode,
   resolve: MessageResolver = m,
@@ -832,7 +965,6 @@ export function getCommandPaletteInputPlaceholder(
       return resolve(msg("Enter path (e.g. ~/projects/my-app)"));
   }
 }
-
 export function getEnvironmentBrowsePlatform(os: string | null | undefined): string {
   if (os === "windows") {
     return "Win32";
@@ -845,42 +977,22 @@ export function getEnvironmentBrowsePlatform(os: string | null | undefined): str
   }
   return typeof navigator === "undefined" ? "" : navigator.platform;
 }
-
-export interface AddProjectEnvironmentOption {
-  readonly environmentId: EnvironmentId;
-  readonly label: string;
-  readonly machine: EnvironmentMachineKind;
-  readonly isPrimary: boolean;
-  readonly isConnected: boolean;
-  readonly status: string;
-}
-
-export function errorMessage(error: unknown, resolve: MessageResolver = m): string {
-  return (
-    (error instanceof Error ? errorDisplayMessage(error, resolve) : null) ??
-    resolve(msg("An error occurred."))
-  );
-}
-
 const OVERLAY_MODE_BY_COMMAND = {
   "commandPalette.toggle": "command",
   "filePicker.toggle": "files",
   "projectSearch.toggle": "content",
 } as const satisfies Partial<Record<string, SearchOverlayMode>>;
-
 export function overlayModeForCommand(command: string | null): SearchOverlayMode | null {
   if (command === null) return null;
   return command in OVERLAY_MODE_BY_COMMAND
     ? OVERLAY_MODE_BY_COMMAND[command as keyof typeof OVERLAY_MODE_BY_COMMAND]
     : null;
 }
-
 export function resolveCommandPaletteProject<TProject>(
   projects: ReadonlyMap<string, TProject>,
-  environmentId: EnvironmentId | null,
   projectId: ProjectId | null,
 ) {
-  return environmentId && projectId ? projects.get(`${environmentId}:${projectId}`) : undefined;
+  return projectId ? projects.get(`${projectId}`) : undefined;
 }
 
 /**

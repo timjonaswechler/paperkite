@@ -33,7 +33,10 @@ vi.mock("../hooks/useSettings", async (original) => ({
   useUpdateEnvironmentSettings: () => () => undefined,
 }));
 vi.mock("../hooks/useScratchProject", () => ({
-  useScratchProject: () => ({ scratchEnvironmentId: () => null }),
+  useScratchProject: () => ({
+    scratchWorkspaceRootFor: () => "/workspace/scratch",
+    startScratchThread: async () => undefined,
+  }),
 }));
 vi.mock("../hooks/useHandleNewThread", () => ({
   useHandleNewThread: () => ({
@@ -44,7 +47,6 @@ vi.mock("../hooks/useHandleNewThread", () => ({
   }),
   useNewThreadHandler: () => async () => undefined,
 }));
-vi.mock("../connection/useDesktopLocalBootstraps", () => ({ useDesktopLocalBootstraps: () => [] }));
 vi.mock("../state/use-atom-command", () => ({
   useAtomCommand: () => async () => ({ _tag: "Success", value: { projectId: "project-cloned" } }),
 }));
@@ -52,29 +54,31 @@ vi.mock("../state/use-atom-query-runner", () => ({
   // Doubles as the add-project folder scan, which finds nothing to track.
   useAtomQueryRunner: () => async () => ({ _tag: "Success", value: { folders: [] } }),
 }));
-vi.mock("../state/environments", async (original) => ({
-  ...(await original<typeof import("../state/environments")>()),
-  useEnvironments: () => ({
-    environments: [
-      {
-        environmentId: "local",
-        label: "Local",
-        connection: { phase: "connected" },
-        entry: { target: { _tag: "PrimaryConnectionTarget" } },
-        serverConfig: {
-          environment: {
-            platform: { os: "linux" },
-            capabilities: { projectCloneTracking: true, git: scopes.git },
-          },
-          settings: { addProjectBaseDirectory: "/workspace/" },
-          newProjectsRoot: "/workspace/",
-        },
+vi.mock("../state/environments", async (original) => {
+  const localServer = () => ({
+    environmentId: "local",
+    label: "Local",
+    connection: { phase: "connected" },
+    entry: { target: { _tag: "PrimaryConnectionTarget" } },
+    serverConfig: {
+      environment: {
+        platform: { os: "linux" },
+        capabilities: { projectCloneTracking: true, git: scopes.git },
       },
-    ],
-  }),
-  usePrimaryEnvironmentId: () => "local",
-  useEnvironmentProviders: () => new Map(),
-}));
+      settings: { addProjectBaseDirectory: "/workspace/" },
+      newProjectsRoot: "/workspace/",
+    },
+  });
+  return {
+    ...(await original<typeof import("../state/environments")>()),
+    useEnvironments: () => ({ environments: [localServer()] }),
+    usePrimaryEnvironment: localServer,
+    usePrimaryEnvironmentId: () => "local",
+    readPrimaryEnvironmentId: () => "local",
+    readEnvironment: localServer,
+    useEnvironmentProviders: () => new Map(),
+  };
+});
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
   useProjects: () => [],
@@ -97,7 +101,7 @@ vi.mock("../state/queries", async (original) => ({
 vi.mock("../state/session", async (original) => ({
   ...(await original<typeof import("../state/session")>()),
   useEnvironmentScope: (_environmentId: unknown, scope: string) => scope !== scopes.denied,
-  readEnvironmentScope: () => true,
+  readEnvironmentScope: (_environmentId: unknown, scope: string) => scope !== scopes.denied,
 }));
 vi.mock("../state/filesystem", async (original) => ({
   ...(await original<typeof import("../state/filesystem")>()),
@@ -170,6 +174,10 @@ it.each([
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
     await act(() => openCommandPalette({ open: "add-project" }));
     await page.getByText(source, { exact: true }).click();
+    if (deniedScope) {
+      await expect.element(page.getByRole("combobox")).toHaveAttribute("placeholder", "Search...");
+      return;
+    }
     if (keys) await userEvent.keyboard(keys);
     await expect.element(page.getByRole("combobox")).toHaveAccessibleDescription(description);
   },

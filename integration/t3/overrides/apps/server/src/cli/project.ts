@@ -1,5 +1,4 @@
 import {
-  AuthStandardClientScopes,
   CommandId,
   EnvironmentHttpCommonError,
   PROJECT_TRACKED_FOLDERS_MAX,
@@ -22,11 +21,10 @@ import * as Schema from "effect/Schema";
 import { Argument, Command, Flag, GlobalFlag } from "effect/cli";
 import { FetchHttpClient, HttpClient, HttpClientError } from "effect/http";
 
-import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 
 import * as ServerConfig from "../config.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as SqlitePersistence from "../persistence/ProductSqlite.ts";
 import type * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
@@ -38,7 +36,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { type CliAuthLocationFlags, projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
-import * as RunningServer from "./runningServer.ts";
+import * as RunningServer from "../paperkite/RunningServer.ts";
 
 type ProjectMutationTarget = {
   readonly id: ProjectId;
@@ -50,105 +48,105 @@ type ProjectCliDispatchCommand = ProjectMutation;
 
 const isEnvironmentHttpCommonError = Schema.is(EnvironmentHttpCommonError);
 
-export class ProjectCommandIdGenerationError extends Schema.TaggedError<ProjectCommandIdGenerationError>()(
-  "ProjectCommandIdGenerationError",
-  {
-    operation: Schema.Literal("generateProjectCommandId"),
-    cause: Schema.Defect(),
-  },
-) {
+export class ProjectCommandIdGenerationError extends Schema.TaggedError<
+  ProjectCommandIdGenerationError,
+  { readonly brand: unique symbol }
+>()("ProjectCommandIdGenerationError", {
+  operation: Schema.Literal("generateProjectCommandId"),
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return "Failed to generate a project command identifier.";
   }
 }
 
-export class ProjectLiveServerDeclaredResponseError extends Schema.TaggedError<ProjectLiveServerDeclaredResponseError>()(
-  "ProjectLiveServerDeclaredResponseError",
-  {
-    operation: Schema.Literal("callLiveServer"),
-    code: Schema.String,
-    traceId: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {
+export class ProjectLiveServerDeclaredResponseError extends Schema.TaggedError<
+  ProjectLiveServerDeclaredResponseError,
+  { readonly brand: unique symbol }
+>()("ProjectLiveServerDeclaredResponseError", {
+  operation: Schema.Literal("callLiveServer"),
+  code: Schema.String,
+  traceId: Schema.String,
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return `Server request failed (${this.code}, trace ${this.traceId}).`;
   }
 }
 
-export class ProjectLiveServerUndeclaredStatusError extends Schema.TaggedError<ProjectLiveServerUndeclaredStatusError>()(
-  "ProjectLiveServerUndeclaredStatusError",
-  {
-    operation: Schema.Literal("callLiveServer"),
-    status: Schema.Int,
-    cause: Schema.Defect(),
-  },
-) {
+export class ProjectLiveServerUndeclaredStatusError extends Schema.TaggedError<
+  ProjectLiveServerUndeclaredStatusError,
+  { readonly brand: unique symbol }
+>()("ProjectLiveServerUndeclaredStatusError", {
+  operation: Schema.Literal("callLiveServer"),
+  status: Schema.Int,
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return `Server request failed with undeclared status ${this.status}.`;
   }
 }
 
-export class ProjectTitleEmptyError extends Schema.TaggedError<ProjectTitleEmptyError>()(
-  "ProjectTitleEmptyError",
-  {
-    operation: Schema.Literal("validateProjectTitle"),
-    title: Schema.String,
-  },
-) {
+export class ProjectTitleEmptyError extends Schema.TaggedError<
+  ProjectTitleEmptyError,
+  { readonly brand: unique symbol }
+>()("ProjectTitleEmptyError", {
+  operation: Schema.Literal("validateProjectTitle"),
+  title: Schema.String,
+}) {
   override get message(): string {
     return "Project title cannot be empty.";
   }
 }
 
-export class ProjectIdentifierEmptyError extends Schema.TaggedError<ProjectIdentifierEmptyError>()(
-  "ProjectIdentifierEmptyError",
-  {
-    operation: Schema.Literal("resolveProjectTarget"),
-    identifier: Schema.String,
-  },
-) {
+export class ProjectIdentifierEmptyError extends Schema.TaggedError<
+  ProjectIdentifierEmptyError,
+  { readonly brand: unique symbol }
+>()("ProjectIdentifierEmptyError", {
+  operation: Schema.Literal("resolveProjectTarget"),
+  identifier: Schema.String,
+}) {
   override get message(): string {
     return "Project identifier cannot be empty.";
   }
 }
 
-export class ProjectNotFoundError extends Schema.TaggedError<ProjectNotFoundError>()(
-  "ProjectNotFoundError",
-  {
-    operation: Schema.Literal("resolveProjectTarget"),
-    identifier: Schema.String,
-    normalizedWorkspaceRoot: Schema.optional(Schema.String),
-    activeProjectCount: Schema.Number,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
+export class ProjectNotFoundError extends Schema.TaggedError<
+  ProjectNotFoundError,
+  { readonly brand: unique symbol }
+>()("ProjectNotFoundError", {
+  operation: Schema.Literal("resolveProjectTarget"),
+  identifier: Schema.String,
+  normalizedWorkspaceRoot: Schema.optional(Schema.String),
+  activeProjectCount: Schema.Number,
+  cause: Schema.optional(Schema.Defect()),
+}) {
   override get message(): string {
     return `No active project found for '${this.identifier}'.`;
   }
 }
 
-export class ProjectAlreadyExistsError extends Schema.TaggedError<ProjectAlreadyExistsError>()(
-  "ProjectAlreadyExistsError",
-  {
-    operation: Schema.Literal("addProject"),
-    projectId: ProjectId,
-    workspaceRoot: Schema.String,
-  },
-) {
+export class ProjectAlreadyExistsError extends Schema.TaggedError<
+  ProjectAlreadyExistsError,
+  { readonly brand: unique symbol }
+>()("ProjectAlreadyExistsError", {
+  operation: Schema.Literal("addProject"),
+  projectId: ProjectId,
+  workspaceRoot: Schema.String,
+}) {
   override get message(): string {
     return `An active project already exists for '${this.workspaceRoot}'.`;
   }
 }
 
-export class ProjectTooManyTrackedFoldersError extends Schema.TaggedError<ProjectTooManyTrackedFoldersError>()(
-  "ProjectTooManyTrackedFoldersError",
-  {
-    operation: Schema.Literal("addProject"),
-    count: Schema.Number,
-    max: Schema.Number,
-  },
-) {
+export class ProjectTooManyTrackedFoldersError extends Schema.TaggedError<
+  ProjectTooManyTrackedFoldersError,
+  { readonly brand: unique symbol }
+>()("ProjectTooManyTrackedFoldersError", {
+  operation: Schema.Literal("addProject"),
+  count: Schema.Number,
+  max: Schema.Number,
+}) {
   override get message(): string {
     return `--track names ${this.count} folders, but a project tracks at most ${this.max}.`;
   }
@@ -323,7 +321,6 @@ const runProjectMutation = Effect.fn("runProjectMutation")(function* (
 
   return yield* Effect.gen(function* () {
     const output = yield* RunningServer.changeState({
-      scopes: AuthStandardClientScopes,
       viaServer: Effect.fn("project.viaServer")(function* (client) {
         return yield* run({
           snapshot: yield* client.projects.snapshot({ headers: {} }),
@@ -357,7 +354,7 @@ const runProjectMutation = Effect.fn("runProjectMutation")(function* (
   }).pipe(
     Effect.scoped,
     Effect.provide(
-      Layer.mergeAll(EnvironmentAuth.layerRuntime, WorkspacePaths.layer).pipe(
+      WorkspacePaths.layer.pipe(
         Layer.provideMerge(FetchHttpClient.layer),
         Layer.provideMerge(ServerConfig.layer(config)),
         Layer.provide(Layer.succeed(References.MinimumLogLevel, minimumLogLevel)),

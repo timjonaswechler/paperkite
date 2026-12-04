@@ -8,6 +8,8 @@ import * as NodeTest from "node:test";
 
 import {
   applyOverlay,
+  assertIndexMatchesWorkingTree,
+  installHooks,
   isolatedEnvironment,
   planOverlay,
   planUpstreamUpdate,
@@ -49,6 +51,291 @@ function fixture(t) {
 
 const empty = () => ({ additions: [], overrides: [] });
 
+NodeTest.test(
+  "pre-commit rejects partial staging and untracked inputs without changing either",
+  (t) => {
+    const f = fixture(t);
+    const gitAt = (...args) =>
+      NodeChildProcess.execFileSync("git", ["-C", f.project, ...args], { encoding: "utf8" });
+    gitAt("init", "--quiet");
+    f.write(f.project, "entry.ts", "staged source\n");
+    gitAt("add", "entry.ts");
+    const index = assertIndexMatchesWorkingTree(f.project);
+    f.write(f.project, "entry.ts", "unstaged source that could mask a bad staged version\n");
+    NodeAssert.throws(() => assertIndexMatchesWorkingTree(f.project), /match the index/);
+    NodeAssert.equal(gitAt("ls-files", "--stage", "-z"), index);
+    NodeAssert.equal(
+      NodeFS.readFileSync(NodePath.join(f.project, "entry.ts"), "utf8"),
+      "unstaged source that could mask a bad staged version\n",
+    );
+    gitAt("add", "entry.ts");
+    f.write(f.project, "not-yet-staged.ts", "untracked source\n");
+    NodeAssert.throws(() => assertIndexMatchesWorkingTree(f.project), /match the index/);
+    gitAt("add", "not-yet-staged.ts");
+    NodeAssert.equal(assertIndexMatchesWorkingTree(f.project), gitAt("ls-files", "--stage", "-z"));
+  },
+);
+
+NodeTest.test(
+  "owned hooks use the configured runtime and preserve custom hook configuration",
+  (t) => {
+    const f = fixture(t);
+    const gitAt = (...args) =>
+      NodeChildProcess.execFileSync("git", ["-C", f.project, ...args], { encoding: "utf8" }).trim();
+    gitAt("init", "--quiet");
+    const hook = NodePath.join(f.project, "tooling/hooks/pre-commit");
+    NodeFS.mkdirSync(NodePath.dirname(hook), { recursive: true });
+    NodeFS.copyFileSync(new URL("./hooks/pre-commit", import.meta.url), hook);
+    NodeFS.chmodSync(hook, 0o755);
+    f.write(
+      f.project,
+      "tooling/bootstrap.mjs",
+      'process.stdout.write(process.argv[2] + "\\n"); process.exitCode = 7;\n',
+    );
+    installHooks(f.project, process.execPath, "/synthetic/pnpm/bin/pnpm");
+    NodeAssert.equal(gitAt("config", "--local", "--get", "core.hooksPath"), "tooling/hooks");
+    const result = NodeChildProcess.spawnSync(hook, { cwd: f.project, encoding: "utf8" });
+    NodeAssert.equal(result.status, 7);
+    NodeAssert.equal(result.stdout, "pre-commit\n");
+    gitAt("config", "--local", "core.hooksPath", "custom-hooks");
+    NodeAssert.throws(
+      () => installHooks(f.project, process.execPath, "/different/pnpm"),
+      /custom hooks/,
+    );
+    NodeAssert.equal(gitAt("config", "--local", "--get", "core.hooksPath"), "custom-hooks");
+    NodeAssert.equal(
+      gitAt("config", "--local", "--get", "paperkite.pnpm"),
+      "/synthetic/pnpm/bin/pnpm",
+    );
+    gitAt("config", "--local", "core.hooksPath", ".build/t3/.vite-hooks/_");
+    NodeFS.chmodSync(hook, 0o644);
+    NodeAssert.throws(() => installHooks(f.project, process.execPath, "/different/pnpm"));
+    NodeAssert.equal(
+      gitAt("config", "--local", "--get", "core.hooksPath"),
+      ".build/t3/.vite-hooks/_",
+    );
+  },
+);
+
+NodeTest.test(
+  "setup restores the owned hook after native prepare, including failed installs",
+  (t) => {
+    const f = fixture(t);
+    const gitAt = (cwd, ...args) =>
+      NodeChildProcess.execFileSync("git", ["-C", cwd, ...args], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+    const manifest = { engines: { node: process.versions.node }, packageManager: "pnpm@12.14.0" };
+    gitAt(f.upstream, "init", "--quiet");
+    f.write(f.upstream, "package.json", JSON.stringify(manifest));
+    gitAt(f.upstream, "add", ".");
+    gitAt(
+      f.upstream,
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      "fixture",
+    );
+    const pin = gitAt(f.upstream, "rev-parse", "HEAD");
+    NodeFS.mkdirSync(NodePath.join(f.project, "vendor"));
+    NodeChildProcess.execFileSync("git", [
+      "clone",
+      "--quiet",
+      "--no-hardlinks",
+      f.upstream,
+      NodePath.join(f.project, "vendor/t3"),
+    ]);
+    gitAt(f.project, "init", "--quiet");
+    gitAt(f.project, "update-index", "--add", "--cacheinfo", `160000,${pin},vendor/t3`);
+    f.write(f.project, "package.json", JSON.stringify(manifest));
+    f.write(
+      f.project,
+      "integration/t3/upstream.json",
+      JSON.stringify({ commit: pin, repository: f.upstream }),
+    );
+    f.write(f.project, "integration/t3/composition.json", JSON.stringify(empty()));
+    NodeFS.mkdirSync(NodePath.join(f.project, "tooling"));
+    NodeFS.copyFileSync(
+      new URL("./bootstrap.mjs", import.meta.url),
+      NodePath.join(f.project, "tooling/bootstrap.mjs"),
+    );
+    const hook = NodePath.join(f.project, "tooling/hooks/pre-commit");
+    NodeFS.mkdirSync(NodePath.dirname(hook));
+    NodeFS.copyFileSync(new URL("./hooks/pre-commit", import.meta.url), hook);
+    NodeFS.chmodSync(hook, 0o755);
+    const bin = NodePath.join(f.root, "bin");
+    NodeFS.mkdirSync(bin);
+    const pnpm = NodePath.join(bin, "pnpm");
+    f.write(
+      bin,
+      "pnpm",
+      `#!${process.execPath}\nimport { execFileSync } from "node:child_process";\nif (process.argv[2] === "--version") console.log("12.14.0");\nelse { execFileSync("git", ["config", "--local", "core.hooksPath", ".build/t3/.vite-hooks/_"]); process.exitCode = Number(process.env.FIXTURE_INSTALL_EXIT); }\n`,
+    );
+    NodeFS.chmodSync(pnpm, 0o755);
+    for (const code of [0, 7]) {
+      const result = NodeChildProcess.spawnSync(
+        process.execPath,
+        ["tooling/bootstrap.mjs", "setup"],
+        {
+          cwd: f.project,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            PATH: `${bin}${NodePath.delimiter}${process.env.PATH}`,
+            FIXTURE_INSTALL_EXIT: String(code),
+          },
+        },
+      );
+      NodeAssert.equal(result.status === 0, code === 0, result.stderr);
+      NodeAssert.equal(
+        gitAt(f.project, "config", "--local", "--get", "core.hooksPath"),
+        "tooling/hooks",
+      );
+      NodeAssert.equal(
+        gitAt(f.project, "config", "--local", "--get", "paperkite.node"),
+        process.execPath,
+      );
+      NodeAssert.equal(gitAt(f.project, "config", "--local", "--get", "paperkite.pnpm"), pnpm);
+    }
+  },
+);
+
+function hookContextFixture(t) {
+  const f = fixture(t);
+  const gitAt = (cwd, args, env = process.env) =>
+    NodeChildProcess.execFileSync("git", ["-C", cwd, ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env,
+    }).trim();
+  gitAt(f.project, ["init", "--quiet"]);
+  const vendor = NodePath.join(f.project, "vendor/t3");
+  NodeFS.mkdirSync(vendor, { recursive: true });
+  gitAt(vendor, ["init", "--quiet", "--separate-git-dir", NodePath.join(f.root, "vendor-git")]);
+  const manifest = { engines: { node: process.versions.node }, packageManager: "pnpm@12.14.0" };
+  f.write(vendor, "package.json", JSON.stringify(manifest));
+  f.write(vendor, "entry.ts", "clean vendor fixture\n");
+  gitAt(vendor, ["add", "package.json", "entry.ts"]);
+  gitAt(vendor, [
+    "-c",
+    "user.name=Synthetic Hook Fixture",
+    "-c",
+    "user.email=hook-fixture@example.invalid",
+    "commit",
+    "--quiet",
+    "-m",
+    "synthetic vendor",
+  ]);
+  gitAt(vendor, ["remote", "add", "origin", f.upstream]);
+  const pin = gitAt(vendor, ["rev-parse", "HEAD"]);
+  f.write(f.project, "package.json", JSON.stringify(manifest));
+  f.write(
+    f.project,
+    "integration/t3/upstream.json",
+    JSON.stringify({ commit: pin, repository: f.upstream }),
+  );
+  NodeFS.mkdirSync(NodePath.join(f.project, "tooling"));
+  NodeFS.copyFileSync(
+    new URL("./bootstrap.mjs", import.meta.url),
+    NodePath.join(f.project, "tooling/bootstrap.mjs"),
+  );
+  gitAt(f.project, ["update-index", "--add", "--cacheinfo", `160000,${pin},vendor/t3`]);
+  gitAt(f.project, ["add", "package.json", "integration", "tooling"]);
+  f.write(
+    f.project,
+    ".git/hooks/pre-commit",
+    `#!/bin/sh\nexec "${process.execPath}" tooling/bootstrap.mjs verify\n`,
+  );
+  NodeFS.chmodSync(NodePath.join(f.project, ".git/hooks/pre-commit"), 0o755);
+  return { ...f, vendor, gitAt, pin };
+}
+
+NodeTest.test(
+  "foreign Git checks isolate hook context and still reject dirty, wrong-pin and broken vendors",
+  (t) => {
+    const f = hookContextFixture(t);
+    NodeAssert.equal(NodeFS.statSync(NodePath.join(f.vendor, ".git")).isFile(), true);
+    NodeAssert.equal(f.gitAt(f.vendor, ["status", "--porcelain", "--untracked-files=all"]), "");
+    const hook = (context = {}) =>
+      NodeChildProcess.spawnSync("git", ["hook", "run", "pre-commit"], {
+        cwd: f.project,
+        encoding: "utf8",
+        env: { ...process.env, GIT_INDEX_FILE: ".git/index", ...context },
+      });
+    const clean = hook();
+    NodeAssert.equal(clean.status, 0, clean.stderr);
+    const context = { GIT_DIR: NodePath.join(f.project, ".git"), GIT_WORK_TREE: f.project };
+    NodeAssert.equal(hook(context).status, 0);
+    f.write(f.vendor, "entry.ts", "dirty tracked vendor fixture\n");
+    const dirty = hook(context);
+    NodeAssert.equal(dirty.status, 1);
+    NodeAssert.match(dirty.stderr, /T3 source is modified/);
+    f.write(f.vendor, "entry.ts", "clean vendor fixture\n");
+    f.write(f.vendor, "unexpected.ts", "untracked vendor fixture\n");
+    const untracked = hook();
+    NodeAssert.equal(untracked.status, 1);
+    NodeAssert.match(untracked.stderr, /T3 source is modified/);
+    NodeFS.rmSync(NodePath.join(f.vendor, "unexpected.ts"));
+    f.gitAt(f.project, ["update-index", "--cacheinfo", `160000,${"1".repeat(40)},vendor/t3`]);
+    const wrongPin = hook();
+    NodeAssert.equal(wrongPin.status, 1);
+    NodeAssert.match(wrongPin.stderr, /matching vendor\/t3 gitlink/);
+    f.gitAt(f.project, ["update-index", "--cacheinfo", `160000,${f.pin},vendor/t3`]);
+    const pointer = NodePath.join(f.vendor, ".git");
+    NodeFS.writeFileSync(pointer, `gitdir: ${NodePath.join(f.root, "missing-git-directory")}\n`);
+    const broken = hook();
+    NodeAssert.equal(broken.status, 1);
+    NodeAssert.match(broken.stderr, /not a git repository/i);
+  },
+);
+
+NodeTest.test(
+  "root staged checks and gitlink validation retain the hook's alternate index",
+  (t) => {
+    const f = hookContextFixture(t);
+    const alternate = NodePath.join(f.project, ".git/alternate-index");
+    NodeFS.copyFileSync(NodePath.join(f.project, ".git/index"), alternate);
+    const env = { ...process.env, GIT_INDEX_FILE: alternate };
+    f.write(
+      f.project,
+      "package.json",
+      `${NodeFS.readFileSync(NodePath.join(f.project, "package.json"), "utf8")}\n`,
+    );
+    f.gitAt(f.project, ["add", "package.json"], env);
+    const indexCheck = (environment) =>
+      NodeChildProcess.spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          'import { assertIndexMatchesWorkingTree } from "./tooling/bootstrap.mjs"; assertIndexMatchesWorkingTree(process.cwd());',
+        ],
+        { cwd: f.project, encoding: "utf8", env: environment },
+      );
+    NodeAssert.equal(indexCheck(env).status, 0);
+    const defaultIndex = indexCheck(process.env);
+    NodeAssert.notEqual(defaultIndex.status, 0);
+    NodeAssert.match(defaultIndex.stderr, /match the index/);
+    f.gitAt(f.project, ["update-index", "--cacheinfo", `160000,${"1".repeat(40)},vendor/t3`]);
+    const verify = (environment) =>
+      NodeChildProcess.spawnSync("git", ["hook", "run", "pre-commit"], {
+        cwd: f.project,
+        encoding: "utf8",
+        env: environment,
+      });
+    const validAlternate = verify(env);
+    NodeAssert.equal(validAlternate.status, 0, validAlternate.stderr);
+    const invalidDefault = verify(process.env);
+    NodeAssert.equal(invalidDefault.status, 1);
+    NodeAssert.match(invalidDefault.stderr, /matching vendor\/t3 gitlink/);
+  },
+);
+
 function updateFixture(t, next) {
   const f = fixture(t);
   const git = (...args) =>
@@ -74,6 +361,7 @@ function updateFixture(t, next) {
   git("init", "--quiet");
   f.write(f.upstream, "entry.ts", base);
   f.write(f.upstream, "native.ts", "native-v1\n");
+  f.write(f.upstream, "retired.ts", "retired native module\n");
   const from = commit();
   for (const [file, text] of Object.entries(next)) {
     if (text === null) NodeFS.rmSync(NodePath.join(f.upstream, file));
@@ -93,6 +381,16 @@ function updateFixture(t, next) {
         upstreamSha256: NodeCrypto.createHash("sha256").update(base).digest("hex"),
       },
     ],
+    removals: [
+      {
+        target: "retired.ts",
+        reason: "Fixture removed Product feature",
+        upstreamCommit: from,
+        upstreamSha256: NodeCrypto.createHash("sha256")
+          .update("retired native module\n")
+          .digest("hex"),
+      },
+    ],
   };
   return { ...f, from, to, composition, git };
 }
@@ -104,6 +402,9 @@ NodeTest.test("a two-pin proposal merges independent edits without applying them
   });
   const plan = planUpstreamUpdate(f.project, f.upstream, f.composition, f.from, f.to);
   NodeAssert.deepEqual(plan.collisions, []);
+  NodeAssert.equal(plan.removals[0].status, "unchanged-upstream");
+  NodeAssert.equal(plan.removals[0].upstreamCommit, f.to);
+  NodeAssert.equal(plan.removals[0].upstreamSha256, f.composition.removals[0].upstreamSha256);
   NodeAssert.equal(plan.overrides[0].status, "merge-proposal");
   NodeAssert.equal(plan.overrides[0].proposal, "first\npaperkite\nthird\nupstream\nfifth\n");
   NodeAssert.equal(
@@ -138,13 +439,122 @@ NodeTest.test("a two-pin proposal merges independent edits without applying them
   );
 });
 
+NodeTest.test("compose rejects stale override pins before touching managed output", (t) => {
+  const f = fixture(t);
+  const gitAt = (cwd, ...args) =>
+    NodeChildProcess.execFileSync("git", ["-C", cwd, ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  const commit = () => {
+    gitAt(f.upstream, "add", ".");
+    gitAt(
+      f.upstream,
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      "fixture",
+    );
+    return gitAt(f.upstream, "rev-parse", "HEAD");
+  };
+  const manifest = { engines: { node: process.versions.node }, packageManager: "pnpm@12.14.0" };
+  gitAt(f.upstream, "init", "--quiet");
+  f.write(f.upstream, "package.json", JSON.stringify(manifest));
+  f.write(f.upstream, "entry.ts", "unchanged Native source\n");
+  const oldPin = commit();
+  f.write(f.upstream, "version.txt", "another upstream revision\n");
+  const currentPin = commit();
+  const vendor = NodePath.join(f.project, "vendor/t3");
+  NodeFS.mkdirSync(NodePath.dirname(vendor), { recursive: true });
+  NodeChildProcess.execFileSync("git", ["clone", "--quiet", "--no-hardlinks", f.upstream, vendor]);
+  gitAt(f.project, "init", "--quiet");
+  gitAt(f.project, "update-index", "--add", "--cacheinfo", `160000,${currentPin},vendor/t3`);
+  f.write(f.project, "package.json", JSON.stringify(manifest));
+  f.write(
+    f.project,
+    "integration/t3/upstream.json",
+    JSON.stringify({ commit: currentPin, repository: f.upstream }),
+  );
+  f.write(f.project, "replacement.ts", "reviewed integration\n");
+  NodeFS.mkdirSync(NodePath.join(f.project, "tooling"));
+  NodeFS.copyFileSync(
+    new URL("./bootstrap.mjs", import.meta.url),
+    NodePath.join(f.project, "tooling/bootstrap.mjs"),
+  );
+  const marker = JSON.stringify({ commit: currentPin, targets: ["old.ts"], removals: [] });
+  f.write(f.project, ".build/t3/.paperkite-composition.json", marker);
+  f.write(f.project, ".build/t3/old.ts", "previous Product source\n");
+  f.write(f.project, ".build/t3/entry.ts", "previous integration\n");
+  const override = {
+    source: "replacement.ts",
+    target: "entry.ts",
+    reason: "Reviewed current integration",
+    upstreamCommit: currentPin,
+    upstreamSha256: NodeCrypto.createHash("sha256")
+      .update("unchanged Native source\n")
+      .digest("hex"),
+  };
+  const compose = (upstreamCommit) => {
+    f.write(
+      f.project,
+      "integration/t3/composition.json",
+      JSON.stringify({ additions: [], overrides: [{ ...override, upstreamCommit }] }),
+    );
+    return NodeChildProcess.spawnSync(process.execPath, ["tooling/bootstrap.mjs", "compose"], {
+      cwd: f.project,
+      encoding: "utf8",
+    });
+  };
+  for (const pin of [oldPin, "main", undefined]) {
+    const result = compose(pin);
+    NodeAssert.equal(
+      result.status,
+      1,
+      "matching file bytes do not approve a stale or missing review pin",
+    );
+    NodeAssert.match(result.stderr, /Override does not match the current pin/);
+    NodeAssert.equal(
+      NodeFS.readFileSync(NodePath.join(f.project, ".build/t3/old.ts"), "utf8"),
+      "previous Product source\n",
+    );
+    NodeAssert.equal(
+      NodeFS.readFileSync(NodePath.join(f.project, ".build/t3/entry.ts"), "utf8"),
+      "previous integration\n",
+    );
+    NodeAssert.equal(
+      NodeFS.readFileSync(
+        NodePath.join(f.project, ".build/t3/.paperkite-composition.json"),
+        "utf8",
+      ),
+      marker,
+    );
+  }
+  NodeAssert.equal(compose(currentPin).status, 0);
+  NodeAssert.equal(
+    NodeFS.readFileSync(NodePath.join(f.project, ".build/t3/entry.ts"), "utf8"),
+    "reviewed integration\n",
+  );
+  NodeAssert.equal(NodeFS.existsSync(NodePath.join(f.project, ".build/t3/old.ts")), false);
+  NodeAssert.equal(
+    NodeFS.readFileSync(NodePath.join(vendor, "entry.ts"), "utf8"),
+    "unchanged Native source\n",
+  );
+  NodeAssert.equal(gitAt(vendor, "status", "--porcelain"), "");
+});
+
 NodeTest.test("update proposals expose conflicting edits and new upstream collisions", (t) => {
   const f = updateFixture(t, {
     "entry.ts": "first\nupstream\nthird\nfourth\nfifth\n",
     "new.ts": "upstream addition\n",
+    "retired.ts": "changed Native implementation\n",
   });
   const plan = planUpstreamUpdate(f.project, f.upstream, f.composition, f.from, f.to);
   NodeAssert.deepEqual(plan.collisions, ["new.ts"]);
+  NodeAssert.equal(plan.removals[0].status, "review-removal");
   NodeAssert.equal(plan.overrides[0].status, "conflict");
   NodeAssert.match(plan.overrides[0].proposal, /<<<<<<< Paperkite/);
   NodeAssert.match(plan.overrides[0].proposal, /paperkite/);
@@ -153,8 +563,10 @@ NodeTest.test("update proposals expose conflicting edits and new upstream collis
 });
 
 NodeTest.test("removed upstream files and unreviewed base pins cannot be silently adopted", (t) => {
-  const f = updateFixture(t, { "entry.ts": null });
+  const f = updateFixture(t, { "entry.ts": null, "retired.ts": null });
   const plan = planUpstreamUpdate(f.project, f.upstream, f.composition, f.from, f.to);
+  NodeAssert.equal(plan.removals[0].status, "removed-upstream");
+  NodeAssert.equal(plan.removals[0].upstreamSha256, null);
   NodeAssert.equal(plan.overrides[0].status, "removed-upstream");
   NodeAssert.equal(plan.overrides[0].proposal, null);
   const wrongBase = {

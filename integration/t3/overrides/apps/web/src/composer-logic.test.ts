@@ -1,11 +1,11 @@
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import { filterComposerPullRequestMatches } from "@t3tools/shared/composerPullRequestMatches";
-import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@t3tools/contracts";
+import { MessageId, ThreadId, type AssistantCitation } from "@t3tools/contracts/single-server";
 import {
   collectAssistantCitations,
   expandAssistantCitationsForProvider,
   serializeAssistantCitation,
-} from "@t3tools/shared/assistantCitations";
+} from "@t3tools/shared/single-server/assistantCitations";
 import {
   DEFAULT_RESOLVED_KEYBINDINGS,
   compileResolvedKeybindingsConfig,
@@ -37,8 +37,7 @@ const terminalReference = formatTerminalContextReference({
 });
 
 const citation: AssistantCitation = {
-  version: 1,
-  environmentId: EnvironmentId.make("environment-1"),
+  version: 2,
   threadId: ThreadId.make("thread-1"),
   messageId: MessageId.make("message-1"),
   text: "Keep Unicode 👋 and punctuation (here).",
@@ -51,7 +50,6 @@ const citationSource = serializeAssistantCitation(citation).replaceAll("+", "%20
 
 describe("isPathSuggestionCurrent", () => {
   const searchedTarget = {
-    environmentId: EnvironmentId.make("local"),
     cwd: "/repo",
     query: "alpha",
   };
@@ -61,7 +59,6 @@ describe("isPathSuggestionCurrent", () => {
       isPathSuggestionCurrent(
         searchedTarget,
         detectComposerTrigger("@alpha", 6),
-        searchedTarget.environmentId,
         searchedTarget.cwd,
       ),
     ).toBe(true);
@@ -70,17 +67,26 @@ describe("isPathSuggestionCurrent", () => {
   it.each([
     ["query", { ...searchedTarget, query: "beta" }],
     ["cwd", { ...searchedTarget, cwd: "/other-repo" }],
-    ["environment", { ...searchedTarget, environmentId: EnvironmentId.make("remote") }],
   ] as const)("rejects a visible file suggestion after the live %s changes", (_change, current) => {
     const prompt = `@${current.query}`;
     expect(
       isPathSuggestionCurrent(
         searchedTarget,
         detectComposerTrigger(prompt, prompt.length),
-        current.environmentId,
         current.cwd,
       ),
     ).toBe(false);
+  });
+});
+
+describe("path suggestion refusal", () => {
+  const target = { cwd: "/workspace/project", query: "readme" };
+  it("rejects an old suggestion when the workspace or path trigger is absent", () => {
+    expect(isPathSuggestionCurrent(target, detectComposerTrigger("@readme", 7), null)).toBe(false);
+    expect(isPathSuggestionCurrent(target, null, target.cwd)).toBe(false);
+    expect(isPathSuggestionCurrent(target, detectComposerTrigger("/readme", 7), target.cwd)).toBe(
+      false,
+    );
   });
 });
 
@@ -337,7 +343,8 @@ describe("detectComposerTrigger", () => {
   });
 });
 
-describe("filterComposerPullRequestMatches", () => {
+// Native SDK compatibility: these pure shared helpers are not product PR completion.
+describe("filterComposerPullRequestMatches (native SDK)", () => {
   const entries = [
     {
       host: "github.com",

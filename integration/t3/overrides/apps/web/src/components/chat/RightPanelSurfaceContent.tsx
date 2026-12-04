@@ -1,38 +1,36 @@
-import type {
-  EditorId,
-  EnvironmentId,
-  PreviewAnnotationPayload,
-  ProjectId,
-  ResolvedKeybindingsConfig,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { lazy, Suspense } from "react";
-import { LinkedThreadPane } from "./LinkedThreadPane";
-import SideThreadPane from "./SideThreadPane";
-import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
+import type { EditorId } from "@t3tools/contracts/single-server";
+import type { PreviewAnnotationPayload } from "@t3tools/contracts/single-server";
+import type { ProjectId } from "@t3tools/contracts/single-server";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/single-server";
+import type { ThreadRef } from "@t3tools/contracts/single-server";
+import type { ComposerImageAttachment } from "../../composerDraftStore";
+import type { DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
-import { type RightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
+import { threadKey as threadRefKey } from "@t3tools/client-runtime/single-server/references";
+import { lazy, Suspense } from "react";
+import SideThreadPane from "./SideThreadPane";
+import { useRightPanelStore, type RightPanelSurface } from "../../rightPanelStore";
 import {
   PersistentThreadTerminalPanel,
   type PersistentThreadTerminalPanelProps,
 } from "../PersistentThreadTerminals";
-
 const PreviewPanel = lazy(() =>
-  import("../preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
+  import("../preview/PreviewPanel").then((module) => ({
+    default: module.PreviewPanel,
+  })),
 );
 const DocumentComparisonPanel = lazy(() => import("../../paperkite/DocumentComparisonPanel"));
 const DevicePanel = lazy(() =>
-  import("../device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
+  import("../device/DevicePanel").then((module) => ({
+    default: module.DevicePanel,
+  })),
 );
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
-
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
   "visible" | "threadRef" | "surface"
 >;
-
 interface RightPanelFileProps {
   readonly projectId?: ProjectId | undefined;
   readonly projectName: string | null;
@@ -42,14 +40,12 @@ interface RightPanelFileProps {
   readonly onOpenFile: (relativePath: string) => void;
   readonly onPendingChange: (relativePath: string, pending: boolean) => void;
 }
-
 export function RightPanelSurfaceContent(props: {
   readonly surface: RightPanelSurface | null;
   readonly activeSurfaceId: string | null;
-  readonly threadRef: ScopedThreadRef;
-  readonly environmentId: EnvironmentId;
+  readonly threadRef: ThreadRef;
   readonly visible: boolean;
-  readonly composerDraftTarget: ScopedThreadRef | DraftId;
+  readonly composerDraftTarget: ThreadRef | DraftId;
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly configuredPreviewUrls: ReadonlyArray<string>;
   readonly workspaceMutationId: string | null;
@@ -94,17 +90,12 @@ export function RightPanelSurfaceContent(props: {
       return (
         <Suspense fallback={null}>
           <DocumentComparisonPanel
-            key={scopedThreadKey(threadRef)}
+            key={threadRefKey(threadRef)}
             threadRef={threadRef}
             composerDraftTarget={props.composerDraftTarget}
           />
         </Suspense>
       );
-    case "pull-request":
-    case "pull-requests":
-      return null;
-    case "issue":
-      return null;
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (
@@ -114,15 +105,6 @@ export function RightPanelSurfaceContent(props: {
           surface={surface}
           parentPanel={props.sideChatParentPanel}
           onClose={() => onCloseSurface(surface)}
-        />
-      );
-    case "linked-thread":
-      return (
-        <LinkedThreadPane
-          key={surface.id}
-          panelRef={threadRef}
-          surface={surface}
-          visible={visible && props.activeSurfaceId === surface.id}
         />
       );
     case "device":
@@ -149,10 +131,7 @@ export function RightPanelSurfaceContent(props: {
       return (
         <Suspense fallback={null}>
           <FilePreviewPanel
-            key={`${props.environmentId}:${
-              attachment ? `attachment:${attachment.id}` : files.workspaceRoot
-            }`}
-            environmentId={props.environmentId}
+            key={`${attachment ? `attachment:${attachment.id}` : files.workspaceRoot}`}
             cwd={files.workspaceRoot ?? ""}
             projectName={files.projectName ?? ""}
             projectId={files.projectId}
@@ -162,7 +141,11 @@ export function RightPanelSurfaceContent(props: {
             availableEditors={files.availableEditors}
             openInShortcutEnabled={visible}
             relativePath={surface.kind === "file" ? surface.relativePath : null}
-            {...(attachment ? { attachment } : {})}
+            {...(attachment
+              ? {
+                  attachment,
+                }
+              : {})}
             revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
             revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
             onOpenFile={files.onOpenFile}

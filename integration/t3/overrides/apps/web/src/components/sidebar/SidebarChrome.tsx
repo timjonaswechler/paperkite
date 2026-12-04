@@ -1,9 +1,8 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -12,7 +11,7 @@ import {
   useCanNavigateHistory,
   type HistoryDirection,
 } from "../../navigationHistory";
-import { primaryServerKeybindingsAtom } from "../../state/server";
+import { primaryServerKeybindingsAtom as serverKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { T3Wordmark } from "../T3Wordmark";
 import {
@@ -36,9 +35,7 @@ import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
-
 import { observeResize } from "~/lib/observeResize";
-
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
 }: {
@@ -55,7 +52,6 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
     environmentIdentificationMode === "pill"
       ? resolveEnvironmentIdentificationPillLabel(stageLabel)
       : null;
-
   return (
     <div
       className={cn(
@@ -92,7 +88,6 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
     </div>
   );
 });
-
 export function SidebarBrandWidthProbe({
   isElectron,
   onWidthChange,
@@ -105,7 +100,6 @@ export function SidebarBrandWidthProbe({
       if (entry) onWidthChange(entry.borderBoxSize[0]?.inlineSize ?? probe.offsetWidth);
     });
   };
-
   return (
     <div
       aria-hidden="true"
@@ -119,7 +113,6 @@ export function SidebarBrandWidthProbe({
     </div>
   );
 }
-
 function HistoryNavigationButton({
   direction,
   onBackdrop,
@@ -127,7 +120,7 @@ function HistoryNavigationButton({
   direction: HistoryDirection;
   onBackdrop: boolean;
 }) {
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const keybindings = useAtomValue(serverKeybindingsAtom);
   const enabled = useCanNavigateHistory(direction);
   const gt = useGT();
   const label = direction === "back" ? gt("Go back") : gt("Go forward");
@@ -162,7 +155,6 @@ function HistoryNavigationButton({
     </Tooltip>
   );
 }
-
 function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   const gt = useGT();
   return (
@@ -178,7 +170,6 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
     </Link>
   );
 }
-
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
     <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
@@ -195,7 +186,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
     </span>
   );
 }
-
 function SidebarUtilityItem({
   icon,
   label,
@@ -220,7 +210,6 @@ function SidebarUtilityItem({
     </SidebarMenuItem>
   );
 }
-
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
@@ -236,21 +225,22 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
   const handleSettingsClick = () => {
     closeMobileSidebar();
-    void navigate({ to: "/settings" });
+    void navigate({
+      to: "/settings",
+    });
   };
-
   const handleUsageClick = () => {
     if (isMobile) {
       setOpenMobile(false);
     }
-    void navigate({ to: "/usage" });
+    void navigate({
+      to: "/usage",
+    });
   };
-
   const handleBackClick = () => {
     closeMobileSidebar();
     void navigateToMainApp();
   };
-
   return (
     <SidebarMenu className="flex-row items-center">
       {isOnUtilityPage ? (
@@ -281,7 +271,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     </SidebarMenu>
   );
 });
-
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   return (
     <SidebarFooter>

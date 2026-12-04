@@ -1,35 +1,25 @@
-import { useGT, useMessages } from "gt-react";
-import {
-  matchComposerEnvironmentItems,
-  matchComposerThreadItems,
-} from "@t3tools/client-runtime/composerThreadItems";
-import { useAtomValue } from "@effect/atom-react";
-import { useState } from "react";
-import type {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ServerProvider,
-  ThreadId,
-} from "@t3tools/contracts";
-import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
-
+import type { ProviderDriverKind } from "@t3tools/contracts/single-server";
+import type { ProviderInstanceId } from "@t3tools/contracts/single-server";
+import type { ServerProvider } from "@t3tools/contracts/single-server";
+import type { ThreadId } from "@t3tools/contracts/single-server";
 import type { ComposerTrigger } from "../../composer-logic";
 import type { DraftId } from "../../composerDraftStore";
+import type { ModelEsque } from "./providerIconUtils";
+import type { ProviderInstanceEntry } from "../../providerInstances";
+import { useGT, useMessages } from "gt-react";
+import { matchComposerThreadItems } from "@t3tools/client-runtime/single-server/composerThreadItems";
+import { useState } from "react";
+import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { basenameOfPath } from "../../pierre-icons";
 import {
   getProviderSkillsForSlashMenu,
   getProviderSlashCommandsForSlashMenu,
-} from "@t3tools/client-runtime/providerSkills";
+} from "@t3tools/client-runtime/single-server/provider-skills";
 import { searchProviderSkills } from "../../providerSkillSearch";
 import { useVisibleThreadShells } from "~/state/entities";
-import { useEnvironmentIdentities, useEnvironmentMachines } from "~/state/environments";
-import { offersLinkedEnvironmentsAtom } from "~/state/peerLinks";
 import { useComposerPathSearch, useThreadSearch } from "~/state/queries";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import { matchComposerModelItems } from "./composerModelMentions";
-import type { ModelEsque } from "./providerIconUtils";
-import type { ProviderInstanceEntry } from "../../providerInstances";
 import {
   searchSlashCommandItems,
   slashCommandItemsForPromptPosition,
@@ -38,8 +28,6 @@ import {
 /** Builds the @, / and $ suggestion lists, running the searches each trigger needs. */
 export function useComposerMenuItems({
   composerTrigger,
-  environmentId,
-  linkedEnvironments,
   gitCwd,
   activeThreadId,
   sideChatAvailable,
@@ -51,12 +39,9 @@ export function useComposerMenuItems({
   selectedProviderSlashCommands,
   showSkillsInSlashMenu,
   workspaceSkillsScanning,
-  questionAttachmentTarget,
   modelMentions,
 }: {
   readonly composerTrigger: ComposerTrigger | null;
-  readonly environmentId: EnvironmentId;
-  readonly linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
   readonly gitCwd: string | null;
   readonly activeThreadId: ThreadId | null;
   readonly sideChatAvailable: boolean;
@@ -81,58 +66,30 @@ export function useComposerMenuItems({
   const composerTriggerKind = composerTrigger?.kind ?? null;
   const pathTriggerQuery = composerTrigger?.kind === "path" ? composerTrigger.query : "";
   const isPathTrigger = composerTriggerKind === "path";
-  const environmentThreadShells = useVisibleThreadShells(isPathTrigger);
-  // Mounts older settled threads matching the mention, here and on linked machines, which shells
-  // may leave out.
-  useThreadSearch(
-    isPathTrigger ? [environmentId, ...linkedEnvironments.keys()] : [],
-    pathTriggerQuery,
-    { titlesOnly: true },
-  );
-  // The user's machines feed `@` machine matches; the catalog summary is cheap and stable.
-  const environmentIdentities = useEnvironmentIdentities();
-  const environmentMachines = useEnvironmentMachines();
-  const offersMachines = useAtomValue(offersLinkedEnvironmentsAtom(environmentId));
-  const mentionableEnvironments = environmentIdentities.map((identity) => ({
-    ...identity,
-    machine: environmentMachines.get(identity.environmentId) ?? ("server" as const),
-  }));
+  const threadShells = useVisibleThreadShells(isPathTrigger);
+  useThreadSearch(isPathTrigger ? pathTriggerQuery : "", {
+    titlesOnly: true,
+  });
   const workspaceEntries = useComposerPathSearch(
     {
-      environmentId,
       cwd: isPathTrigger ? gitCwd : null,
       query: isPathTrigger ? pathTriggerQuery : null,
     },
     messages,
   );
-
   const items = ((): ComposerCommandItem[] => {
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "path") {
       return [
         ...matchComposerThreadItems(
           {
-            shells: environmentThreadShells,
-            environmentId,
-            linkedEnvironments,
+            shells: threadShells,
             excludeThreadId: activeThreadId,
             query: composerTrigger.query,
             now,
           },
           messages,
         ),
-        // An answer to an agent's question carries thread links, not machines.
-        ...(questionAttachmentTarget === null && offersMachines
-          ? matchComposerEnvironmentItems(
-              {
-                environments: mentionableEnvironments,
-                linkedEnvironments,
-                environmentId,
-                query: composerTrigger.query,
-              },
-              messages,
-            )
-          : []),
         ...matchComposerModelItems({
           instanceEntries: modelMentions.instanceEntries,
           modelOptionsByInstance: modelMentions.modelOptionsByInstance,
@@ -189,7 +146,14 @@ export function useComposerMenuItems({
               },
             ] as const)
           : []),
-      ] satisfies ReadonlyArray<Extract<ComposerCommandItem, { type: "slash-command" }>>;
+      ] satisfies ReadonlyArray<
+        Extract<
+          ComposerCommandItem,
+          {
+            type: "slash-command";
+          }
+        >
+      >;
       const slashMenuSkills = getProviderSkillsForSlashMenu(
         selectedProviderSkills,
         showSkillsInSlashMenu,
@@ -215,7 +179,11 @@ export function useComposerMenuItems({
         description:
           skill.shortDescription ??
           skill.description ??
-          (skill.scope ? gt("{scope} skill", { scope: skill.scope }) : ""),
+          (skill.scope
+            ? gt("{scope} skill", {
+                scope: skill.scope,
+              })
+            : ""),
       }));
       // T3's `/clear` replaces the provider's, which would clear a session T3 still treats as live.
       const visibleProviderSlashCommandItems = providerSlashCommandItems.filter(
@@ -239,7 +207,11 @@ export function useComposerMenuItems({
         description:
           skill.shortDescription ??
           skill.description ??
-          (skill.scope ? gt("{scope} skill", { scope: skill.scope }) : gt("Run provider skill")),
+          (skill.scope
+            ? gt("{scope} skill", {
+                scope: skill.scope,
+              })
+            : gt("Run provider skill")),
       }));
     }
     return [];
@@ -256,6 +228,9 @@ export function useComposerMenuItems({
       ? gt("No matching files or folders.")
       : gt("No matching command.");
   })();
-
-  return { items, isLoading, emptyState };
+  return {
+    items,
+    isLoading,
+    emptyState,
+  };
 }

@@ -38,6 +38,8 @@ export class ManagedPolicy extends Context.Service<
     /** Where the policy is read from, whether or not a file exists there. */
     readonly path: string;
     readonly document: ManagedPolicyDocument | undefined;
+    /** Original installed policy, before product-only replay/update restrictions; absence preserves native SDK behavior. */
+    readonly administratorDocument?: ManagedPolicyDocument | undefined;
     readonly settings: ManagedSettings.ManagedSettings;
     readonly providers: ManagedProviders.ManagedProviders;
     /** What clients are told; absent when no policy applies. */
@@ -176,6 +178,26 @@ export const load = Effect.fn("ManagedPolicy.load")(function* (path: string) {
   return yield* fromDocument(path, yield* readManagedPolicyFile(path));
 });
 
+/** Network trust is decided by the installed administrator policy, not by product-only provider/update limits. */
+export function listenerPolicy(
+  policy: ManagedPolicy["Service"],
+): Pick<ManagedPolicy["Service"], "document"> {
+  return {
+    document: "administratorDocument" in policy ? policy.administratorDocument : policy.document,
+  };
+}
+
+export const constrainForProduct = Effect.fn("ManagedPolicy.constrainForProduct")(function* (
+  policy: ManagedPolicy["Service"],
+  proof: boolean,
+) {
+  const effective = yield* fromDocument(
+    policy.path,
+    yield* PaperkitePolicy.constrain(policy.document, proof),
+  );
+  return ManagedPolicy.of({ ...effective, administratorDocument: policy.document });
+});
+
 const make = Effect.gen(function* () {
   // Source builds may read a policy from elsewhere so it can be tried without root. Release
   // builds never do: any override a user can set is a way around the policy.
@@ -200,10 +222,7 @@ const make = Effect.gen(function* () {
   });
   const product = yield* PaperkiteRuntime.Profile;
   if (product !== undefined) {
-    return yield* fromDocument(
-      policy.path,
-      yield* PaperkitePolicy.constrain(policy.document, product.profile === "proof"),
-    );
+    return yield* constrainForProduct(policy, product.profile === "proof");
   }
   const path = policy.path;
   if (policy.summary !== undefined) {

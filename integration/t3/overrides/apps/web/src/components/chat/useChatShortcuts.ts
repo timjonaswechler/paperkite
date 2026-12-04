@@ -1,4 +1,8 @@
-import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@t3tools/contracts";
+import type { ComposerHandleRef } from "../../composerHandleContext";
+import type {
+  KeybindingCommand,
+  ResolvedKeybindingsConfig,
+} from "@t3tools/contracts/single-server";
 import { useEffect, useEffectEvent } from "react";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { resolveChatShortcutCommand, type ShortcutMatchContext } from "../../keybindings";
@@ -9,7 +13,6 @@ import {
 } from "../../lib/terminalCloseShortcut";
 import { isInSideChatPane } from "../../lib/sideChatPane";
 import { getTerminalFocusOwner, type TerminalFocusOwner } from "../../lib/terminalFocus";
-import type { ComposerHandleRef } from "../../composerHandleContext";
 import { shouldTypeToFocusComposer } from "./composerFocusRedirect";
 import { composerShortcutCommands } from "./composerShortcuts";
 
@@ -18,7 +21,6 @@ type ChatShortcutHandler = (context: {
   readonly event: KeyboardEvent;
   readonly terminalFocusOwner: TerminalFocusOwner | null;
 }) => boolean | void;
-
 export type ChatShortcutCommands = Partial<Record<KeybindingCommand, ChatShortcutHandler>>;
 
 /** Window-level commands the main chat still runs while focus is in its side chat pane. */
@@ -27,7 +29,6 @@ const SIDE_CHAT_PANE_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   "rightPanel.close",
   "rightPanel.toggleMaximized",
 ]);
-
 interface ChatShortcutsInput {
   readonly enabled: boolean;
   /**
@@ -75,7 +76,6 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     const terminalFocusOwner = getTerminalFocusOwner();
     if (event.defaultPrevented && terminalFocusOwner === null) return;
     const shortcutContext = input.getShortcutContext(event.target);
-
     if (
       !inSideChatPane &&
       !shortcutContext.terminalFocus &&
@@ -87,7 +87,6 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       event.stopPropagation();
       return;
     }
-
     const command = resolveChatShortcutCommand(event, keybindings, input.scriptKeybindings, {
       context: shortcutContext,
     });
@@ -96,7 +95,14 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       input.commands[command] ??
       composerShortcutCommands(input.composerRef)[command] ??
       input.fallback(command);
-    if (!run || run({ event, terminalFocusOwner }) === false) return;
+    if (
+      !run ||
+      run({
+        event,
+        terminalFocusOwner,
+      }) === false
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
   });
@@ -128,7 +134,14 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     else if (command && event.target instanceof Node && composerElement?.contains(event.target)) {
       run = composerShortcutCommands(input.composerRef)[command];
     }
-    if (!run || run({ event, terminalFocusOwner: null }) === false) return;
+    if (
+      !run ||
+      run({
+        event,
+        terminalFocusOwner: null,
+      }) === false
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
   });

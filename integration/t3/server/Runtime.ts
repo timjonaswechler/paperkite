@@ -20,7 +20,7 @@ export const status = (profile: RuntimeStatus["profile"]): RuntimeStatus => ({
   upstreamCommit: upstream.commit,
   profile,
   capabilities: {
-    threadSettlement: profile === "native",
+    threadSettlement: true,
     pullRequests: false,
     git: false,
     github: false,
@@ -53,12 +53,12 @@ export const issuesEnabled = Effect.map(
   Profile,
   (profile) => profile?.capabilities.issues !== false,
 );
-export const requireSourceControl = Effect.flatMap(sourceControlEnabled, (enabled) =>
+const requireSourceControl = Effect.flatMap(sourceControlEnabled, (enabled) =>
   enabled
     ? Effect.void
     : Effect.fail(new EnvironmentFeatureUnavailableError({ feature: "sourceControl" })),
 );
-export const requireIssues = Effect.flatMap(issuesEnabled, (enabled) =>
+const requireIssues = Effect.flatMap(issuesEnabled, (enabled) =>
   enabled
     ? Effect.void
     : Effect.fail(new EnvironmentFeatureUnavailableError({ feature: "issues" })),
@@ -67,7 +67,7 @@ export const pairingEnabled = Effect.map(
   Profile,
   (profile) => profile?.capabilities.pairing !== false,
 );
-export const environmentsEnabled = Effect.map(
+const environmentsEnabled = Effect.map(
   Profile,
   (profile) => profile?.capabilities.environments !== false,
 );
@@ -170,6 +170,9 @@ export const isEnvironmentTool = (name: string): boolean =>
   name === "t3_environment_link" ||
   name === "t3_environment_unlink";
 
+export const requestsEnvironmentTarget = (payload: unknown): boolean =>
+  typeof payload === "object" && payload !== null && Object.hasOwn(payload, "environmentId");
+
 export const isGitTool = (name: string): boolean =>
   name.startsWith("t3_worktree_") || name === "t3_project_clone";
 
@@ -209,6 +212,7 @@ export const requireCommand = Effect.fn("Paperkite.requireCommand")(function* (
 ) {
   const profile = yield* Profile;
   if (profile === undefined) return;
+  if (type.startsWith("thread.guest-")) yield* requireEnvironments;
   if (type.startsWith("thread.issue.")) yield* requireIssues;
   const prContext =
     isMessageContextCommand(payload) &&

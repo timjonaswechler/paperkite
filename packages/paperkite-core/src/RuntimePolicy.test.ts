@@ -2,7 +2,7 @@ import { it, expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 
-it.effect("a disabled capability rejects execution while the native profile permits it", () =>
+it.effect("explicit capability denial rejects settlement independently of the profile", () =>
   Effect.gen(function* () {
     for (const enabled of [false, true]) {
       const result = yield* Effect.gen(function* () {
@@ -18,7 +18,7 @@ it.effect("a disabled capability rejects execution while the native profile perm
           RuntimePolicy.layer({
             application: "paperkite",
             upstreamCommit: "fixture",
-            profile: enabled ? "native" : "proof",
+            profile: "proof",
             capabilities: {
               threadSettlement: enabled,
               pullRequests: false,

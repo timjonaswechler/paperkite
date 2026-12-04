@@ -23,6 +23,7 @@ it("omits Git routes and composer shortcuts even when every native capability is
     "linked-environments",
     "remote-environments",
     "load-balancing",
+    "guest-links",
     "network-access",
     "connect-device-approval",
     "git-fetch-interval",
@@ -46,6 +47,9 @@ it("omits Git routes and composer shortcuts even when every native capability is
   expect(ids.has("auto-settle-inactive-threads")).toBe(true);
   expect(ids.has("issue-trackers")).toBe(false);
   expect(items.some((item) => item.to === "/settings/source-control")).toBe(false);
-  expect(ids.has("connections-environment")).toBe(true);
+  expect(items.find((item) => item.id === "connections-environment")?.to).toBe(
+    "/settings/connections",
+  );
+  expect(items.some((item) => item.to === "/settings/access")).toBe(false);
   expect(items.some((item) => String(item.to) === "/settings/worktrees")).toBe(false);
 });

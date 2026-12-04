@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation, useRouter, type AnyRouter } from "@tanstack/react-router";
-
 import { moveWorkspaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { isElectron } from "../env";
@@ -32,7 +31,7 @@ import { isModelPickerOpen } from "../modelPickerVisibility";
 import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { cn, isMacPlatform } from "../lib/utils";
-import { primaryServerKeybindingsAtom } from "../state/server";
+import { primaryServerKeybindingsAtom as serverKeybindingsAtom } from "../state/server";
 import { useEnvironmentIdentificationMode } from "../hooks/useSettings";
 import {
   PanelAnimationSuppressionProvider,
@@ -67,26 +66,21 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { registerCommands, registerMenuAction } from "../shortcuts/dispatcher";
 import { resolveThreadRouteRef } from "../threadRoutes";
-
 const MACOS_TRAFFIC_LIGHTS_LEFT_INSET = "var(--desktop-window-controls-inset, 90px)";
-
 function subscribeToViewportWidth(onChange: () => void): () => void {
   window.addEventListener("resize", onChange);
   return () => window.removeEventListener("resize", onChange);
 }
-
 function readViewportWidth(): number {
   return window.innerWidth;
 }
 
 // Cache the synchronous fullscreen IPC read until subscription.
 let windowFullscreenSnapshot: boolean | null = null;
-
 function macosDesktopBridge() {
   if (!isElectron || !isMacPlatform(navigator.platform)) return null;
   return window.desktopBridge ?? null;
 }
-
 function subscribeToWindowFullscreen(onChange: () => void): () => void {
   const bridge = macosDesktopBridge();
   if (
@@ -106,7 +100,6 @@ function subscribeToWindowFullscreen(onChange: () => void): () => void {
     windowFullscreenSnapshot = null;
   };
 }
-
 function readWindowFullscreen(): boolean {
   if (windowFullscreenSnapshot === null) {
     const getWindowFullscreenState = macosDesktopBridge()?.getWindowFullscreenState;
@@ -115,7 +108,6 @@ function readWindowFullscreen(): boolean {
   }
   return windowFullscreenSnapshot;
 }
-
 function readInitialThreadSidebarWidth(): number {
   try {
     return resolveInitialThreadSidebarWidth(
@@ -126,18 +118,19 @@ function readInitialThreadSidebarWidth(): number {
     return resolveInitialThreadSidebarWidth(null);
   }
 }
-
 function readUsagePageOpen(router: AnyRouter) {
   return router.state.location.pathname === "/usage";
 }
-
 function isKeybindingCaptureTarget(event: KeyboardEvent) {
   return event.target instanceof HTMLElement && event.target.closest("[data-keybinding-capture]");
 }
-
 function readRoutePanelsOpen(router: AnyRouter) {
   const routeThreadRef = resolveThreadRouteRef(router.state.matches.at(-1)?.params ?? {});
-  if (!routeThreadRef) return { terminalOpen: false, previewOpen: false };
+  if (!routeThreadRef)
+    return {
+      terminalOpen: false,
+      previewOpen: false,
+    };
   return {
     terminalOpen: selectThreadTerminalUiState(
       useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
@@ -148,7 +141,6 @@ function readRoutePanelsOpen(router: AnyRouter) {
       "preview",
   };
 }
-
 export function registerNavigationHistoryCommands(router: AnyRouter): () => void {
   return registerCommands(
     {
@@ -184,7 +176,10 @@ function registerWorkspaceFocusCommands(router: AnyRouter): () => void {
   };
   const disposers = [
     registerCommands(
-      { "workspace.focusNext": move(1), "workspace.focusPrevious": move(-1) },
+      {
+        "workspace.focusNext": move(1),
+        "workspace.focusPrevious": move(-1),
+      },
       {
         capture: true,
         when: (event) => !isKeybindingCaptureTarget(event),
@@ -199,10 +194,8 @@ function registerWorkspaceFocusCommands(router: AnyRouter): () => void {
     for (const dispose of disposers) dispose();
   };
 }
-
 const MODIFIER_KEYS = new Set(["Alt", "Control", "Meta", "Shift"]);
 let heldUndoKey: string | null = null;
-
 function registerThreadUndoCommands(
   router: AnyRouter,
   readSidebarVisible: () => boolean,
@@ -224,22 +217,18 @@ function registerThreadUndoCommands(
         }
         // A modifier tapped mid-hold leaves the held key repeating.
         if (!MODIFIER_KEYS.has(event.key)) heldUndoKey = null;
-        const command = resolveShortcutCommand(
-          event,
-          appAtomRegistry.get(primaryServerKeybindingsAtom),
-          {
-            context: {
-              terminalFocus: isTerminalFocused(),
-              previewFocus: isPreviewFocused(),
-              ...readRoutePanelsOpen(router),
-              // A collapsed sidebar hides the notice, so text fields keep their own undo.
-              editableFocus:
-                isEditableFocused(event.target) &&
-                !(readSidebarVisible() && threadUndoClaimsShortcut()),
-              modelPickerOpen: isModelPickerOpen(),
-            },
+        const command = resolveShortcutCommand(event, appAtomRegistry.get(serverKeybindingsAtom), {
+          context: {
+            terminalFocus: isTerminalFocused(),
+            previewFocus: isPreviewFocused(),
+            ...readRoutePanelsOpen(router),
+            // A collapsed sidebar hides the notice, so text fields keep their own undo.
+            editableFocus:
+              isEditableFocused(event.target) &&
+              !(readSidebarVisible() && threadUndoClaimsShortcut()),
+            modelPickerOpen: isModelPickerOpen(),
           },
-        );
+        });
         if (command !== "thread.undo") {
           if (!MODIFIER_KEYS.has(event.key)) releaseThreadUndoShortcut();
           return false;
@@ -277,26 +266,31 @@ function registerAppShellCommands(router: AnyRouter, shellElement: Element): () 
     registerWorkspaceFocusCommands(router),
     registerMenuAction("open-settings", () => {
       if (!/^\/settings(\/|$)/.test(router.state.location.pathname))
-        void router.navigate({ to: "/settings" });
+        void router.navigate({
+          to: "/settings",
+        });
     }),
   ];
   return () => {
     for (const dispose of disposers) dispose();
   };
 }
-
 function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
   const gt = useGT();
   const router = useRouter();
-  const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const usagePageOpen = useLocation({
+    select: (location) => location.pathname === "/usage",
+  });
+  const keybindings = useAtomValue(serverKeybindingsAtom);
   const { toggleSidebar } = useSidebar();
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   const isSidebarVisible = useSidebarVisibility();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
   const shortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.toggle", {
-    context: { usagePageOpen },
+    context: {
+      usagePageOpen,
+    },
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window keydown listener that toggles the sidebar on its shortcut
@@ -331,12 +325,10 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
         })
       )
         return;
-
       event.preventDefault();
       event.stopPropagation();
       toggleSidebar();
     };
-
     window.addEventListener("keydown", onKeyDown, true);
     const unsubscribe = window.desktopBridge?.onMenuAction((action) => {
       if (action === "sidebar.toggle") toggleSidebar();
@@ -353,7 +345,6 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
     () => (node: HTMLDivElement | null) =>
       node === null ? undefined : registerAppShellCommands(router, node),
   );
-
   return (
     <div
       ref={appShellCommandsRef}
@@ -379,7 +370,9 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
           />
           <TooltipPopup side="bottom">
             {shortcutLabel
-              ? gt("Toggle main sidebar ({shortcut})", { shortcut: shortcutLabel })
+              ? gt("Toggle main sidebar ({shortcut})", {
+                  shortcut: shortcutLabel,
+                })
               : gt("Toggle main sidebar")}
           </TooltipPopup>
         </Tooltip>
@@ -387,7 +380,6 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
     </div>
   );
 }
-
 export function AppSidebarLayout({
   children,
   showSidebar = true,
@@ -403,7 +395,9 @@ export function AppSidebarLayout({
   }));
   const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
     usePanelAnimationSettings();
-  const pathname = useLocation({ select: (location) => location.pathname });
+  const pathname = useLocation({
+    select: (location) => location.pathname,
+  });
   const panelAnimationsSuppressed = usePanelNavigationSuppression(pathname);
   const routePanelAnimationsActive = panelAnimationsActive && !panelAnimationsSuppressed;
   const isMacosDesktop = isElectron && isMacPlatform(navigator.platform);
@@ -427,7 +421,9 @@ export function AppSidebarLayout({
   );
   const windowControlsInsetStyle = (
     isMacosDesktop && !isWindowFullscreen
-      ? { "--workspace-controls-left": MACOS_TRAFFIC_LIGHTS_LEFT_INSET }
+      ? {
+          "--workspace-controls-left": MACOS_TRAFFIC_LIGHTS_LEFT_INSET,
+        }
       : {}
   ) as CSSProperties;
   const sidebarProviderStyle = {
@@ -435,7 +431,6 @@ export function AppSidebarLayout({
     "--panel-animation-duration": `${panelAnimationDurationMs}ms`,
     ...windowControlsInsetStyle,
   } as CSSProperties;
-
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
       <SidebarProvider

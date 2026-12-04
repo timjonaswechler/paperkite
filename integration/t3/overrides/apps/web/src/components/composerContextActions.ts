@@ -1,8 +1,6 @@
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/single-server";
 import { createContext } from "react";
-
 export interface ComposerContextActions {
-  environmentId: EnvironmentId | null;
   cwd?: string | undefined;
   projectId?: ProjectId | undefined;
   expandImage: (imageId: string) => void;
@@ -10,9 +8,7 @@ export interface ComposerContextActions {
   openFile: (fileId: string) => void;
   openMention: (path: string) => void;
 }
-
 export const ComposerContextActionsContext = createContext<ComposerContextActions>({
-  environmentId: null,
   expandImage: () => {},
   expandVideo: () => {},
   openFile: () => {},

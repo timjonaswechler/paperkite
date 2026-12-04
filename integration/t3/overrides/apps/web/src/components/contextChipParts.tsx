@@ -1,31 +1,19 @@
-import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { CircleDashedIcon, FilmIcon, ImageIcon } from "lucide-react";
 import {
   useEffect,
   useState,
-  type ComponentProps,
   type CSSProperties,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { useAssetUrlState } from "~/assets/assetUrls";
 import { documentChipKindForFileName } from "~/pierre-icons";
-
-import type { PullRequestContextDisplayState } from "~/lib/composerContextRecords";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { middleTruncateAttachmentName } from "./composerInlineChip";
 import { ContextChip, ContextChipLabel, type ContextChipKind } from "./ContextChip";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
-
-export const PULL_REQUEST_CHIP_KINDS = {
-  open: "pr-open",
-  draft: "pr-draft",
-  merged: "pr-merged",
-  closed: "pr-closed",
-  unknown: "pull-request",
-} as const satisfies Record<PullRequestContextDisplayState | "unknown", ContextChipKind>;
-
 export function ContextChipShell({
   icon,
   label,
@@ -56,7 +44,6 @@ export function ContextChipShell({
     </Tooltip>
   );
 }
-
 export function ContextChipPopover(props: {
   kind: ContextChipKind;
   icon: ReactNode;
@@ -76,11 +63,15 @@ export function ContextChipPopover(props: {
             kind={props.kind}
             style={
               props.accent
-                ? ({ "--context-chip-accent": props.accent } as CSSProperties)
+                ? ({
+                    "--context-chip-accent": props.accent,
+                  } as CSSProperties)
                 : undefined
             }
             render={<button type="button" />}
-            aria-label={gt("{label}. Show details", { label: props.accessibleLabel })}
+            aria-label={gt("{label}. Show details", {
+              label: props.accessibleLabel,
+            })}
             data-markdown-copy={props.copyMarkdown}
           />
         }
@@ -95,7 +86,6 @@ export function ContextChipPopover(props: {
     </Popover>
   );
 }
-
 export function ImageChipButton({
   name,
   previewUrl,
@@ -117,7 +107,10 @@ export function ImageChipButton({
     <ContextChip
       kind="image"
       render={<button type="button" disabled={disabled} />}
-      aria-label={gt("Image attachment, {name}, {size}", { name, size })}
+      aria-label={gt("Image attachment, {name}, {size}", {
+        name,
+        size,
+      })}
       {...props}
     >
       {previewUrl ? (
@@ -141,7 +134,6 @@ export function ImageChipButton({
     </ContextChip>
   );
 }
-
 export function FileChip(props: {
   name: string;
   size: string;
@@ -158,7 +150,6 @@ export function FileChip(props: {
   svgPreview?:
     | {
         file?: Blob | null | undefined;
-        environmentId?: EnvironmentId | undefined;
         attachmentId?: string | undefined;
       }
     | undefined;
@@ -172,7 +163,11 @@ export function FileChip(props: {
       : null;
   const attributes = {
     kind: props.isVideo ? "video" : (documentChipKindForFileName(props.name) ?? "file"),
-    ...(state ? { state } : {}),
+    ...(state
+      ? {
+          state,
+        }
+      : {}),
     "aria-label": [props.accessibleLabel, props.suffix].filter(Boolean).join(", "),
     "data-markdown-copy": props.copyMarkdown,
     "data-context-unresolved": props.unresolved ? "true" : undefined,
@@ -202,22 +197,25 @@ export function FileChip(props: {
     </Tooltip>
   );
 }
-
 function SvgFileChip(props: ComponentProps<typeof FileChip>) {
   const preview = props.svgPreview;
-  const [local, setLocal] = useState<{ file: Blob; url: string }>();
+  const [local, setLocal] = useState<{
+    file: Blob;
+    url: string;
+  }>();
   const [failedPreviewUrl, setFailedPreviewUrl] = useState<string>();
   const asset = useAssetUrlState(
-    preview?.file ? null : (preview?.environmentId ?? null),
-    preview?.attachmentId
-      ? {
-          _tag: "attachment",
-          attachmentId: preview.attachmentId,
-          fileName: props.name,
-          mimeType: "image/svg+xml",
-          disposition: "inline",
-        }
-      : null,
+    preview?.file
+      ? null
+      : preview?.attachmentId
+        ? {
+            _tag: "attachment",
+            attachmentId: preview.attachmentId,
+            fileName: props.name,
+            mimeType: "image/svg+xml",
+            disposition: "inline",
+          }
+        : null,
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates an object URL for the local SVG file and revokes it on cleanup
   useEffect(() => {
@@ -225,7 +223,10 @@ function SvgFileChip(props: ComponentProps<typeof FileChip>) {
     if (!file) return;
     const url = URL.createObjectURL(file);
     // oxlint-disable-next-line react/set-state-in-effect -- Publish a Blob URL with its cleanup registered.
-    setLocal({ file, url });
+    setLocal({
+      file,
+      url,
+    });
     return () => URL.revokeObjectURL(url);
   }, [preview?.file]);
   const url = preview?.file
@@ -252,7 +253,11 @@ function SvgFileChip(props: ComponentProps<typeof FileChip>) {
             onPreviewError={() => setFailedPreviewUrl(url)}
             data-markdown-copy={props.copyMarkdown}
             aria-label={props.accessibleLabel}
-            {...(props.error ? { state: "invalid" as const } : {})}
+            {...(props.error
+              ? {
+                  state: "invalid" as const,
+                }
+              : {})}
           />
         }
       />
@@ -262,7 +267,6 @@ function SvgFileChip(props: ComponentProps<typeof FileChip>) {
     </Tooltip>
   );
 }
-
 function FileChipContent(props: {
   name: string;
   size: string;
@@ -290,7 +294,6 @@ function FileChipContent(props: {
     </>
   );
 }
-
 export function UnresolvedChip(props: { label: string; tooltip: string; copyMarkdown?: string }) {
   const gt = useGT();
   return (
@@ -298,7 +301,9 @@ export function UnresolvedChip(props: { label: string; tooltip: string; copyMark
       icon={<CircleDashedIcon />}
       label={props.label}
       state="unresolved"
-      aria-label={gt("Unavailable context, {label}", { label: props.label })}
+      aria-label={gt("Unavailable context, {label}", {
+        label: props.label,
+      })}
       data-markdown-copy={props.copyMarkdown}
       tooltip={props.tooltip}
     />

@@ -1,24 +1,22 @@
-import type { StorageCleanupReport, StorageCleanupSettings } from "@t3tools/contracts";
-import { useRef, useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@t3tools/client-runtime/single-server/state/runtime";
+import type {
+  StorageCleanupReport,
+  StorageCleanupSettings,
+} from "@t3tools/contracts/single-server";
+import { useRef, useState } from "react";
 import { formatBytes } from "../../lib/formatBytes";
-import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
-import { serverEnvironment } from "../../state/server";
+
+import { T, useGT, Var } from "gt-react";
+import { server } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
-import { useNowMinute } from "../../hooks/useNowMinute";
-import { useDebouncedValue } from "../../state/queries";
+
 import { AnimatedHeight } from "../AnimatedHeight";
 import { Button } from "../ui/button";
-import { toastManager } from "../ui/toast";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { m, type MessageResolver } from "../../i18n/messages";
 
-import { Switch } from "../ui/switch";
 import {
   NumberField,
   NumberFieldDecrement,
@@ -26,18 +24,17 @@ import {
   NumberFieldIncrement,
   NumberFieldInput,
 } from "../ui/number-field";
-import { SettingsRow, SettingsSection } from "./settingsLayout";
+import { Switch } from "../ui/switch";
+import { toastManager } from "../ui/toast";
 import { DatabaseStorageNotice } from "./DatabaseStorageNotice";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
-import { SettingsScopeNotice } from "./SettingsScopeNotice";
 import { SettingsGroup } from "./SettingsGroup";
+import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { useSearchableSetting } from "./settingsSearch";
+import { SettingsScopeNotice } from "./SettingsScopeNotice";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
-import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 
 type SaveOptions = Parameters<ReturnType<typeof useUpdateScopedSettings>>[1];
-
 function RetentionControl({
   label,
   value,
@@ -54,7 +51,14 @@ function RetentionControl({
   const [savedValue, setSavedValue] = useState(value);
   // Saving an age can start a cleanup sweep, so turning a rule on only opens a draft.
   // While its first save is in flight this holds that submission.
-  const [enabling, setEnabling] = useState<"draft" | "edited" | { days: number } | null>(null);
+  const [enabling, setEnabling] = useState<
+    | "draft"
+    | "edited"
+    | {
+        days: number;
+      }
+    | null
+  >(null);
   // Holds an age until Enter or focus leaves the row: one edited before focus moved to the
   // switch, so switching off never saves it first, or one stepped toward a rule's first age,
   // so raising it from 8 never saves a shorter age on the way.
@@ -71,7 +75,6 @@ function RetentionControl({
   const pending = typeof enabling === "object" ? enabling : null;
   const on = (value !== null && !switchedOff) || enabling !== null;
   const row = useRef<HTMLDivElement>(null);
-
   const commit = (next: number) => {
     const days = Math.min(3650, Math.max(minimum, Math.round(next)));
     setDraft(days);
@@ -85,7 +88,6 @@ function RetentionControl({
     setEnabling(submission);
     onChange(days, () => setEnabling((current) => (current === submission ? null : current)));
   };
-
   const switchOff = () => {
     setDraft(value);
     setHeld(false);
@@ -94,7 +96,6 @@ function RetentionControl({
     setSwitchedOff(true);
     onChange(null, () => setSwitchedOff(false));
   };
-
   return (
     <div
       ref={row}
@@ -188,21 +189,6 @@ function RetentionControl({
     </div>
   );
 }
-
-function lastRunSummary(
-  entries: readonly { readonly label: string; readonly counts: string }[],
-  machineCount: number,
-  resolve: MessageResolver = m,
-) {
-  const first = entries[0];
-  if (!first) return "";
-  if (machineCount <= 1) return first.counts;
-  if (entries.length === machineCount && entries.every((entry) => entry.counts === first.counts)) {
-    return resolve(msg("{counts} on every machine", { counts: first.counts }));
-  }
-  return entries.map((entry) => `${entry.label}: ${entry.counts}`).join(" · ");
-}
-
 function CleanupResults({
   report,
   environmentLabel,
@@ -309,132 +295,56 @@ function CleanupResults({
   );
 }
 
-const storageCleanupReportsAtom = environmentAtomList(
-  "web-storage-cleanup-reports",
-  (environmentId) => serverEnvironment.storageCleanupReport({ environmentId, input: {} }),
-);
-const storageCleanupPermissionsAtom = environmentAtomList(
-  "web-storage-cleanup-permissions",
-  serverEnvironment.runStorageCleanup.permissionAtom,
-);
-
 function CleanupSection() {
-  const messages = useMessages();
-  const setting = useSearchableSetting();
   const gt = useGT();
-  const nowMinute = useNowMinute();
-  const nowMs = Date.parse(`${nowMinute}:00.000Z`);
-  const { connectedEnvironments } = useSettingsScope();
+  const { server: currentServer } = useSettingsScope();
   const [pending, setPending] = useState(false);
-  const run = useAtomCommand(serverEnvironment.runStorageCleanup);
-  const supported = connectedEnvironments.filter(
-    (environment) => environment.serverConfig?.environment.capabilities.storageCleanupRun === true,
-  );
-  const supportedIds = supported.map(({ environmentId }) => environmentId);
-  const reports = useAtomValue(storageCleanupReportsAtom(environmentIdsKey(supportedIds)));
-  const permissions = useAtomValue(storageCleanupPermissionsAtom(environmentIdsKey(supportedIds)));
-  const state = supportedIds.map((environmentId, index) => {
-    const query = reports[index]!;
-    return {
-      environmentId,
-      allowed: permissions[index]!,
-      report: query._tag === "Success" ? query.value : null,
-      loading: query.waiting,
-      failed: query._tag === "Failure",
-    };
-  });
-  const hasRules = supported.some((environment) => {
-    const settings = environment.serverConfig?.settings;
-    if (!settings) return false;
-    return (
-      settings.storageCleanup.browserArtifactsAfterDays !== null ||
-      settings.storageCleanup.logsAfterDays !== null
-    );
-  });
-  if (supported.length === 0) return null;
-  const summaries = supported.map((environment) => {
-    const query = state.find((entry) => entry.environmentId === environment.environmentId);
-    const report = query?.report ?? null;
-    return {
-      environment,
-      report,
-      label: settingsScopeEnvironmentLabel(environment, connectedEnvironments),
-      counts: report
-        ? report.counts.failed > 0
-          ? gt("{removed} removed, {kept} kept, {failed} failed", report.counts)
-          : gt("{removed} removed, {kept} kept", report.counts)
-        : "",
-      description: report
-        ? report.counts.failed > 0
-          ? gt(
-              "{count, plural, one {Last run {when}. {bytes} recovered. {count} item couldn't be removed.} other {Last run {when}. {bytes} recovered. {count} items couldn't be removed.}}",
-              {
-                count: report.counts.failed,
-                when: formatRelativeTimeLabel(report.finishedAt, nowMs, messages),
-                bytes: formatBytes(report.bytesFreed),
-              },
-            )
-          : gt("Last run {when}. {bytes} recovered.", {
-              when: formatRelativeTimeLabel(report.finishedAt, nowMs, messages),
-              bytes: formatBytes(report.bytesFreed),
-            })
-        : query?.failed
-          ? gt("Could not load the last run.")
-          : query?.loading
-            ? gt("Loading last run…")
-            : gt("Cleanup hasn't run yet."),
-    };
-  });
+  const run = useAtomCommand(server.runStorageCleanup);
+  const query = useAtomValue(server.storageCleanupReport({}));
+  const allowed = useAtomValue(server.runStorageCleanup.permissionAtom());
+  const report = query._tag === "Success" ? query.value : null;
+  const settings = currentServer.serverConfig?.settings.storageCleanup;
+  const supported = currentServer.serverConfig?.environment.capabilities.storageCleanupRun === true;
+  const hasRules =
+    settings && (settings.browserArtifactsAfterDays !== null || settings.logsAfterDays !== null);
   const deleteNow = async () => {
-    if (pending) return;
+    if (pending || !allowed) return;
     setPending(true);
-    await Promise.all(
-      supported
-        .filter((environment) =>
-          state.some((entry) => entry.environmentId === environment.environmentId && entry.allowed),
-        )
-        .map(async (environment) => {
-          const result = await run({ environmentId: environment.environmentId, input: {} });
-          if (result._tag === "Success") {
-            const failures = result.value.entries.filter((entry) => entry.outcome === "failed");
-            if (failures.length > 0)
-              toastManager.add({
-                type: "error",
-                title: gt("Cleanup failed on {label}", { label: environment.label }),
-                description: failures[0]!.reason,
-              });
-          } else if (!isAtomCommandInterrupted(result)) {
-            toastManager.add({
-              type: "error",
-              title: gt("Could not run cleanup on {label}", { label: environment.label }),
-              description: String(squashAtomCommandFailure(result)),
-            });
-          }
-        }),
-    ).finally(() => setPending(false));
+    const result = await run({});
+    setPending(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result))
+      toastManager.add({
+        type: "error",
+        title: gt("Could not run cleanup"),
+        description: String(squashAtomCommandFailure(result)),
+      });
+    if (result._tag === "Success" && result.value.counts.failed > 0)
+      toastManager.add({
+        type: "error",
+        title: gt("Cleanup failed"),
+        description: result.value.entries.find((entry) => entry.outcome === "failed")?.reason,
+      });
   };
+  if (!supported) return null;
   return (
     <SettingsSection id="storage-cleanup" title={gt("Cleanup")} variant="plain">
       <SettingsGroup>
         <SettingsRow
-          {...setting("storage-delete-now")}
+          title={gt("Delete now")}
           description={
-            <span>
-              {!hasRules
-                ? gt("Turn on a cleanup rule to use this.")
-                : summaries.map(({ environment, label, description }) => (
-                    <span key={environment.environmentId} className="block">
-                      {supported.length > 1 ? `${label}: ` : ""}
-                      {description}
-                    </span>
-                  ))}
-            </span>
+            !hasRules
+              ? gt("Turn on a cleanup rule to use this.")
+              : query._tag === "Failure"
+                ? gt("Could not load the last run.")
+                : report
+                  ? gt("{removed} removed, {kept} kept, {failed} failed", report.counts)
+                  : gt("Cleanup hasn't run yet.")
           }
           control={
             <Button
               variant="outline"
               size="sm"
-              disabled={pending || !hasRules || !state.some((entry) => entry.allowed)}
+              disabled={pending || !hasRules || !allowed}
               onClick={() => void deleteNow()}
             >
               {pending ? gt("Deleting…") : gt("Delete now")}
@@ -442,109 +352,49 @@ function CleanupSection() {
           }
         />
       </SettingsGroup>
-      {summaries.some(({ report }) => report !== null) && (
+      {report ? (
         <FoldedSettingsSection
           id="storage-cleanup-last-run"
           title={gt("Last run")}
           headerPlacement="inside"
-          summary={lastRunSummary(
-            summaries.filter(({ report }) => report !== null),
-            connectedEnvironments.length,
-            messages,
-          )}
         >
-          {summaries.map(
-            ({ environment, label, report }) =>
-              report && (
-                <CleanupResults
-                  key={environment.environmentId}
-                  report={report}
-                  environmentLabel={label}
-                />
-              ),
-          )}
+          <CleanupResults report={report} environmentLabel={currentServer.label} />
         </FoldedSettingsSection>
-      )}
+      ) : null}
     </SettingsSection>
   );
 }
 
-function supportsStorageCleanup(
-  environments: ReadonlyArray<{
-    readonly serverConfig: {
-      readonly environment: { readonly capabilities: { readonly storageCleanup?: boolean } };
-    } | null;
-  }>,
-) {
-  return environments.every(
-    (environment) => environment.serverConfig?.environment.capabilities.storageCleanup === true,
-  );
-}
-
-/** Narrows a mixed selection to the machines that support cleanup. */
 function StorageCleanupScopeNotice() {
   const gt = useGT();
-  const { connectedEnvironments } = useSettingsScope();
   return (
-    <SettingsScopeNotice
-      inline
-      target="environment"
-      eligibleEnvironmentIds={connectedEnvironments
-        .filter(
-          (environment) =>
-            environment.serverConfig?.environment.capabilities.storageCleanup === true,
-        )
-        .map((environment) => environment.environmentId)}
-    >
-      {gt(
-        "Update the selected environments to use storage cleanup, or choose a machine that supports it.",
-      )}
+    <SettingsScopeNotice inline target="environment">
+      {gt("Update the server to use storage cleanup.")}
     </SettingsScopeNotice>
   );
 }
-
 /** Retention for logs and captures, and the manual cleanup run. */
 export function StorageCleanupSections() {
   const gt = useGT();
-  const { scope, connectedEnvironments, targets } = useSettingsScope();
+  const { scope, server: currentServer } = useSettingsScope();
   const scopedSettings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const settings = scopedSettings.storageCleanup;
-  const targetIdsKey = environmentIdsKey(targets.map((target) => target.environmentId).sort());
-  const artifactsMixed =
-    targets.length > 1 &&
-    targets.some(
-      (target) =>
-        target.settings.storageCleanup.browserArtifactsAfterDays !==
-        settings.browserArtifactsAfterDays,
+  const artifactsStatus = undefined;
+  const logsStatus = undefined;
+  if (scope.kind === "project")
+    return (
+      <SettingsScopeNotice target="environment">
+        {gt("Storage cleanup is a server-wide setting. Select Defaults to change it.")}
+      </SettingsScopeNotice>
     );
-  const logsMixed =
-    targets.length > 1 &&
-    targets.some(
-      (target) => target.settings.storageCleanup.logsAfterDays !== settings.logsAfterDays,
-    );
-  const settledArtifactsStatus = useDebouncedValue(`${targetIdsKey}:${artifactsMixed}`, 300);
-  const settledLogsStatus = useDebouncedValue(`${targetIdsKey}:${logsMixed}`, 300);
-  const artifactsStatus =
-    targets.length > 1 && settledArtifactsStatus === `${targetIdsKey}:true`
-      ? gt("Mixed across selected machines")
-      : undefined;
-  const logsStatus =
-    targets.length > 1 && settledLogsStatus === `${targetIdsKey}:true`
-      ? gt("Mixed across selected machines")
-      : undefined;
-  if (scope.kind === "project" || scope.kind === "checkout") return null;
   const update = (patch: Partial<StorageCleanupSettings>, options: SaveOptions) =>
     updateSettings({ storageCleanup: patch }, options);
-  const databaseStorageNotice = (
-    <DatabaseStorageNotice
-      environments={connectedEnvironments.filter(
-        (environment) =>
-          environment.serverConfig?.environment.capabilities.databaseStorage === true,
-      )}
-    />
-  );
-  if (!supportsStorageCleanup(connectedEnvironments)) {
+  const databaseStorageNotice =
+    currentServer.serverConfig?.environment.capabilities.databaseStorage === true ? (
+      <DatabaseStorageNotice />
+    ) : null;
+  if (currentServer.serverConfig?.environment.capabilities.storageCleanup !== true) {
     return (
       <>
         {databaseStorageNotice}
@@ -554,7 +404,6 @@ export function StorageCleanupSections() {
       </>
     );
   }
-
   return (
     <>
       {databaseStorageNotice}

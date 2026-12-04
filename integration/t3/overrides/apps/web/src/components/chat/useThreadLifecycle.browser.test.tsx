@@ -1,19 +1,19 @@
 import * as Cause from "effect/Cause";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { threadKey, threadRef } from "@t3tools/client-runtime/single-server/references";
+import type { ThreadShell } from "@t3tools/client-runtime/single-server/state/models";
+import { ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
-  childThreadInputs: [] as EnvironmentThreadShell[],
+  childThreadInputs: [] as ThreadShell[],
   switchRef: (async () => undefined) as (input: unknown) => Promise<unknown>,
 }));
 
 vi.mock(import("../../state/session"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useEnvironmentScope: (() => true) as never,
-  readEnvironmentScope: (() => true) as never,
+  useServerScope: (() => true) as never,
+  readServerScope: (() => true) as never,
 }));
 
 vi.mock(import("../../state/use-atom-command"), async (importOriginal) => ({
@@ -40,73 +40,63 @@ vi.mock(import("../../state/entities"), async (importOriginal) => ({
 import { render } from "../../../test/render";
 import { useThreadLifecycle } from "./useThreadLifecycle";
 
-const environmentId = EnvironmentId.make("environment:test");
-
 function setup() {
   state.childThreadInputs = [];
   state.switchRef = async () => undefined;
 }
 
-function threadInput(threadId: string, branch: string) {
-  const ref = scopeThreadRef(environmentId, ThreadId.make(threadId));
-  const thread = { id: ref.threadId, environmentId, branch, worktreePath: null };
+function threadInput(threadId: string) {
+  const ref = threadRef(ThreadId.make(threadId));
+  const thread = { id: ref.threadId };
   return {
-    routeThreadKey: scopedThreadKey(ref),
+    routeThreadKey: threadKey(ref),
     activeThread: thread as never,
     activeThreadId: ref.threadId,
     activeThreadRef: ref,
     threadDetailRef: ref,
-    activeThreadKey: scopedThreadKey(ref),
-    localCheckoutBranchMismatch: { threadBranch: branch, currentBranch: "main" },
+    activeThreadKey: threadKey(ref),
   };
 }
 
 type ThreadInput = ReturnType<typeof threadInput>;
 
 it.each([
-  { remote: false, approval: false, link: "Open question" },
-  { remote: true, approval: false, link: "Open question" },
-  { remote: true, approval: false, link: "Child" },
-  { remote: true, approval: true, link: "Open approval" },
-])("opens the child in its environment ($remote, $link)", async ({ remote, approval, link }) => {
+  { childId: "child", approval: false, link: "Open question" },
+  { childId: "child:other", approval: false, link: "Open question" },
+  { childId: "child/other", approval: false, link: "Child" },
+  { childId: "child:approval", approval: true, link: "Open approval" },
+])("opens the raw child thread ($childId, $link)", async ({ childId, approval, link }) => {
   setup();
-  const parent = threadInput("parent", "main");
-  const childEnvironmentId = remote ? EnvironmentId.make("remote") : environmentId;
+  const parent = threadInput("parent");
   state.childThreadInputs = [
     {
-      id: ThreadId.make("child"),
-      environmentId: childEnvironmentId,
+      id: ThreadId.make(childId),
       title: "Child",
       hasPendingApprovals: approval,
       lineage: { sideChat: false },
-    } as EnvironmentThreadShell,
+    } as ThreadShell,
   ];
   await using screen = await render(
-    <RestoreBranchHarness
+    <LifecycleHarness
       thread={parent}
       currentRouteThreadKeyRef={{ current: parent.routeThreadKey }}
-      refreshGitStatus={() => undefined}
       focusComposer={() => undefined}
     />,
-    { router: "/environment:test/parent" },
+    { router: "/threads/parent" },
   );
   await screen.getByRole("button", { name: link, exact: true }).click();
   await vi.waitFor(() =>
-    expect(screen.router?.state.location.pathname).toBe(
-      `/${encodeURIComponent(childEnvironmentId)}/child`,
-    ),
+    expect(screen.router?.state.location.pathname).toBe(`/threads/${encodeURIComponent(childId)}`),
   );
 });
 
-function RestoreBranchHarness(props: {
+function LifecycleHarness(props: {
   readonly thread: ThreadInput;
   readonly currentRouteThreadKeyRef: { readonly current: string | null };
-  readonly refreshGitStatus: () => void;
   readonly focusComposer: () => void;
 }) {
   const lifecycle = useThreadLifecycle({
     ...props.thread,
-    environmentId,
     currentRouteThreadKeyRef: props.currentRouteThreadKeyRef,
     canOperateThread: true,
     clientSettingsHydrated: true,
@@ -149,14 +139,13 @@ it.each(["Success", "Failure"] as const)(
     setup();
     const completions: Array<(result: unknown) => void> = [];
     state.switchRef = vi.fn(() => new Promise((resolve) => completions.push(resolve)));
-    const threadA = threadInput("thread:a", "feature-a");
-    const threadB = threadInput("thread:b", "feature-b");
+    const threadA = threadInput("thread:a");
+    const threadB = threadInput("thread:b");
     const currentRouteThreadKeyRef = { current: threadA.routeThreadKey };
     const harness = (thread: ThreadInput) => (
-      <RestoreBranchHarness
+      <LifecycleHarness
         thread={thread}
         currentRouteThreadKeyRef={currentRouteThreadKeyRef}
-        refreshGitStatus={() => undefined}
         focusComposer={() => undefined}
       />
     );

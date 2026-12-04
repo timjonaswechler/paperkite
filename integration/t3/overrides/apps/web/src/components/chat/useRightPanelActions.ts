@@ -1,28 +1,30 @@
+import type { ToolCallDiffTarget } from "../../diffPanelStore";
+import type { Project } from "@t3tools/client-runtime/single-server/state/models";
+import type { ThreadPreviewState } from "../../previewStateStore";
+import { type ThreadRef } from "@t3tools/contracts/single-server";
+import { type PreviewSessionSnapshot } from "@t3tools/contracts/single-server";
+import { type ThreadPanelPresentation } from "../../rightPanelLayout";
+import type { useDeviceState } from "../../state/device";
 import { msg } from "gt-react";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
-import type { ToolCallDiffTarget } from "../../diffPanelStore";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { ThreadPreviewState } from "../../previewStateStore";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { type ScopedThreadRef, type PreviewSessionSnapshot } from "@t3tools/contracts";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { threadRef as makeThreadRef } from "@t3tools/client-runtime/single-server/references";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { readThreadShell } from "../../state/entities";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { threadKey as threadRefKey } from "@t3tools/client-runtime/single-server/references";
 import { useEffect } from "react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@t3tools/client-runtime/single-server/state/runtime";
 import { useDocumentComparisonStore } from "../../paperkite/DocumentComparisonStore";
-import { type ThreadPanelPresentation } from "../../rightPanelLayout";
 import {
   selectThreadPanelOpen,
-  type RightPanelSurface,
   useRightPanelStore,
+  type RightPanelSurface,
 } from "../../rightPanelStore";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { setActivePreviewTab } from "../../previewStateStore";
@@ -32,15 +34,14 @@ import { focusActivePanelTerminal, focusTerminal } from "../../lib/terminalFocus
 import { subscribePreviewAction } from "../preview/previewActionBus";
 import { floatDeviceSurface } from "../preview/agentOpenedPreviews";
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "../../previewMiniPlayerStore";
-import type { useDeviceState } from "../../state/device";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { openDeviceSetupDialog } from "./DeviceSetupDialogHost";
-import { previewEnvironment } from "../../state/preview";
+import { preview } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
 interface RightPanelActionsInput {
-  readonly activeThreadRef: ScopedThreadRef | null;
-  readonly activeProject: EnvironmentProject | null;
+  readonly activeThreadRef: ThreadRef | null;
+  readonly activeProject: Project | null;
   readonly activeRightPanelSurface: RightPanelSurface | null;
   readonly activePreviewState: ThreadPreviewState;
   readonly deviceState: ReturnType<typeof useDeviceState>["state"];
@@ -91,15 +92,24 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     activeProjectCwd,
     onDiffPanelOpen,
   } = input;
-
-  const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
+  const openPreview = useAtomCommand(preview.open, {
+    reportFailure: false,
+  });
   const createBrowserSurface = (profileId?: string, duplicateFrom?: PreviewSessionSnapshot) => {
     if (!activeThreadRef || !canOperatePreview) return;
     void addBrowserSurface({
       threadRef: activeThreadRef,
       openPreview,
-      ...(profileId === undefined ? {} : { profileId }),
-      ...(duplicateFrom === undefined ? {} : { duplicateFrom }),
+      ...(profileId === undefined
+        ? {}
+        : {
+            profileId,
+          }),
+      ...(duplicateFrom === undefined
+        ? {}
+        : {
+            duplicateFrom,
+          }),
     }).then((result) => {
       if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
       const error = squashAtomCommandFailure(result);
@@ -129,7 +139,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const addDeviceSurface = () => {
     if (!activeThreadRef) return;
     if (!deviceState.onboardingCompleted || deviceState.hostStatus === "disabled") {
-      openDeviceSetupDialog(scopedThreadKey(activeThreadRef));
+      openDeviceSetupDialog(threadRefKey(activeThreadRef));
       return;
     }
     useRightPanelStore.getState().open(activeThreadRef, "device");
@@ -149,7 +159,10 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       } else if (activeRightPanelSurface?.kind === "device" && activeRightPanelSurface.target) {
         floatDeviceSurface(
           activeThreadRef,
-          { kind: "device", ...activeRightPanelSurface.target },
+          {
+            kind: "device",
+            ...activeRightPanelSurface.target,
+          },
           deviceStateLoaded ? deviceState : null,
         );
       }
@@ -183,9 +196,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       focusTerminal(activeThreadRef, surface.activeTerminalId);
     }
     if (surface.kind === "thread") {
-      const kind = sideThreadKindOf(
-        readThreadShell(scopeThreadRef(activeThreadRef.environmentId, surface.threadId)),
-      );
+      const kind = sideThreadKindOf(readThreadShell(makeThreadRef(surface.threadId)));
       // A thread with no composer, or one not known yet, takes focus as any other tab does.
       requestWorkspaceFocus(
         kind !== null && sideThreadComposer(kind) === "composer"
@@ -193,7 +204,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
               area: "panel",
               selector: `[data-side-chat-pane="${CSS.escape(surface.threadId)}"] [data-workspace-area="composer"] [contenteditable="true"]`,
             }
-          : { area: "panel" },
+          : {
+              area: "panel",
+            },
       );
     }
     if (surface.kind === "diff" && !diffOpen) {
@@ -220,7 +233,10 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
         activeThreadRef,
         "inline",
       );
-      if (!open) requestWorkspaceFocus({ area: "details" });
+      if (!open)
+        requestWorkspaceFocus({
+          area: "details",
+        });
       else if (document.activeElement?.closest('[data-workspace-area="details"]'))
         requestWorkspaceContentFocus();
     }
@@ -229,7 +245,10 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const toggleThreadPanelStable = useStableCallback(toggleThreadPanel);
   const toggleRightPanelMaximized = () => {
     if (!canMaximizeRightPanel || !activeThreadRef) return;
-    if (!rightPanelMaximized) requestWorkspaceFocus({ area: "panel" });
+    if (!rightPanelMaximized)
+      requestWorkspaceFocus({
+        area: "panel",
+      });
     useRightPanelStore.getState().setMaximized(activeThreadRef, !rightPanelMaximized);
   };
   const toggleRightPanelMaximizedStable = useStableCallback(toggleRightPanelMaximized);
@@ -249,7 +268,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       );
       return;
     }
-
     const clipboardPath = formatFilePathForClipboard(
       relativePath,
       resolvePathLinkTarget(relativePath, gitCwd ?? activeProjectCwd ?? ""),
@@ -281,7 +299,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
           }),
     [embedded, togglePreviewPanelStable],
   );
-
   const shortcuts = {
     "rightPanel.toggle": () => toggleRightPanel(),
     "rightPanel.toggleMaximized": ({ event }) => {
@@ -293,7 +310,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       if (!event.repeat) closeRightPanelSurface(activeRightPanelSurface);
     },
   } satisfies ChatShortcutCommands;
-
   return {
     shortcuts,
     activateRightPanelSurfaceStable,
