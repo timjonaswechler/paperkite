@@ -6,6 +6,8 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeTest from "node:test";
 
+import "./ci-checkout.test.mjs";
+
 import {
   applyOverlay,
   assertIndexMatchesWorkingTree,

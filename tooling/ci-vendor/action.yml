@@ -1,0 +1,7 @@
+name: Pinned public T3 checkout
+description: Fetch only the approved vendor, then deinitialize it before checkout's post cleanup.
+runs:
+  using: node24
+  main: index.mjs
+  post: index.mjs
+  post-if: always()

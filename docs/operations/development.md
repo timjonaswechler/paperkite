@@ -77,7 +77,9 @@ Die Tests folgen [T3s Testregeln](../../vendor/t3/docs/internals/15_testing.md).
 
 Der Formatter prüft generierte Kopien unserer Quellen. Bei Formatierung über stdin aus `.build/t3/` den tatsächlichen Zielpfad als getrenntes Argumentpaar `--stdin-filepath <Zielpfad>` übergeben; der Quellpfad außerhalb des generierten Workspace ist nicht derselbe Konfigurationskontext. Korrekturen anschließend in die zugehörigen Originalquellen übernehmen und erneut zusammensetzen; Änderungen nur am Buildoutput verschwinden. Bei geänderten Abhängigkeiten `pnpm lock` ausführen und den aktualisierten Produkt-Lockstand gemeinsam mit den Paketänderungen prüfen und versionieren; die normale Einrichtung verwendet weiterhin `--frozen-lockfile`.
 
-Die geerbten Generatorprüfungen laufen in CI zusätzlich; für Knip verwenden Hook und CI denselben Produktbefehl. Der Quality-Job installiert weiterhin den vollständigen nativen Workspace für seine übrigen Prüfungen; die normale lokale Einrichtung bleibt gefiltert. Ein noch nicht gelaufener CI-Job ist keine bestandene Prüfung. Desktop-/Mobile-Releases und Deployment werden nicht durch diese Pipeline freigegeben.
+Die geerbten Generatorprüfungen laufen in CI zusätzlich; für Knip verwenden Hook und CI denselben Produktbefehl. Der Quality-Job installiert weiterhin den vollständigen nativen Workspace für seine übrigen Prüfungen; die normale lokale Einrichtung bleibt gefiltert.
+
+CI trennt den Rootcheckout ohne persistierte Credentials von der [öffentlichen, nicht rekursiven Vendorbeschaffung](../../tooling/ci-vendor/action.yml). Deren Postschritt deinitialisiert den temporären Vendorcheckout vor dem Root-Postcleanup: Die gepinnte Checkout-Action läuft auch bei `submodules: false` rekursiv durch Authbereinigung, die mit T3s eingebetteten Referenz-Gitlinks nicht kompatibel ist. Lokale bestehende Vendorcheckouts werden dafür nicht verändert. Ein noch nicht gelaufener CI-Job ist keine bestandene Prüfung. Desktop-/Mobile-Releases und Deployment werden nicht durch diese Pipeline freigegeben.
 
 ### Web-Übersetzungskataloge
 
