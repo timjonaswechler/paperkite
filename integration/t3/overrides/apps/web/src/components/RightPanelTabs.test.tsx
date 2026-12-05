@@ -22,7 +22,7 @@ describe("surface shortcuts", () => {
     { shortcut: "B", available: true, label: "Browser" },
     { shortcut: "D", available: false, label: "Diff" },
     { shortcut: "T", available: true, label: "Terminal" },
-    { shortcut: "M", available: true, label: "Device" },
+    { shortcut: "M", available: true, label: "Action" },
   ] as const;
 
   it("falls back to the physical key when the layout types a non-Latin letter or mark", () => {

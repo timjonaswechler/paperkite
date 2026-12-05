@@ -1,6 +1,5 @@
 import { AgentFeedbackMode } from "@t3tools/contracts";
-import { Link } from "@tanstack/react-router";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
@@ -23,7 +22,6 @@ export function LabsSettingsPanel() {
         <BoringSidebarRow />
         <WorkflowsRow />
         <PromptSuggestionsRow />
-        <SimlockHostsRow />
         <AgentFeedbackRow />
       </SettingsSection>
     </SettingsPageContainer>
@@ -134,50 +132,6 @@ function PromptSuggestionsRow() {
     />
   );
 }
-
-function SimlockHostsRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("simlock-hosts")}
-      settingKeys={["simlockDeviceHostsEnabled"]}
-      description={
-        <T>
-          Let the Device panel lease simulators and emulators from your own{" "}
-          <a
-            href="https://incubator.callstack.com/simlock/"
-            target="_blank"
-            rel="noreferrer"
-            className="underline underline-offset-2"
-          >
-            Simlock
-          </a>{" "}
-          pool, added in{" "}
-          <Link to="/settings/devices" className="underline underline-offset-2">
-            Devices
-          </Link>
-          . An alpha that may change or break. T3 Code never installs Simlock.
-        </T>
-      }
-      control={
-        <ScopedSwitch
-          settingKeys={["simlockDeviceHostsEnabled"]}
-          checked={settings.simlockDeviceHostsEnabled}
-          onCheckedChange={(checked) =>
-            updateSettings({ simlockDeviceHostsEnabled: Boolean(checked) })
-          }
-          aria-label={gt("Simlock device hosts")}
-        />
-      }
-    />
-  );
-}
-
-/** Shows only when every machine in scope is a Mac, since only macOS servers honor it. */
 
 const AGENT_FEEDBACK_MODES = AgentFeedbackMode.literals;
 const AGENT_FEEDBACK_MODE_LABELS: Record<AgentFeedbackMode, string> = {

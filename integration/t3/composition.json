@@ -705,6 +705,13 @@
   ],
   "overrides": [
     {
+      "source": "integration/t3/overrides/apps/server/src/orchestration-v2/ResourceCleanupService.ts",
+      "target": "apps/server/src/orchestration-v2/ResourceCleanupService.ts",
+      "reason": "Remove the retired managed-device cleanup operation and DeviceService acquisition while preserving actual terminal, browser-preview, attachment and scheduled-task cleanup. The product worker no longer requests device cleanup.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "1f87068a2673774182cc742472815d81066f83f8b089a011267514a33999541e"
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/i18n/translations/de.json",
       "target": "apps/web/src/i18n/translations/de.json",
       "reason": "Regenerated offline with the pinned native Web i18n:generate from composed product sources (including unchanged client-runtime/shared scans); preserve surviving translations, remove stale keys, add native English fallbacks pending human translation. No Mobile/Desktop catalog change.",
@@ -815,27 +822,6 @@
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "3a74c8e1ff03f0198f142c9be400fab1f7c1404904101f0e611eba5299bb5cf9",
       "reason": "Exercise the real existing single-server speech hook/platform and shared controller, using current consent format and exact server/cloud choices. Preserve native PCM, retry, cancellation, model setup, draft ownership and separate cleanup-consent protections with synthetic audio/HTTP boundaries only."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/device/useDeviceControls.browser.test.tsx",
-      "target": "apps/web/src/components/device/useDeviceControls.browser.test.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "4dfcd2508c18012bff45b4beeb9f0f306ee3433673f68149de8bcfbe73f43986",
-      "reason": "Retain complete native device identity, pointer ownership, read/action race and subscription recovery cases on the current ID-free device seams. Use synthetic RPC/stream boundaries, never devices or replacement UI."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/device/DeviceStreamView.browser.test.tsx",
-      "target": "apps/web/src/components/device/DeviceStreamView.browser.test.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "b731dec82fffd9862c098c3e5d0c60c788cdda05d6ec935785ae37383348d3c1",
-      "reason": "Retain complete native device identity, pointer ownership, read/action race and subscription recovery cases on the current ID-free device seams. Use synthetic RPC/stream boundaries, never devices or replacement UI."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/state/device.browser.test.tsx",
-      "target": "apps/web/src/state/device.browser.test.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "267d6b3af3d923c66aa79e1167cf1b25dd7c6aece2eebf585c19e0bb2481a9be",
-      "reason": "Retain complete native device identity, pointer ownership, read/action race and subscription recovery cases on the current ID-free device seams. Use synthetic RPC/stream boundaries, never devices or replacement UI."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/desktop/SnapShotCoordinator.browser.test.ts",
@@ -1125,31 +1111,10 @@
       "reason": "W01: Bind retained settings and update protections to the current ID-free single-server contract; retire obsolete multi-server assumptions without restoring removed product features."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/deviceHostConnectionChecks.test.ts",
-      "target": "apps/web/src/components/settings/deviceHostConnectionChecks.test.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "52b1485fcf0b7e76afa47fd5d5e6d19cafc2fdff98d8e96833d01c74ebc29830",
-      "reason": "W01: Bind retained settings and update protections to the current ID-free single-server contract; retire obsolete multi-server assumptions without restoring removed product features."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/settings/scopedSettings.test.ts",
       "target": "apps/web/src/components/settings/scopedSettings.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "6251ee6d2937d8a62e191bee6b137a79ed005476a70db4b90f0c731a367a42a6",
-      "reason": "W01: Bind retained settings and update protections to the current ID-free single-server contract; retire obsolete multi-server assumptions without restoring removed product features."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/simlockDeviceHostsSettings.logic.test.ts",
-      "target": "apps/web/src/components/settings/simlockDeviceHostsSettings.logic.test.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "bdd527721b41edd788dc17c4fa1f93f1e931bd6d954ef85a2774a787752f26d1",
-      "reason": "W01: Bind retained settings and update protections to the current ID-free single-server contract; retire obsolete multi-server assumptions without restoring removed product features."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/useHostConnectionChecks.browser.test.tsx",
-      "target": "apps/web/src/components/settings/useHostConnectionChecks.browser.test.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "e0a6f0d6009d446eded116803dfba3d788e67a69b3d87f98696fef265c70cfea",
       "reason": "W01: Bind retained settings and update protections to the current ID-free single-server contract; retire obsolete multi-server assumptions without restoring removed product features."
     },
     {
@@ -2851,20 +2816,6 @@
       "target": "packages/provider-pi/package.json",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "388ad7ef7f8f7534ebf2539a61eeb8493f19d262143af1bff0f4dc0e9ed18f68",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/device/deviceFold.ts",
-      "target": "apps/web/src/components/device/deviceFold.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "462733324b8d1f61042ca763e6e5053c9306272e53deb12166bfe1b5df8edb17",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/device/deviceHubApi.ts",
-      "target": "apps/web/src/components/device/deviceHubApi.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "7b1478b953b62663428761c759f4ddda531e2b6ec36835b3f23156dc2b0f6b0f",
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
@@ -4625,13 +4576,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/state/device.ts",
-      "target": "apps/web/src/state/device.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "0099c0f15cba0d88c7888008953a41811512b1577e40b929750478c9d820c304",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/state/entities.ts",
       "target": "apps/web/src/state/entities.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -5311,20 +5255,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/simlockDeviceHostsSettings.logic.ts",
-      "target": "apps/web/src/components/settings/simlockDeviceHostsSettings.logic.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "820b6bd029e291f647e63ba5cc46256cd70d34cbc326df8c8c9a1ae85f9efc8d",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/useHostConnectionChecks.ts",
-      "target": "apps/web/src/components/settings/useHostConnectionChecks.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "2319b13b4f97b6d2172cb1fba2e2f6d65f8a0e4a8364cdf846dda86c09592313",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/settings/useProjectScriptSettings.ts",
       "target": "apps/web/src/components/settings/useProjectScriptSettings.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -5556,27 +5486,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/DeviceHostEditor.tsx",
-      "target": "apps/web/src/components/settings/DeviceHostEditor.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "c3dea7aabfb73ce191755d5a2c944d454bc1cc41c40e94062cc989565ff9e3a9",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/DeviceSourcesSettings.tsx",
-      "target": "apps/web/src/components/settings/DeviceSourcesSettings.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "adad1cffd892cc837cb5eb8a6ff791b51f8d29e34b158bae1852090f84faa574",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/EasDeviceHostEditor.tsx",
-      "target": "apps/web/src/components/settings/EasDeviceHostEditor.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "4f845a9c825055768d774db709daf752e8d2b5acc34b21d419dd72e487827156",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/settings/KeybindingsSettings.tsx",
       "target": "apps/web/src/components/settings/KeybindingsSettings.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -5668,13 +5577,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/SimlockDeviceHostEditor.tsx",
-      "target": "apps/web/src/components/settings/SimlockDeviceHostEditor.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "35ae01196ccf6be763e3d32b439460ae0b943832f4b544f72ff09babd3fda9b9",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/settings/TelemetryExportSettings.tsx",
       "target": "apps/web/src/components/settings/TelemetryExportSettings.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -5700,20 +5602,6 @@
       "target": "apps/web/src/components/settings/UsageProviderSettings.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "e138180d4ddd1c87960c5679a30e9932af437a0bc9140500be049b3fbee91c09",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/deviceHostConnectionChecks.ts",
-      "target": "apps/web/src/components/settings/deviceHostConnectionChecks.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "c37fecc34eeda1f1b11bbc281bcf469cbb8560b5376df78b603e52d3b975fc11",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/deviceHostsSettings.logic.ts",
-      "target": "apps/web/src/components/settings/deviceHostsSettings.logic.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "e6188c989c28b61f1833f8d84865fad9a4086bb5230ec19866357ce495dbb212",
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
@@ -6141,55 +6029,6 @@
       "target": "apps/web/src/components/desktop/SnapShotCoordinator.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "905c411d0808986ca39f9f7900f96a57d3fe4dc34406aa4f68732c47b760b33c",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/device/DeviceHostUpdates.tsx",
-      "target": "apps/web/src/components/device/DeviceHostUpdates.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "e04e1003a1f89b63355cb0f44b8ab830dc6739b183b5aecae77f024b03c44424",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/device/DevicePanel.tsx",
-      "target": "apps/web/src/components/device/DevicePanel.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "17cff75c64ff46b2deb539040266b5437fe030db4a03cd65ae79fbb6c6868018",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/device/DeviceSetup.tsx",
-      "target": "apps/web/src/components/device/DeviceSetup.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "a2fd5d2b9d3353e745bf7b534f7fddb1628587fbfc632fe45b099d06dd762e5e",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/device/DeviceStreamView.tsx",
-      "target": "apps/web/src/components/device/DeviceStreamView.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "466691fe2e2e8668a6cb891fe2e17ff0f6f63dd717edd1daa557893922208524",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/device/DeviceWorkspace.tsx",
-      "target": "apps/web/src/components/device/DeviceWorkspace.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "7e83c6f2e4184ff5bd0316b04cb65aee377e8d2fec6635802797ca33f6d0bc9d",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/device/deviceStreamSession.ts",
-      "target": "apps/web/src/components/device/deviceStreamSession.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "f5a395a016667cc0817117d0388396c16d5d3ec81243e96aa085d8221ce5fe8a",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/device/useDeviceControls.ts",
-      "target": "apps/web/src/components/device/useDeviceControls.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "2ba37a59b1dd8301f985aa9c5157e3ff3767ac42fffccd8bdeb79b35617ae8ab",
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
@@ -6806,13 +6645,6 @@
       "target": "apps/server/src/mcp/toolkits/attachment/tools.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "c513b882506214f290c5dc41434b71060803f2fbe6188a5854f422a99efb7581",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/server/src/mcp/toolkits/device/tools.ts",
-      "target": "apps/server/src/mcp/toolkits/device/tools.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "bc42cd9d18cd9ed8ec22896c07e3e724e4ff1cd5527ba1c1ba916cfff7ceb33d",
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
@@ -9673,6 +9505,348 @@
     }
   ],
   "removals": [
+    {
+      "target": "apps/server/src/mcp/McpDeviceToolkit.test.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "ce27c6c04634c8ca973df0696c064d08bb83424868a9b59df97cbea1ed2cf40e"
+    },
+    {
+      "target": "apps/server/src/mcp/toolkits/device/handlers.test.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "6dd78a8a389b8900a4714b53a78f4c068db1be330498210b80723df258d01ae4"
+    },
+    {
+      "target": "apps/server/src/mcp/toolkits/device/handlers.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "da1c09e438130e259d3cdb97b44e84468a2f359276cb89271e710137d8eddd97"
+    },
+    {
+      "target": "apps/server/src/mcp/toolkits/device/tools.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "bc42cd9d18cd9ed8ec22896c07e3e724e4ff1cd5527ba1c1ba916cfff7ceb33d"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceAndroidFoldControls.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "f870f74992879f6384d7a0823134ac90c7f367c2ba880a35d23f045b6b9fcc35"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceControlsRail.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "4ea1dbf7ad1a7822991b90b5daf7dfe823f18c633fac26745d84ad611f3778a5"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceDuoControls.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "05658e7d62aa2afe1bfa41055e6047fc18b4ae8b309e460dfe5dcd491e349652"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceDuoGlyph.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "56352fb2ddd4140cc0b227139c9a6653c7fcef33a8531328c7f1c3874c128556"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceDuoViewport.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "d6be9171e69a7bfa37a748fdf9164d4373a4255c088fdec77d2f989ea387b4a3"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceHostAvailability.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "5521d558a9a4c3075b975d8a18eba2a217b9831d698ecc9a2e7798c6a11ed38b"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceHostUpdates.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e04e1003a1f89b63355cb0f44b8ab830dc6739b183b5aecae77f024b03c44424"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceLoadingView.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "b57b579f2397c5037cc8aca866160fb51767858345b83fda163f6216edcdad29"
+    },
+    {
+      "target": "apps/web/src/components/device/DevicePanel.browser.test.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "20e9f1663c93a0686f207f7e1d628a0914564071658c79e054bff7fae4b6bf7a"
+    },
+    {
+      "target": "apps/web/src/components/device/DevicePanel.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "17cff75c64ff46b2deb539040266b5437fe030db4a03cd65ae79fbb6c6868018"
+    },
+    {
+      "target": "apps/web/src/components/device/DevicePhoneViewport.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "a885c50baaf679e04369ab31710ecca555349b48b518f20193487798c246c336"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceSetup.test.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "8b59d2b6d39b3fe483d1cf8b0cb5178aa5470c69da34384c148be2e7b8bea0a3"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceSetup.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "a2fd5d2b9d3353e745bf7b534f7fddb1628587fbfc632fe45b099d06dd762e5e"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceStreamView.browser.test.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "b731dec82fffd9862c098c3e5d0c60c788cdda05d6ec935785ae37383348d3c1"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceStreamView.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "466691fe2e2e8668a6cb891fe2e17ff0f6f63dd717edd1daa557893922208524"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceToolVersions.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "0f54052a64ed1ac036409850c4c1d33aa6220ed7e8767517a444df991dee55d3"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceToolsPanel.browser.test.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "c2bef380bac1909685c5284e10d89836354f3c3b766b373cdd586f36149ef7e1"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceToolsPanel.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "1409df293e5e40191e0dbc85f50cb54588a6cdebc3ff3c326fc6786e723e2c77"
+    },
+    {
+      "target": "apps/web/src/components/device/DeviceWorkspace.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "7e83c6f2e4184ff5bd0316b04cb65aee377e8d2fec6635802797ca33f6d0bc9d"
+    },
+    {
+      "target": "apps/web/src/components/device/deviceFold.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "462733324b8d1f61042ca763e6e5053c9306272e53deb12166bfe1b5df8edb17"
+    },
+    {
+      "target": "apps/web/src/components/device/deviceFrameLayout.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "b604b6e3524e637e171fe56a70c6bb1eec8247b91149ab1bccc608597e9c2b25"
+    },
+    {
+      "target": "apps/web/src/components/device/deviceHubApi.test.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "053cf96df61cecf61bdd987d646d1741dbcb3e967413f744b4a85611f7d09304"
+    },
+    {
+      "target": "apps/web/src/components/device/deviceHubApi.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "7b1478b953b62663428761c759f4ddda531e2b6ec36835b3f23156dc2b0f6b0f"
+    },
+    {
+      "target": "apps/web/src/components/device/deviceHubAtoms.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "469118049ef90fe74290f44ea8e818e3855c9cf0fdd624cba528c0f6c38a0d33"
+    },
+    {
+      "target": "apps/web/src/components/device/deviceModels.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "ac57ba7d6b8d26061c750654261d25514b15d22bdbeb5c3f90e70433fe743beb"
+    },
+    {
+      "target": "apps/web/src/components/device/deviceStreamSession.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "f5a395a016667cc0817117d0388396c16d5d3ec81243e96aa085d8221ce5fe8a"
+    },
+    {
+      "target": "apps/web/src/components/device/models/ipad-pro-13-m5-magic-keyboard.glb",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "0c6b6babf2fb2666509fca283241cee786a5529464f82a0bc39ddacd45a849a0"
+    },
+    {
+      "target": "apps/web/src/components/device/models/ipad-pro-13-m5.glb",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "d50acb02311bdb5b29acdfe20bb07aff733cf2f806b86ac13a161d54a532b9ce"
+    },
+    {
+      "target": "apps/web/src/components/device/models/iphone-18-pro-max.glb",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "6a38c29b92d47e79cdc99bd193d4ee15e7a52961d0335c4321940ebfe774780d"
+    },
+    {
+      "target": "apps/web/src/components/device/models/iphone-18-pro.glb",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "0e06364b768a9c2b779cc4dc1b0836ec6b8011de390d72e87d756ec9c0a99f9b"
+    },
+    {
+      "target": "apps/web/src/components/device/models/iphone-duo.glb",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "a5bc9383d7d3ca33f740b6bc2f777cb7b3d88efc6332d4fc21ddf0d6010f0c1c"
+    },
+    {
+      "target": "apps/web/src/components/device/models/sources.json",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "fdff2e937875a9fc81d5c53011ffd764c699ea5d0309c4ccab714357aa4ae425"
+    },
+    {
+      "target": "apps/web/src/components/device/mountDeviceViewer.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "55fc81bb8b7f95567e739f47e4e091a783889e7bbead419424ae24ddd435559a"
+    },
+    {
+      "target": "apps/web/src/components/device/phoneTrackpad.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "08e07b21407e4fd93927069da6fcafcc3981dbe593694ef0aca228db13496636"
+    },
+    {
+      "target": "apps/web/src/components/device/useDeviceControls.browser.test.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "4dfcd2508c18012bff45b4beeb9f0f306ee3433673f68149de8bcfbe73f43986"
+    },
+    {
+      "target": "apps/web/src/components/device/useDeviceControls.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "2ba37a59b1dd8301f985aa9c5157e3ff3767ac42fffccd8bdeb79b35617ae8ab"
+    },
+    {
+      "target": "apps/web/src/components/settings/DeviceHostEditor.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "c3dea7aabfb73ce191755d5a2c944d454bc1cc41c40e94062cc989565ff9e3a9"
+    },
+    {
+      "target": "apps/web/src/components/settings/DeviceSourcesSettings.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "adad1cffd892cc837cb5eb8a6ff791b51f8d29e34b158bae1852090f84faa574"
+    },
+    {
+      "target": "apps/web/src/components/settings/EasDeviceHostEditor.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "4f845a9c825055768d774db709daf752e8d2b5acc34b21d419dd72e487827156"
+    },
+    {
+      "target": "apps/web/src/components/settings/SimlockDeviceHostEditor.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "35ae01196ccf6be763e3d32b439460ae0b943832f4b544f72ff09babd3fda9b9"
+    },
+    {
+      "target": "apps/web/src/components/settings/deviceHostConnectionChecks.test.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "52b1485fcf0b7e76afa47fd5d5e6d19cafc2fdff98d8e96833d01c74ebc29830"
+    },
+    {
+      "target": "apps/web/src/components/settings/deviceHostConnectionChecks.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "c37fecc34eeda1f1b11bbc281bcf469cbb8560b5376df78b603e52d3b975fc11"
+    },
+    {
+      "target": "apps/web/src/components/settings/deviceHostsSettings.logic.test.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "7bf988c6498e38111d77bc34212e155f4f9f474ac80947fcb17151b043cad185"
+    },
+    {
+      "target": "apps/web/src/components/settings/deviceHostsSettings.logic.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e6188c989c28b61f1833f8d84865fad9a4086bb5230ec19866357ce495dbb212"
+    },
+    {
+      "target": "apps/web/src/components/settings/easDeviceHostsSettings.logic.test.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "fa0d80d68e1d267c5a393fe4e3116abecad2f0a5fd3aac9ddeac122d7c0299bd"
+    },
+    {
+      "target": "apps/web/src/components/settings/easDeviceHostsSettings.logic.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "c6952247227d93e15d941d4f1081ee5787c7ec7e996653cf7891d3d06b5a6f7d"
+    },
+    {
+      "target": "apps/web/src/components/settings/simlockDeviceHostsSettings.logic.test.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "bdd527721b41edd788dc17c4fa1f93f1e931bd6d954ef85a2774a787752f26d1"
+    },
+    {
+      "target": "apps/web/src/components/settings/simlockDeviceHostsSettings.logic.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "820b6bd029e291f647e63ba5cc46256cd70d34cbc326df8c8c9a1ae85f9efc8d"
+    },
+    {
+      "target": "apps/web/src/components/settings/useHostConnectionChecks.browser.test.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e0a6f0d6009d446eded116803dfba3d788e67a69b3d87f98696fef265c70cfea"
+    },
+    {
+      "target": "apps/web/src/components/settings/useHostConnectionChecks.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "2319b13b4f97b6d2172cb1fba2e2f6d65f8a0e4a8364cdf846dda86c09592313"
+    },
+    {
+      "target": "apps/web/src/routes/_chat.settings.devices.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "92d7d1200c3453a8e3564260ac25b863a6540594d14044dbec48fcc211cb2143"
+    },
+    {
+      "target": "apps/web/src/state/device.browser.test.tsx",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "267d6b3af3d923c66aa79e1167cf1b25dd7c6aece2eebf585c19e0bb2481a9be"
+    },
+    {
+      "target": "apps/web/src/state/device.ts",
+      "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "0099c0f15cba0d88c7888008953a41811512b1577e40b929750478c9d820c304"
+    },
     {
       "target": "apps/web/src/speech/useEnvironmentSpeechInput.ts",
       "reason": "The old environment-catalog speech hook has no remaining product consumers: ChatComposer, useTextFieldSpeech, VoiceSettingsPanel, PreviewAnnotationSpeech and GlobalVoiceInputIndicator already use the existing useServerSpeechInput. Adapt the complete mixed test file to that real hook, retaining native shared controller/API/defaults; do not construct an environment registry or replacement speech engine.",

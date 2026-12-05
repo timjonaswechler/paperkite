@@ -1,5 +1,8 @@
 import { expect, it } from "vite-plus/test";
-import { filterAvailableSettingsSearchItems } from "../components/settings/settingsSearch";
+import {
+  filterAvailableSettingsSearchItems,
+  settingsNavGroups,
+} from "../components/settings/settingsSearch";
 
 it("omits Git routes and composer shortcuts even when every native capability is available", () => {
   const items = filterAvailableSettingsSearchItems({
@@ -19,6 +22,11 @@ it("omits Git routes and composer shortcuts even when every native capability is
   });
   const ids = new Set(items.map((item) => item.id));
   for (const id of [
+    "device-sources",
+    "agent-device-access",
+    "device-hub",
+    "device-platform-support",
+    "simlock-hosts",
     "linked-environments-beta",
     "linked-environments",
     "remote-environments",
@@ -41,6 +49,15 @@ it("omits Git routes and composer shortcuts even when every native capability is
     "keybinding-composer.workspace",
   ])
     expect(ids.has(id)).toBe(false);
+  expect(items.some((item) => String(item.to) === "/settings/devices")).toBe(false);
+  expect(
+    settingsNavGroups(true)
+      .flatMap((group) => group.paths)
+      .some((path) => String(path) === "/settings/devices"),
+  ).toBe(false);
+  expect(ids.has("agent-browser-access")).toBe(true);
+  expect(ids.has("browser-default-viewport")).toBe(true);
+  expect(ids.has("voice-microphone")).toBe(true);
   expect(ids.has("keybinding-modelPicker.toggle")).toBe(true);
   const copyThread = items.find((item) => item.id === "keybinding-thread.copyReference");
   expect(copyThread?.title).toBe("Copy thread");

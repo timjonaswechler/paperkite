@@ -2763,8 +2763,19 @@ const WsBaseRpcGroup = RpcGroup.make(
 
 export const WsRpcGroup = WsBaseRpcGroup.middleware(RpcScopeAuthorization);
 
-// The native group stays SDK-compatible; the product omits Git, forge, peer and relay operations.
+// Native SDK methods remain available; the product omits retired integrations.
 export const PaperkiteWsRpcGroup = WsBaseRpcGroup.omit(
+  WS_METHODS.deviceConfigure,
+  WS_METHODS.deviceList,
+  WS_METHODS.deviceTestHost,
+  WS_METHODS.deviceEasAccount,
+  WS_METHODS.deviceSimlockIdentity,
+  WS_METHODS.deviceOpen,
+  WS_METHODS.deviceClose,
+  WS_METHODS.deviceShutdown,
+  WS_METHODS.deviceDetail,
+  WS_METHODS.deviceAction,
+  WS_METHODS.subscribeDeviceState,
   ...[...WsPeerRpcGroup.requests.values()].map((rpc) => rpc._tag),
   WS_METHODS.cloudGetRelayClientStatus,
   WS_METHODS.cloudInstallRelayClient,

@@ -18,7 +18,6 @@ import {
 } from "react";
 import { T, useGT } from "gt-react";
 import { create } from "zustand";
-import { useAtomValue } from "@effect/atom-react";
 import { threadKey as threadRefKey } from "@t3tools/client-runtime/single-server/references";
 import { useChatCanvas } from "../chat/ChatCanvasContext";
 import { BrowserSurfaceSlot } from "~/browser/BrowserSurfaceSlot";
@@ -48,15 +47,9 @@ import {
   previewMiniPlayerSourceKey,
   usePreviewMiniPlayerStore,
   type PreviewMiniPlayerSize,
-  type PreviewMiniPlayerSource,
   type PreviewMiniPlayerState,
 } from "~/previewMiniPlayerStore";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { useDeviceState } from "~/state/device";
-import { DeviceStreamView } from "../device/DeviceStreamView";
-import type { DeviceScreenSize } from "@t3tools/client-runtime/device/stream";
-import { Atom } from "effect/reactivity";
-import { deviceScreenKey, deviceStreamScreenAtom } from "../device/deviceStreamSession";
 import { previewBridge } from "./previewBridge";
 import { PreviewUnreachable } from "./PreviewUnreachable";
 import { showPreviewPopup } from "./showPreviewPopup";
@@ -68,8 +61,6 @@ import {
 import {
   PREVIEW_MINI_PLAYER_CORNER_RADIUS,
   PREVIEW_MINI_PLAYER_WEBVIEW_Z_INDEX,
-  resolveDeviceMiniPlayerCornerRadius,
-  resolveDeviceMiniPlayerSourceSize,
   resolvePreviewMiniPlayerSourceSize,
   type PreviewMiniPlayerFrame,
 } from "./previewMiniPlayerLayout";
@@ -131,24 +122,9 @@ const useHeldSourceSize = create<{
   readonly key: string;
   readonly source: PreviewMiniPlayerSize;
 } | null>(() => null);
-const NO_DEVICE_SCREEN_ATOM = Atom.make<DeviceScreenSize | null>(null).pipe(
-  Atom.withLabel("device-stream-screen:none"),
-);
 const streamedSourceKey = (threadRef: ThreadRef, sourceKey: string) =>
   `${threadRefKey(threadRef)}\u0000${sourceKey}`;
 
-// The mini player's device stream view, named so the canvas can read the
-// screen size that view reports. Not per thread: only the active thread's player
-// mounts, so switching threads that float the same device keeps its stream.
-const miniPlayerDeviceViewId = (
-  threadRef: ThreadRef,
-  source: Extract<
-    PreviewMiniPlayerSource,
-    {
-      kind: "device";
-    }
-  >,
-) => `preview-mini-player\u0000${deviceScreenKey(source.hostId, source.deviceId)}`;
 function useBrowserMiniPlayerSource(threadRef: ThreadRef | null, tabId: string | null) {
   const previewState = useThreadPreviewState(threadRef);
   const snapshot = tabId === null ? null : (previewState.sessions[tabId] ?? null);
@@ -199,11 +175,6 @@ export function useThreadPreviewCanvasSource(
     source?.kind === "browser" ? source.tabId : null,
   );
   const sourceKey = source ? previewMiniPlayerSourceKey(source) : null;
-  const screen = useAtomValue(
-    threadRef && source?.kind === "device"
-      ? deviceStreamScreenAtom(miniPlayerDeviceViewId(threadRef, source))
-      : NO_DEVICE_SCREEN_ATOM,
-  );
   const heldSource = useHeldSourceSize((state) =>
     threadRef && sourceKey !== null && state?.key === streamedSourceKey(threadRef, sourceKey)
       ? state.source
@@ -216,27 +187,16 @@ export function useThreadPreviewCanvasSource(
     width: miniPlayer.width,
     position: miniPlayer.position,
     lastInteraction: miniPlayer.lastInteraction,
-    source:
-      heldSource ??
-      (source.kind === "browser"
-        ? browser.sourceSize
-        : resolveDeviceMiniPlayerSourceSize(source.platform, screen)),
+    source: heldSource ?? browser.sourceSize,
   };
 }
 export function ThreadPreviewMiniPlayer({ threadRef, miniPlayer }: Props) {
   const { source } = miniPlayer;
-  return source.kind === "browser" ? (
+  return (
     <BrowserMiniPlayer
       key={source.tabId}
       threadRef={threadRef}
       tabId={source.tabId}
-      miniPlayer={miniPlayer}
-    />
-  ) : (
-    <DeviceMiniPlayer
-      key={previewMiniPlayerSourceKey(source)}
-      threadRef={threadRef}
-      source={source}
       miniPlayer={miniPlayer}
     />
   );
@@ -405,71 +365,6 @@ function BrowserMiniPlayer({
     </MiniPlayerShell>
   );
 }
-function DeviceMiniPlayer({
-  threadRef,
-  source,
-  miniPlayer,
-}: Props & {
-  readonly source: Extract<
-    PreviewMiniPlayerSource,
-    {
-      kind: "device";
-    }
-  >;
-}) {
-  const gt = useGT();
-  const { state: deviceState } = useDeviceState();
-  const viewId = miniPlayerDeviceViewId(threadRef, source);
-  const screen = useAtomValue(deviceStreamScreenAtom(viewId));
-  const sourceSize = resolveDeviceMiniPlayerSourceSize(source.platform, screen);
-  const device = deviceState.devices.find(
-    (entry) => entry.hostId === source.hostId && entry.id === source.deviceId,
-  );
-  const host = deviceState.hosts.find((entry) => entry.id === source.hostId);
-  const hostLabel = host?.label ?? gt("Device host");
-  const cornerRadius = (player: PreviewMiniPlayerSize) =>
-    resolveDeviceMiniPlayerCornerRadius(source.platform, player);
-  const openInPanel = () => {
-    usePreviewMiniPlayerStore.getState().close(threadRef);
-    useRightPanelStore.getState().openDevice(threadRef, {
-      hostId: source.hostId,
-      deviceId: source.deviceId,
-      platform: source.platform,
-      name: source.name,
-    });
-  };
-  return (
-    <MiniPlayerShell
-      threadRef={threadRef}
-      miniPlayer={miniPlayer}
-      sourceSize={sourceSize}
-      label={gt("Floating device preview")}
-      onOpenInPanel={openInPanel}
-      cornerRadius={cornerRadius}
-    >
-      {() => (
-        <div
-          className="pointer-events-auto absolute inset-0 overflow-hidden rounded-[inherit]"
-          style={{
-            zIndex: PREVIEW_MINI_PLAYER_WEBVIEW_Z_INDEX,
-          }}
-        >
-          <DeviceStreamView
-            platform={source.platform}
-            deviceId={source.deviceId}
-            hostId={source.hostId}
-            deviceName={device?.name ?? source.name}
-            deviceDescription={`${hostLabel} · ${device?.version ?? source.platform}`}
-            visible
-            viewId={viewId}
-            serveSimOnly={host?.kind === "simlock"}
-          />
-        </div>
-      )}
-    </MiniPlayerShell>
-  );
-}
-
 /** Match native clipping and DOM radii to align their separately composited edges. */
 function MiniPlayerShell({
   threadRef,

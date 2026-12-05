@@ -21,12 +21,15 @@ import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
 import * as Equal from "effect/Equal";
+import * as Schema from "effect/Schema";
+import { ClientServerSettingsPatch } from "@t3tools/contracts/single-server/settings";
 import { Atom } from "effect/reactivity";
 import type { ResolvedSettingsScope } from "./settingsScope";
 
 export type ScopedSettingsPatch = ServerSettingsPatch & ClientSettingsPatch;
 const SERVER_KEYS = new Set(Object.keys(ServerSettings.fields));
 const CLIENT_KEYS = new Set(Object.keys(ClientSettingsSchema.fields));
+const isSupportedServerPatch = Schema.is(ClientServerSettingsPatch);
 const PROJECT_KEYS = new Set<string>(PROJECT_SCOPED_SERVER_SETTING_KEYS);
 export function isProjectScopedSettingKey(key: string): key is ProjectScopedServerSettingKey {
   return PROJECT_KEYS.has(key);
@@ -135,6 +138,8 @@ export function planScopedSettingsPatch(
   const clientPatch = Object.fromEntries(
     entries.filter(([key]) => CLIENT_KEYS.has(key) && !SERVER_KEYS.has(key)),
   ) as ClientSettingsPatch;
+  if (!isSupportedServerPatch(serverPatch))
+    return unavailable(m(msg("The server does not support this setting.")));
   if (
     scope.kind === "project" &&
     (Object.keys(serverPatch).some((key) => !isProjectScopedSettingKey(key)) ||

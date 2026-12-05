@@ -14,7 +14,7 @@ export class PullRequestGraphError extends Schema.TaggedError<PullRequestGraphEr
   { modules: Schema.Array(Schema.String) },
 ) {
   override get message(): string {
-    return `Excluded pull-request modules remain reachable: ${this.modules.join(", ")}`;
+    return `Excluded product integration modules remain reachable: ${this.modules.join(", ")}`;
   }
 }
 
@@ -126,6 +126,13 @@ class GraphResolutionError extends Schema.TaggedError<GraphResolutionError>()(
 ) {}
 
 const excluded = [
+  /apps\/server\/src\/device\//,
+  /apps\/server\/src\/mcp\/toolkits\/device\//,
+  /apps\/web\/src\/components\/device\//,
+  /apps\/web\/src\/state\/device\.ts$/,
+  /apps\/web\/src\/routes\/_chat\.settings\.devices\.tsx$/,
+  /apps\/web\/src\/components\/chat\/DeviceSetupDialogHost\.tsx$/,
+  /apps\/web\/src\/components\/settings\/(?:DeviceSourcesSettings|DeviceHostEditor|EasDeviceHostEditor|SimlockDeviceHostEditor|useHostConnectionChecks|deviceHostConnectionChecks|deviceHostsSettings\.logic|easDeviceHostsSettings\.logic|simlockDeviceHostsSettings\.logic)\.tsx?$/,
   /apps\/server\/src\/pullRequest\/(?!http\.ts$)/,
   /apps\/server\/src\/orchestration-v2\/(?:PullRequestSyncReactor|PullRequestWatchReactor|ThreadPullRequestService)\.ts$/,
   /apps\/server\/src\/mcp\/toolkits\/pullRequests\//,

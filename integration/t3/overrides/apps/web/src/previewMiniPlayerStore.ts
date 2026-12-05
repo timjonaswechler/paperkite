@@ -1,6 +1,5 @@
 import { type ThreadRef } from "@t3tools/contracts/single-server";
 import { threadKey as threadRefKey } from "@t3tools/client-runtime/single-server/references";
-import type { DevicePlatform } from "@t3tools/contracts";
 import { create } from "zustand";
 
 export interface PreviewMiniPlayerPosition {
@@ -13,15 +12,7 @@ export interface PreviewMiniPlayerSize {
   readonly height: number;
 }
 
-export type PreviewMiniPlayerSource =
-  | { readonly kind: "browser"; readonly tabId: string }
-  | {
-      readonly kind: "device";
-      readonly hostId: string;
-      readonly deviceId: string;
-      readonly platform: DevicePlatform;
-      readonly name: string;
-    };
+export type PreviewMiniPlayerSource = { readonly kind: "browser"; readonly tabId: string };
 
 export interface PreviewMiniPlayerState {
   readonly source: PreviewMiniPlayerSource;
@@ -46,9 +37,7 @@ interface PreviewMiniPlayerStoreState {
 }
 
 export function previewMiniPlayerSourceKey(source: PreviewMiniPlayerSource): string {
-  return source.kind === "browser"
-    ? `browser:${source.tabId}`
-    : `device:${encodeURIComponent(source.hostId)}:${encodeURIComponent(source.deviceId)}`;
+  return `browser:${source.tabId}`;
 }
 
 export const browserMiniPlayerSource = (tabId: string): PreviewMiniPlayerSource => ({

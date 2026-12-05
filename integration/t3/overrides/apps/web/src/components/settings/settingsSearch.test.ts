@@ -403,7 +403,7 @@ describe("movedSettingsPath", () => {
       "/settings/maintenance",
     );
     expect(movedSettingsPath("/settings/storage", "")).toBe("/settings/maintenance");
-    expect(movedSettingsPath("/settings/integrations", "devices")).toBe("/settings/devices");
+    expect(movedSettingsPath("/settings/integrations", "devices")).toBe("/settings/browser");
     expect(movedSettingsPath("/settings/beta", "")).toBe("/settings/labs");
   });
 

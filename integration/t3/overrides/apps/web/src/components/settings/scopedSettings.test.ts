@@ -127,12 +127,14 @@ describe("scoped settings targets and plans", () => {
     expect(host.stored().projectSettingsOverrides).toEqual(current.projectSettingsOverrides);
   });
 
-  it("scopes agent device access but rejects hub, hosts and server-wide settings atomically", () => {
+  it("scopes browser access but rejects retired devices and server-wide settings atomically", () => {
     expect(
-      planScopedSettingsPatch(project, settings(), { enableAgentDeviceAccess: true }).serverWrite
+      planScopedSettingsPatch(project, settings(), { enableAgentBrowserAccess: true }).serverWrite
         ?.patch,
-    ).toEqual({ projectSettingsOverrides: { [projectId]: { enableAgentDeviceAccess: true } } });
+    ).toEqual({ projectSettingsOverrides: { [projectId]: { enableAgentBrowserAccess: true } } });
     for (const patch of [
+      { enableAgentDeviceAccess: true },
+      { simlockDeviceHostsEnabled: true },
       { enableDeviceSupport: true },
       { deviceHosts: [] },
       { enableProviderUpdateChecks: false },
@@ -382,17 +384,17 @@ describe("rapid project saves", () => {
         host.persist,
         vi.fn(),
       ),
-      edit({ enableAgentDeviceAccess: true }),
+      edit({ responseStreamingMode: "paragraph" }),
     ]);
     expect(host.stored().projectSettingsOverrides[projectId]).toEqual({
       defaultRuntimeMode: "full-access",
-      enableAgentDeviceAccess: true,
+      responseStreamingMode: "paragraph",
     });
     copy = (await host.persist.mock.results[0]!.value).value;
     await edit({ threadTitleInstructions: "Be concise" });
     expect(host.stored().projectSettingsOverrides[projectId]).toEqual({
       defaultRuntimeMode: "full-access",
-      enableAgentDeviceAccess: true,
+      responseStreamingMode: "paragraph",
       threadTitleInstructions: "Be concise",
     });
   });
@@ -419,14 +421,14 @@ describe("rapid project saves", () => {
         } else copy = { ...previous };
         return response;
       });
-      await edit({ enableAgentDeviceAccess: true });
+      await edit({ responseStreamingMode: "paragraph" });
       await edit({ threadTitleInstructions: "Be concise" });
       expect(host.stored().projectSettingsOverrides[projectId]).toEqual(
         push === "remote"
           ? { enableAgentBrowserAccess: false, threadTitleInstructions: "Be concise" }
           : {
               defaultRuntimeMode: "full-access",
-              enableAgentDeviceAccess: true,
+              responseStreamingMode: "paragraph",
               threadTitleInstructions: "Be concise",
             },
       );
@@ -446,10 +448,10 @@ describe("rapid project saves", () => {
       patch: { projectSettingsOverrides: { [projectId]: { enableAgentBrowserAccess: false } } },
     });
     copy = host.stored();
-    await edit({ enableAgentDeviceAccess: true });
+    await edit({ responseStreamingMode: "paragraph" });
     expect(host.stored().projectSettingsOverrides[projectId]).toEqual({
       enableAgentBrowserAccess: false,
-      enableAgentDeviceAccess: true,
+      responseStreamingMode: "paragraph",
     });
   });
 });
@@ -478,11 +480,11 @@ describe("pending scoped writes", () => {
     const stale = settings({ defaultRuntimeMode: "auto" });
     const writes: readonly PendingScopedWrite[] = [
       { save: first, patch: { enableAgentBrowserAccess: false } },
-      { save: second, patch: { enableAgentDeviceAccess: true } },
+      { save: second, patch: { responseStreamingMode: "paragraph" } },
       { save: {}, patch: { defaultRuntimeMode: "auto" }, settledOver: stale },
     ];
     expect(settlePendingScopedWrites(writes, first, current)).toEqual([
-      { save: second, patch: { enableAgentDeviceAccess: true } },
+      { save: second, patch: { responseStreamingMode: "paragraph" } },
     ]);
   });
 });

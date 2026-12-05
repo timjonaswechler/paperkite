@@ -1,6 +1,5 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/single-server/state/runtime";
 import {
-  AuthSettingsWriteScope,
   BROWSER_CUSTOM_SEARCH_URL_MAX_LENGTH,
   BROWSER_PROFILE_MAX_COUNT,
   BROWSER_PROFILE_NAME_MAX_LENGTH,
@@ -26,7 +25,6 @@ import {
   resolveBrowserProfiles,
   type BrowserLinkTarget,
   type BrowserProfile,
-  type DeviceServiceState,
   type PreviewAppearancePreference,
   type PreviewViewportSetting,
 } from "@t3tools/contracts/single-server";
@@ -39,28 +37,18 @@ import { MoreVertical, Plus as PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { ScreenRotationIcon } from "~/browser/ScreenRotationIcon";
 import {
-  AgentDeviceSetupStatus,
-  deviceHubReadiness,
-  DeviceHubSetupStatus,
-} from "~/components/device/DeviceSetup";
-import {
   getClientSettings,
   useClientSettings,
   useClientSettingsHydrated,
   useUpdatePrimarySettings,
 } from "~/hooks/useSettings";
 import { cn, randomUUID } from "~/lib/utils";
-import { device, useDeviceState } from "~/state/device";
 import { useServer } from "~/state/environments";
 import { preview } from "~/state/preview";
-import { formatServerQueryError } from "~/state/query";
-import { readServerScope, useServerScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { isElectron } from "../../env";
 import { m as resolveNow, type MessageResolver } from "../../i18n/messages";
-import { DeviceHostUpdates } from "../device/DeviceHostUpdates";
-import { DeviceToolVersions } from "../device/DeviceToolVersions";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -88,7 +76,6 @@ import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { AdvancedSettings } from "./AdvancedSettings";
-import { DeviceSourcesSettings } from "./DeviceSourcesSettings";
 import { ScopedSwitch } from "./ScopedSwitch";
 import {
   SettingResetButton,
@@ -686,203 +673,6 @@ function BrowserSearchEngineSetting() {
     </>
   );
 }
-function DeviceIntegrationSettings() {
-  const gt = useGT();
-  const { search } = useSettingsScope();
-  const settings = useScopedSettings();
-  const { state } = useDeviceState();
-  return (
-    <>
-      <SettingsSection id="devices" title={gt("Devices")}>
-        <DeviceIntegrationControls
-          key={JSON.stringify(search)}
-          enabled={settings.enableDeviceSupport}
-          agentAccessEnabled={settings.enableAgentDeviceAccess}
-        />
-      </SettingsSection>
-      <DeviceSourcesSettings
-        supportsEas={state.supportsEasHosts === true}
-        supportsSimlock={state.supportsSimlockHosts === true}
-      />
-    </>
-  );
-}
-function DeviceIntegrationControls({
-  enabled,
-  agentAccessEnabled,
-}: {
-  enabled: boolean;
-  agentAccessEnabled: boolean;
-}) {
-  const searchableSetting = useSearchableSetting();
-  const gt = useGT();
-  const canConfigure = useServerScope(AuthSettingsWriteScope);
-  const { state: deviceState, loaded } = useDeviceState();
-  const state: DeviceServiceState = deviceState;
-  const { scope, server: currentServer, connected } = useSettingsScope();
-  const updateSettings = useUpdateScopedSettings();
-  const projectScope = scope.kind === "project";
-  const anyHubEnabled = currentServer.serverConfig?.settings.enableDeviceSupport === true;
-  const configure = useAtomCommand(device.configure, { reportFailure: false });
-  const list = useAtomCommand(device.list, { reportFailure: false });
-  const [pending, setPending] = useState<
-    "hub" | "check" | "agent" | "update-hub" | "update-agent" | null
-  >(null);
-  const { busy } = deviceHubReadiness(state);
-  const update = async (
-    kind: NonNullable<typeof pending>,
-    input: {
-      enabled?: boolean;
-      agentAccessEnabled?: boolean;
-    },
-  ) => {
-    if (!readServerScope(AuthSettingsWriteScope)) return;
-    setPending(kind);
-    const result = await configure({
-      ...input,
-      ...(input.enabled ? { onboardingCompleted: true } : {}),
-    });
-    setPending(null);
-    if (result._tag === "Failure")
-      toastManager.add({
-        type: "error",
-        title: gt("Device settings not saved"),
-        description: formatServerQueryError(result.cause),
-      });
-  };
-  const [updateError, setUpdateError] = useState<{
-    tool: "hub" | "agent";
-    message: string;
-  } | null>(null);
-  const localTools = state.hosts.find((host) => host.kind === "local")?.tools;
-  const versionActions = (tool: "hub" | "agent") => {
-    const version = localTools?.[tool];
-    const needsUpdate = version && !version.installedVersions.includes(version.requiredVersion);
-    return (
-      <div className="space-y-2">
-        <div className="flex flex-wrap gap-2">
-          {state.supportsToolUpdate && needsUpdate ? (
-            <Button
-              size="sm"
-              disabled={!connected || pending !== null || busy}
-              onClick={() => {
-                if (!connected) return;
-                setUpdateError(null);
-                setPending(`update-${tool}`);
-                void list({ updateTool: tool })
-                  .then((result) => {
-                    if (result._tag === "Failure")
-                      setUpdateError({ tool, message: formatServerQueryError(result.cause) });
-                  })
-                  .finally(() => setPending(null));
-              }}
-            >
-              {pending === `update-${tool}` ? gt("Updating…") : gt("Update", { $context: "verb" })}
-            </Button>
-          ) : null}
-          {state.supportsToolInspection ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!connected || pending !== null || busy}
-              onClick={() => {
-                if (!connected) return;
-                setPending("check");
-                void list({ inspectOnly: true }).finally(() => setPending(null));
-              }}
-            >
-              {pending === "check" ? gt("Checking…") : gt("Check versions")}
-            </Button>
-          ) : null}
-        </div>
-        {updateError?.tool === tool ? (
-          <p role="alert" className="text-xs text-destructive">
-            {updateError.message}
-          </p>
-        ) : null}
-      </div>
-    );
-  };
-  return (
-    <>
-      <SettingsRow
-        {...searchableSetting("device-hub")}
-        serverScoped
-        settingKeys={["enableDeviceSupport"]}
-        description={
-          <T>
-            Open simulators and emulators in the Device panel. Hub:{" "}
-            <DeviceToolVersions
-              action={versionActions("hub")}
-              kind="hub"
-              tools={state.hosts.find((host) => host.kind === "local")?.tools}
-            />
-          </T>
-        }
-        control={
-          <>
-            {pending === "hub" ? <DeviceHubSetupStatus state={state} pending compact /> : null}
-            <ScopedSwitch
-              settingKeys={["enableDeviceSupport"]}
-              checked={enabled}
-              disabled={
-                !canConfigure || projectScope || !loaded || !connected || busy || pending !== null
-              }
-              aria-label={gt("Device hub")}
-              onCheckedChange={(checked) =>
-                void update("hub", {
-                  enabled: Boolean(checked),
-                  ...(checked ? {} : { agentAccessEnabled: false }),
-                })
-              }
-            />
-          </>
-        }
-      />
-      <SettingsRow
-        {...searchableSetting("agent-device-access")}
-        serverScoped
-        settingKeys={["enableAgentDeviceAccess"]}
-        description={
-          <T>
-            New agent sessions can open and drive these devices. agent-device:{" "}
-            <DeviceToolVersions
-              action={versionActions("agent")}
-              kind="agent"
-              tools={state.hosts.find((host) => host.kind === "local")?.tools}
-            />
-          </T>
-        }
-        control={
-          <>
-            {pending === "agent" ? <AgentDeviceSetupStatus state={state} pending compact /> : null}
-            <ScopedSwitch
-              settingKeys={["enableAgentDeviceAccess"]}
-              checked={agentAccessEnabled}
-              disabled={
-                !canConfigure ||
-                !connected ||
-                (!projectScope && (!loaded || !anyHubEnabled || busy)) ||
-                pending !== null
-              }
-              aria-label={gt("Agent device access")}
-              onCheckedChange={(checked) =>
-                projectScope
-                  ? updateSettings({ enableAgentDeviceAccess: Boolean(checked) })
-                  : void update("agent", { agentAccessEnabled: Boolean(checked) })
-              }
-            />
-          </>
-        }
-      />
-      {connected ? (
-        <DeviceHostUpdates
-          state={{ ...state, hosts: state.hosts.filter((host) => host.kind === "local") }}
-        />
-      ) : null}
-    </>
-  );
-}
 function AgentBrowserAccessSetting() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -935,7 +725,7 @@ function BrowserAutoShowFloatingPreviewSetting({ disabled }: { readonly disabled
       {...searchableSetting("browser-auto-show-floating-preview")}
       devicePreference
       description={gt(
-        "Show the floating preview when an agent opens a browser or device unless the agent says otherwise.",
+        "Show the floating preview when an agent opens a browser unless the agent says otherwise.",
       )}
       resetAction={
         !disabled && autoShow !== DEFAULT_BROWSER_AUTO_SHOW_FLOATING_PREVIEW ? (
@@ -1333,13 +1123,6 @@ export function BrowserSettingsPanel() {
           <BrowserRecordingInputSettings disabled={desktopOnly} />
         </SettingsUnavailableGroup>
       </SettingsSection>
-    </SettingsPageContainer>
-  );
-}
-export function DevicesSettingsPanel() {
-  return (
-    <SettingsPageContainer>
-      <DeviceIntegrationSettings />
     </SettingsPageContainer>
   );
 }

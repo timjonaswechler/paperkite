@@ -52,8 +52,6 @@ it.each([
       "Codex · CODEX_TOKEN",
 
       "https://hub.test · Management Key",
-      "Expo Simulators · Access Token",
-      "Simlock Pool · Agent Token",
       "Voice · OpenAI",
     ],
   ],
@@ -63,7 +61,7 @@ it.each([
   expect(secretProviderUses(settings, providerId).map((use) => use.label)).toEqual(uses);
 });
 
-it("keeps stored native secret decoding intact while removed hosting credentials stay outside product inventory", () => {
+it("keeps stored native secret decoding intact while retired hosting and device credentials stay outside product inventory", () => {
   expect(
     settings.providerInstances[ProviderInstanceId.make("antigravity_work")]?.environment?.[0]
       ?.value,
@@ -76,10 +74,11 @@ it("keeps stored native secret decoding intact while removed hosting credentials
     "provider:antigravity_work:env:API_TOKEN",
     "provider:codex_plain:env:CODEX_TOKEN",
     "usage-limit:hub:managementKey:",
-    "eas:eas:accessToken:",
-    "simlock:pool:agentToken:",
     "voice:openai",
   ]);
+  expect(
+    secretProviderUses(settings, "personal").some((use) => /^(?:eas|simlock):/.test(use.id)),
+  ).toBe(false);
   expect(
     secretProviderUses(settings, "work").some((use) => use.id.startsWith("source-control:")),
   ).toBe(false);

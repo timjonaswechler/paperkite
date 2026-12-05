@@ -51,6 +51,8 @@ Nach der nativen Ersteinrichtung ist `/paperkite` die minimale eigene Seite. Sie
 
 Die Dateisuche nutzt nur ordnerlokale `.ignore`-Regeln. Ausschlüsse aus `.gitignore`, Git-Konfiguration oder Git-Index werden nicht übernommen. Benötigte Ausschlussmuster ausdrücklich in `.ignore` eintragen; es gibt keine automatische Migration. Native Desktop-/Archivwerkzeuge, die den entfernten Finder voraussetzen, bleiben ausdrücklich nicht unterstützt; ihre Fehler werden nicht als erfolgreicher Build kaschiert.
 
+Verwaltete Geräte, Simulatoren/Emulatoren, SSH-Gerätehosts und Simlock-Pools gehören nicht zum Web-/Einzelserverprodukt. Es werden dafür keine Dienste oder Hub-Proxys gestartet; Geräte-Settings und -RPCs sind nicht verfügbar. Das betrifft weder administrativen SSH-Zugang noch normale Terminalbefehle, Browser-Preview oder Audioeingaben.
+
 Prozesse nur im eigenen Terminal starten und kontrolliert beenden. Keine bestehenden Dienste stoppen, keine gemeinsame Datenbank verwenden und keine Entwicklungsdaten zurück in den Altbestand kopieren. `.local/` bleibt unabhängig vom verwerfbaren Buildverzeichnis erhalten.
 
 ## Prüfungen im Detail
@@ -83,4 +85,4 @@ Die geerbten Generatorprüfungen laufen in CI zusätzlich; für Knip verwenden H
 
 Nach Copyänderungen `pnpm compose` ausführen und in `.build/t3/apps/web/` regulär `pnpm --config.verify-deps-before-run=error exec vp run i18n:generate` starten. Dieser native Weg arbeitet lokal, ohne GT-Anmeldung oder Translation-API. Die generierten Webkataloge anschließend in die [eigenen Katalogquellen](../../integration/t3/overrides/apps/web/src/i18n/translations/) übernehmen; die [Komposition](../../integration/t3/composition.json) bindet sie mit Original-SHAs an den Pin. `en.json` nicht manuell bearbeiten. Mit `pnpm check:i18n` die übernommenen Quellen prüfen, nicht nur den Generatoroutput.
 
-Der Generator erhält Übersetzungen weiter vorhandener Keys und setzt neue Keys zunächst auf English, einschließlich nativer Variablen-/Plural-/JSX-Strukturen. Diese Fallbacks sind keine fertigen Übersetzungen; vor einer Übersetzungsfreigabe menschlich prüfen. Die aktuelle Produktregeneration ergänzt 96 solche Fallbacks je nichtenglischer Locale, ohne neue Sprache oder professionelle Übersetzungsfreigabe. Die [nativen i18n-Regeln](../../vendor/t3/docs/internals/14_i18n.md) gelten weiterhin.
+Der Generator erhält Übersetzungen weiter vorhandener Keys und setzt neue Keys zunächst auf English, einschließlich nativer Variablen-/Plural-/JSX-Strukturen. Diese Fallbacks sind keine fertigen Übersetzungen; vor einer Übersetzungsfreigabe menschlich prüfen. Die Produktkataloge enthalten solche noch ungeprüften English-Fallbacks; lokale Regeneration ist keine professionelle Übersetzungsfreigabe und ergänzt keine Sprache. Die [nativen i18n-Regeln](../../vendor/t3/docs/internals/14_i18n.md) gelten weiterhin.

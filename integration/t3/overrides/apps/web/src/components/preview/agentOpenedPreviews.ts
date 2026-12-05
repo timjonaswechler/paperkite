@@ -1,28 +1,15 @@
-import type { DeviceServiceState } from "@t3tools/contracts/single-server";
 import type { PreviewSessionSnapshot } from "@t3tools/contracts/single-server";
 import type { ThreadRef } from "@t3tools/contracts/single-server";
-import type { ThreadId } from "@t3tools/contracts/single-server";
-import {
-  threadKey as threadRefKey,
-  parseThreadKey,
-  threadRef as makeThreadRef,
-} from "@t3tools/client-runtime/single-server/references";
-import { AsyncResult } from "effect/reactivity";
+import { threadKey as threadRefKey } from "@t3tools/client-runtime/single-server/references";
 import { getClientSettings } from "../../hooks/useSettings";
-import {
-  browserMiniPlayerSource,
-  usePreviewMiniPlayerStore,
-  type PreviewMiniPlayerSource,
-} from "../../previewMiniPlayerStore";
+import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "../../previewMiniPlayerStore";
 import {
   previewStateAtom,
   previewThreadRefsAtom,
   type ThreadPreviewState,
 } from "../../previewStateStore";
 import { useRightPanelStore } from "../../rightPanelStore";
-import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../../rightPanelLayout";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { device } from "../../state/device";
 import { readServerSupportsServerBrowser } from "../../state/entities";
 /**
  * Shows browsers an agent or another client revealed for a thread: floating
@@ -112,135 +99,7 @@ function followThread(threadKey: string, threadRef: ThreadRef): () => void {
   });
 }
 
-// `openedAt` tells a session apart from one that ended and reopened on the same device while
-// this client was disconnected.
-const sessionKey = (session: DeviceServiceState["sessions"][number]) =>
-  `${session.threadId}:${session.hostId}:${session.deviceId}:${session.openedAt}`;
-
-/**
- * Per environment: the device sessions seen in the last snapshot. The first
- * snapshot is a baseline, so persisted tabs restore themselves and existing
- * sessions never resurrect tabs the user closed. Baselines outlive a
- * disconnect, so a device an agent opened during the gap still shows.
- */
-let deviceSessionBaseline: ReadonlySet<string> | null = null;
-function hasLiveSession(
-  state: DeviceServiceState,
-  threadId: ThreadId,
-  target: {
-    readonly hostId: string;
-    readonly deviceId: string;
-  },
-): boolean {
-  return state.sessions.some(
-    (session) =>
-      session.threadId === threadId &&
-      session.hostId === target.hostId &&
-      session.deviceId === target.deviceId,
-  );
-}
-
-/**
- * A device the agent opens floats over its thread's chat, or becomes a panel tab
- * when floating previews are off; sheet layouts get neither. A session without a
- * device summary yet stays out of the baseline so a later snapshot opens it.
- * Floating devices whose session ended close here.
- */
-export function applyDeviceSnapshot(
-  state: DeviceServiceState,
-  options: {
-    readonly sheetLayout: boolean;
-    readonly autoShowFloatingPreview: boolean;
-  },
-): void {
-  const deviceFor = (session: DeviceServiceState["sessions"][number]) =>
-    state.devices.find((entry) => entry.hostId === session.hostId && entry.id === session.deviceId);
-  const miniPlayer = usePreviewMiniPlayerStore.getState();
-  for (const [threadKey, entry] of Object.entries(miniPlayer.byThreadKey)) {
-    if (entry.source.kind !== "device") continue;
-    const ref = parseThreadKey(threadKey);
-    if (ref === null) continue;
-    if (!hasLiveSession(state, ref.threadId, entry.source)) miniPlayer.close(ref);
-  }
-  const previous = deviceSessionBaseline;
-  deviceSessionBaseline = new Set(
-    state.sessions.filter((session) => deviceFor(session) !== undefined).map(sessionKey),
-  );
-  if (!previous || options.sheetLayout) return;
-  for (const session of state.sessions) {
-    if (previous.has(sessionKey(session))) continue;
-    const device = deviceFor(session);
-    if (!device) continue;
-    const threadRef = makeThreadRef(session.threadId);
-    const target = {
-      hostId: session.hostId,
-      deviceId: session.deviceId,
-      platform: device.platform,
-      name: device.name,
-    };
-    if (options.autoShowFloatingPreview) {
-      usePreviewMiniPlayerStore.getState().open(threadRef, {
-        kind: "device",
-        ...target,
-      });
-      continue;
-    }
-    const existing = useRightPanelStore
-      .getState()
-      .byThreadKey[threadRefKey(threadRef)]?.surfaces.some(
-        (surface) =>
-          surface.kind === "device" &&
-          surface.target?.hostId === session.hostId &&
-          surface.target.deviceId === session.deviceId,
-      );
-    if (existing) continue;
-    useRightPanelStore.getState().openDevice(threadRef, target, true);
-  }
-}
-
-/**
- * Floats a device panel tab over chat. A tab whose device session already
- * ended has nothing to stream, so it only closes the panel. Before the first
- * device snapshot the tab floats, and that snapshot closes it if needed.
- */
-export function floatDeviceSurface(
-  threadRef: ThreadRef,
-  source: Extract<
-    PreviewMiniPlayerSource,
-    {
-      kind: "device";
-    }
-  >,
-  state: DeviceServiceState | null,
-): void {
-  if (state !== null && !hasLiveSession(state, threadRef.threadId, source)) return;
-  usePreviewMiniPlayerStore.getState().open(threadRef, source);
-}
-export function resetDeviceSessionBaselinesForTests(): void {
-  deviceSessionBaseline = null;
-}
-function watchEnvironmentDevices(): () => void {
-  return appAtomRegistry.subscribe(
-    device.state({}),
-    (result) => {
-      const state = AsyncResult.getOrElse(result, () => null);
-      if (state === null) return;
-      applyDeviceSnapshot(state, {
-        sheetLayout: window.matchMedia(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY).matches,
-        autoShowFloatingPreview: getClientSettings().browserAutoShowFloatingPreview,
-      });
-    },
-    {
-      immediate: true,
-    },
-  );
-}
-
-/**
- * Follows every thread's browser previews and every connected environment's
- * device sessions for the life of the page, not just the open thread's: an
- * agent in a background thread can open either.
- */
+/** Follows browser previews for background threads as well as the open chat. */
 export function startAgentOpenedPreviews(): () => void {
   const followed = new Map<string, () => void>();
   const followNewThreads = (refs: ReadonlyMap<string, ThreadRef>) => {
@@ -251,10 +110,8 @@ export function startAgentOpenedPreviews(): () => void {
   const stopIndex = appAtomRegistry.subscribe(previewThreadRefsAtom, followNewThreads, {
     immediate: true,
   });
-  const stopDevices = watchEnvironmentDevices();
   return () => {
     stopIndex();
-    stopDevices();
     for (const stop of followed.values()) stop();
   };
 }

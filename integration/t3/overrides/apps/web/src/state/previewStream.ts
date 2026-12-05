@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import type { DeviceHubAccess } from "./device";
+import type { DeviceHubAccess } from "@t3tools/client-runtime/device/hub-access";
 import { serverSession } from "./session";
 
 export class PreviewStreamAccessError extends Schema.TaggedError<

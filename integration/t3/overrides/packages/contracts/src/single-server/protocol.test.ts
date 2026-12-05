@@ -11,6 +11,8 @@ import * as Settings from "./settings.ts";
 import * as R from "./protocol.ts";
 import * as H from "./http.ts";
 import * as NativeO from "../orchestrationV2.ts";
+import * as NativeRpc from "../rpc.ts";
+import * as NativeSettings from "../settings.ts";
 
 const decode = <A, I>(schema: Schema.Codec<A, I>) =>
   Schema.decodeUnknownSync(Schema.toCodecJson(schema));
@@ -403,6 +405,62 @@ test("voice keeps real provider choices but rejects machine targets", () => {
     decode(Settings.ClientSettingsSchema)({}).environmentIdentificationMode,
     "artwork",
   );
+});
+
+test("managed device methods are absent from product RPC, not faked as unsupported services", () => {
+  for (const method of [
+    "device.configure",
+    "device.list",
+    "device.testHost",
+    "device.easAccount",
+    "device.simlockIdentity",
+    "device.open",
+    "device.close",
+    "device.shutdown",
+    "device.detail",
+    "device.action",
+    "subscribeDeviceState",
+  ]) {
+    expect(R.WsRpcGroup.requests.has(method)).toBe(false);
+    expect(NativeRpc.WsRpcGroup.requests.has(method)).toBe(true);
+  }
+  for (const method of [
+    "provider.auth.start",
+    "projects.readFile",
+    "terminal.open",
+    "terminal.write",
+    "preview.open",
+    "preview.clearProfile",
+    "preview.reportStatus",
+  ])
+    expect(R.WsRpcGroup.requests.has(method)).toBe(true);
+});
+
+test("retired host settings fail product decoding while native defaults and supported settings remain", () => {
+  const update = R.WsRpcGroup.requests.get(R.WS_METHODS.serverUpdateSettings);
+  TestAssert.ok(update);
+  for (const patch of [
+    { enableDeviceSupport: true },
+    { enableAgentDeviceAccess: false },
+    { deviceOnboardingCompleted: true },
+    { deviceHosts: [] },
+    { easDeviceHosts: [] },
+    { simlockDeviceHosts: [] },
+    { simlockDeviceHostsEnabled: false },
+    { projectSettingsOverrides: { "project-4": { enableAgentDeviceAccess: true } } },
+  ]) {
+    TestAssert.throws(() => decodeUnknown(update.payloadSchema)({ patch }));
+    expect(decode(NativeSettings.ClientServerSettingsPatch)(patch)).toEqual(patch);
+  }
+  const patch = {
+    enableAgentBrowserAccess: false,
+    projectSettingsOverrides: { "project-4": { enableAgentBrowserAccess: true } },
+  };
+  expect(decodeUnknown(update.payloadSchema)({ patch })).toEqual({ patch });
+  const defaults = decode(NativeSettings.ServerSettings)({});
+  expect(defaults.enableDeviceSupport).toBe(false);
+  expect(defaults.enableAgentDeviceAccess).toBe(false);
+  expect(defaults.simlockDeviceHosts).toEqual([]);
 });
 
 test("actual RPC/HTTP codecs remain local while provider login remains available", () => {

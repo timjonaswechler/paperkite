@@ -92,6 +92,44 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect(
+  "rejects managed-device acquisition and UI roots before executing them, not generic browser or audio code",
+  () =>
+    Effect.gen(function* () {
+      const { root, write } = yield* fixture();
+      for (const [surface, module] of [
+        ["server", "device/DeviceService.ts"],
+        ["server", "device/DeviceHubProxy.ts"],
+        ["server", "device/localSshDeviceHost.ts"],
+        ["server", "mcp/toolkits/device/handlers.ts"],
+        ["web", "components/device/DevicePanel.tsx"],
+        ["web", "components/settings/SimlockDeviceHostEditor.tsx"],
+        ["web", "state/device.ts"],
+        ["web", "routes/_chat.settings.devices.tsx"],
+      ] as const) {
+        yield* write(
+          `apps/${surface}/src/${module}`,
+          'throw new Error("must never acquire"); export const value = 1;',
+        );
+        yield* write(
+          `apps/${surface}/src/main.ts`,
+          `export const load = () => import("./${module}");`,
+        );
+        expect(
+          yield* checkEntry(root, `apps/${surface}/src/main.ts`, surface).pipe(Effect.flip),
+        ).toMatchObject({
+          _tag: "PullRequestGraphError",
+          modules: [`apps/${surface}/src/${module}`],
+        });
+      }
+      for (const module of ["browser/BrowserDeviceToolbar.tsx", "speech/microphoneOrder.ts"]) {
+        yield* write(`apps/web/src/${module}`, "export const value = 1;");
+        yield* write("apps/web/src/main.ts", `export { value } from "./${module}";`);
+        expect(yield* checkEntry(root, "apps/web/src/main.ts", "web")).toBeGreaterThan(1);
+      }
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect("finds transitive alias/dynamic PR imports but permits erased compatibility types", () =>
   Effect.gen(function* () {
     const { root, write } = yield* fixture();

@@ -31,7 +31,9 @@ import {
   OrchestrationV2ThreadLaunchError,
 } from "./orchestration.ts";
 import { ServerConfigStreamEvent, ServerConfig, ServerLifecycleStreamEvent } from "./server.ts";
-import { ServerSettingsError } from "../settings.ts";
+import { ServerSettings, ServerSettingsError } from "../settings.ts";
+import { ProviderInstanceMutation } from "../providerInstance.ts";
+import { ClientServerSettingsPatch } from "./settings.ts";
 import {
   WorkflowRequestError,
   WorkflowRunDetail,
@@ -60,6 +62,15 @@ export const WsServerGetConfigRpc = Rpc.make(WS_METHODS.serverGetConfig, {
   payload: Schema.Struct({}),
   success: ServerConfig,
   error: Schema.Union([KeybindingsConfigError, ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
+const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
+  payload: Schema.Struct({
+    patch: ClientServerSettingsPatch,
+    providerInstanceMutation: Schema.optionalKey(ProviderInstanceMutation),
+  }),
+  success: ServerSettings,
+  error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
 });
 
 export const WsServerReportClientActivityRpc = Rpc.make(WS_METHODS.serverReportClientActivity, {
@@ -286,6 +297,7 @@ export const WsWorkflowsGetRpc = Rpc.make(WS_METHODS.workflowsGet, {
 
 export const WsRpcGroup = NativeRpc.PaperkiteWsRpcGroup.omit(
   WS_METHODS.chatGptHandoffSubscribe,
+  WS_METHODS.serverUpdateSettings,
   WS_METHODS.serverGetConfig,
   WS_METHODS.serverReportClientActivity,
   ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
@@ -315,6 +327,7 @@ export const WsRpcGroup = NativeRpc.PaperkiteWsRpcGroup.omit(
 ).merge(
   RpcGroup.make(
     WsServerGetConfigRpc,
+    WsServerUpdateSettingsRpc,
     WsServerReportClientActivityRpc,
     WsOrchestrationV2DispatchCommandRpc,
     WsOrchestrationV2SearchThreadRpc,

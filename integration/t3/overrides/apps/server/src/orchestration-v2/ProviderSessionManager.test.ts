@@ -6168,27 +6168,24 @@ it.effect(
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect(
-  "ProviderSessionManagerV2 applies project device access independently of browser access",
-  () =>
-    Effect.gen(function* () {
-      const enabled = yield* runBrowserAccessScenario({
-        enableAgentBrowserAccess: false,
-        projectOverride: false,
-        deviceOverride: true,
-        enableDeviceSupport: true,
-      });
-      assert.isTrue(enabled?.capabilities?.has("device"));
-      assert.isFalse(enabled?.browserToolsAvailable);
-      const denied = yield* runBrowserAccessScenario({
-        enableAgentBrowserAccess: false,
-        projectOverride: false,
-        deviceOverride: true,
-        enableDeviceSupport: true,
-        projectExists: false,
-      });
-      assert.isFalse(denied?.capabilities?.has("device"));
-    }),
+it.effect("ProviderSessionManagerV2 never grants devices from enabled native settings", () =>
+  Effect.gen(function* () {
+    for (const projectExists of [true, false]) {
+      for (const projectOverride of [true, false]) {
+        const session = yield* runBrowserAccessScenario({
+          enableAgentBrowserAccess: false,
+          projectOverride,
+          enableAgentDeviceAccess: true,
+          deviceOverride: true,
+          enableDeviceSupport: true,
+          projectExists,
+        });
+        assert.isDefined(session);
+        assert.isFalse(session?.capabilities?.has("device"));
+        assert.equal(session?.browserToolsAvailable, projectExists && projectOverride);
+      }
+    }
+  }),
 );
 
 it.effect("ProviderSessionManagerV2 withholds device tools while device support is off", () =>
@@ -6227,16 +6224,19 @@ it.effect("ProviderSessionManagerV2 withholds device tools while device support 
   }),
 );
 
-// Device instructions reach delegated children only because their own sessions hold `device`.
-it.effect("ProviderSessionManagerV2 gives a delegated child its project's device access", () =>
-  Effect.gen(function* () {
-    const child = yield* runBrowserAccessScenario({
-      enableAgentBrowserAccess: false,
-      projectOverride: false,
-      deviceOverride: true,
-      enableDeviceSupport: true,
-      delegatedBy: ThreadId.make("thread-provider-session-manager-parent"),
-    });
-    assert.isTrue(child?.capabilities?.has("device"));
-  }),
+it.effect(
+  "ProviderSessionManagerV2 preserves delegated browser access without device capability",
+  () =>
+    Effect.gen(function* () {
+      const child = yield* runBrowserAccessScenario({
+        enableAgentBrowserAccess: false,
+        projectOverride: true,
+        deviceOverride: true,
+        enableDeviceSupport: true,
+        delegatedBy: ThreadId.make("thread-provider-session-manager-parent"),
+      });
+      assert.isDefined(child);
+      assert.isFalse(child?.capabilities?.has("device"));
+      assert.isTrue(child?.browserToolsAvailable);
+    }),
 );
