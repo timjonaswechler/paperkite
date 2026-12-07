@@ -59,7 +59,7 @@ it.effect(
       ]) {
         expect(yield* operation.pipe(Effect.flip)).toMatchObject({
           _tag: "WorkflowForgeError",
-          reason: "Pull requests are unavailable in this product profile.",
+          reason: "Pull requests are not available to workflows on this server.",
         });
       }
       expect(yield* Ref.get(projects)).toBe(0);

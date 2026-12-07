@@ -115,7 +115,13 @@ const project: OrchestrationProjectShell = {
 export function makeServerConfig(options: FakeServerOptions = {}): ServerConfig {
   return {
     ...decodeServerConfig({
-      environment: descriptor,
+      environment:
+        options.serverBrowser === undefined
+          ? descriptor
+          : {
+              ...descriptor,
+              capabilities: { ...descriptor.capabilities, serverBrowser: options.serverBrowser },
+            },
       auth: {
         policy: "unsafe-no-auth",
         bootstrapMethods: [],
@@ -426,6 +432,8 @@ export type ThreadEventInput = {
 }[ThreadEvent["type"]];
 export interface FakeServerOptions {
   readonly acceptCommands?: boolean;
+  readonly serverBrowser?: boolean;
+  readonly extraProjects?: ReadonlyArray<Pick<OrchestrationProjectShell, "id" | "title">>;
   readonly holdCommand?: (command: OrchestrationV2Command) => boolean;
   readonly keybindings?: ResolvedKeybindingsConfig;
   readonly providers?: ReadonlyArray<ServerConfig["providers"][number]>;
@@ -478,7 +486,7 @@ class FakeServer implements AsyncDisposable {
       if (url.origin === window.location.origin) {
         this.httpRequests.push(url.pathname);
         if (url.pathname === "/.well-known/t3/environment")
-          return json(encodeServerInfo(descriptor));
+          return json(encodeServerInfo(this.config.environment));
         // Real snapshot loaders exercise their documented RPC fallback. No auth/catalog endpoint exists.
         if (/^\/(api|oauth|\.well-known)\//.test(url.pathname)) return json({}, 404);
       }
@@ -489,6 +497,44 @@ class FakeServer implements AsyncDisposable {
         Effect.suspend(() => {
           this.commands.push(command);
           if (options.acceptCommands && !options.holdCommand?.(command)) {
+            if (command.type === "thread.model-selection.set") {
+              const thread = this.threads.find((thread) => thread.id === command.threadId);
+              if (!thread) throw new Error("Model selection targets an unknown fixture thread");
+              const updated = { ...thread, modelSelection: command.modelSelection };
+              this.threads = this.threads.map((thread) =>
+                thread.id === updated.id ? updated : thread,
+              );
+              this.sequence += 1;
+              const item: OrchestrationV2ThreadStreamItem = {
+                kind: "event",
+                sequence: this.sequence,
+                event: {
+                  id: EventId.make(`event-${this.sequence}`),
+                  threadId: updated.id,
+                  occurredAt: AT,
+                  type: "thread.model-selection-updated",
+                  payload: projectionOf(updated).thread,
+                },
+              };
+              return Effect.all([
+                Effect.forEach(
+                  this.shellSubscribers,
+                  (queue) =>
+                    Queue.offer(queue, {
+                      kind: "thread.updated",
+                      sequence: this.sequence,
+                      location: "active",
+                      thread: shellOf(updated),
+                    }),
+                  { discard: true },
+                ),
+                Effect.forEach(
+                  this.threadSubscribers.get(updated.id) ?? [],
+                  (queue) => Queue.offer(queue, item),
+                  { discard: true },
+                ),
+              ]).pipe(Effect.as({ sequence: this.sequence }));
+            }
             if (command.type === "thread.fork" && command.sideChat) {
               const fork: FakeThread = {
                 id: command.targetThreadId,
@@ -533,7 +579,14 @@ class FakeServer implements AsyncDisposable {
               snapshot: {
                 schemaVersion: 1,
                 snapshotSequence: this.sequence,
-                projects: [project],
+                projects: [
+                  project,
+                  ...(this.options.extraProjects ?? []).map((extra) => ({
+                    ...project,
+                    ...extra,
+                    workspaceRoot: `/workspace/${extra.title}`,
+                  })),
+                ],
                 threads: this.threads.filter((t) => !t.olderSettled).map(shellOf),
                 archivedThreads: [],
               },

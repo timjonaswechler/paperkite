@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { pnpmCommand } from "./pnpm.ts";
 
 const Sources = Schema.Struct({
   sources: Schema.Array(Schema.Struct({ source: Schema.String, target: Schema.String })),
@@ -62,7 +63,7 @@ const runCheck = Effect.fn("Paperkite.runStagedCheck")(function* (
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   yield* Console.log(`Pre-commit: ${check}`);
   const child = yield* spawner.spawn(
-    ChildProcess.make("pnpm", ["--config.verify-deps-before-run=error", ...args], {
+    pnpmCommand(args, {
       cwd: workspace,
       stdin: "inherit",
       stdout: "inherit",

@@ -1,7 +1,5 @@
 import { expect, it } from "@effect/vitest";
 import {
-  EnvironmentId,
-  OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   ProviderInstanceId,
   ProviderInteractionMode,
@@ -22,6 +20,8 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
+import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
+import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
 import { liveThreadShell } from "./McpToolAccess.testkit.ts";
 
 const supervisedThreadId = ThreadId.make("thread:supervised");
@@ -385,94 +385,80 @@ it.effect("refuses a change when the calling thread cannot be read", () =>
   ),
 );
 
-const box = EnvironmentId.make("environment-box");
-const here = EnvironmentId.make("environment");
-const linkedProbe = {
-  ...probe,
-  parameters: Schema.Struct({
-    environmentId: OrchestratorMcpEnvironmentTarget,
-    threadId: Schema.optional(ThreadId),
-    runtimeMode: Schema.optional(RuntimeMode),
-    interactionMode: Schema.optional(ProviderInteractionMode),
-  }),
-};
-const LinkedProbeToolkit = Toolkit.make(
-  Tool.make("reads", linkedProbe),
-  Tool.make("writes", linkedProbe),
-  Tool.make("writes_with_capability", linkedProbe),
-  Tool.make("writes_threads", linkedProbe),
-  Tool.make("starts_threads", linkedProbe),
-  Tool.make("writes_environment", linkedProbe),
-);
-/** Runs here, and tells whether `environmentId` reached the handler. */
-const ranHere = <P extends object>(params: P) =>
-  Effect.succeed({ ran: "environmentId" in params ? "saw environmentId" : "here" });
-
-const linkedProbeServer = McpHttpServer.toolkitRegistration(
-  LinkedProbeToolkit,
-  McpToolAccess.toLayer(LinkedProbeToolkit, {
-    reads: McpToolAccess.reads(ranHere),
-    writes: McpToolAccess.writes(ranHere),
-    writes_with_capability: McpToolAccess.writesWithCapability(ranHere),
-    writes_threads: McpToolAccess.writesThreads((input) => [input.threadId], ranHere),
-    starts_threads: McpToolAccess.startsThreads((input) => input, ranHere, "stamped"),
-    writes_environment: McpToolAccess.writesEnvironment(ranHere),
-  }),
-).pipe(
-  Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-  Layer.provideMerge(
-    Layer.mock(ThreadManagement.ThreadManagementService)({
-      getThreadShell: (threadId) => Effect.succeed(shells.get(threadId) ?? null),
-    }),
-  ),
-);
-
 it.effect.each([
-  ["reads", supervised, { environmentId: box }, "capability_denied"],
-  ["reads", supervised, { environmentId: here }, "here"],
-  ["reads", supervised, {}, "here"],
-  ["writes", readOnlyClient, { environmentId: box }, "capability_denied"],
-  ["writes", ended, { environmentId: box }, "capability_denied"],
-  ["writes", supervised, { environmentId: box }, "capability_denied"],
-  ["writes_with_capability", readOnlyClient, { environmentId: box }, "capability_denied"],
-  ["starts_threads", plan, { environmentId: box }, "capability_denied"],
-  ["writes_environment", fullAccess, { environmentId: box }, "capability_denied"],
-  ["writes_environment", fullAccess, { environmentId: here }, "here"],
+  ["reads", supervised, {}, "ran"],
+  ["writes", readOnlyClient, {}, "capability_denied"],
+  ["writes_with_capability", readOnlyClient, {}, "capability_denied"],
   [
     "writes_threads",
     supervised,
-    { environmentId: box, threadId: fullAccessThreadId },
-    "capability_denied",
-  ],
-  [
-    "writes_threads",
-    supervised,
-    { environmentId: here, threadId: fullAccessThreadId },
+    { threadId: fullAccessThreadId },
     "runtime_mode_escalation_denied",
   ],
-] as const)("a linked %s from %o with %o: %s", ([tool, scope, args, expected]) =>
+] as const)("without server selectors, %s from %o with %o: %s", ([tool, scope, args, expected]) =>
   call(tool, scope, args).pipe(
     Effect.map((outcome) => expect(outcome).toBe(expected)),
-    Effect.provide(linkedProbeServer),
+    Effect.provide(
+      probeServer(
+        Layer.mock(ThreadManagement.ThreadManagementService)({
+          getThreadShell: (threadId) => Effect.succeed(shells.get(threadId) ?? null),
+        }),
+      ),
+    ),
   ),
 );
 
-it.effect("refuses a linked environment to a tool that acts as its calling thread", () =>
+it.effect("rejects obsolete selectors on the product delegate tool before its handler", () =>
   Effect.gen(function* () {
-    const CallerToolkit = Toolkit.make(
-      Tool.make("acts_as_caller", linkedProbe).annotate(
-        McpSchema.EnabledWhen,
-        McpInvocationContext.hiddenFromOutsideClients,
-      ),
+    let handlerCalls = 0;
+    const tools = Toolkit.make(OrchestratorToolkit.tools.delegate_task);
+    const registration = McpHttpServer.toolkitRegistration(
+      tools,
+      McpToolAccess.toLayer(tools, {
+        delegate_task: McpToolAccess.reads(() =>
+          Effect.sync(() => {
+            handlerCalls++;
+          }).pipe(
+            Effect.andThen(
+              new OrchestratorMcpFailure({
+                code: "orchestration_error",
+                message: "Test handler reached; no task was started.",
+              }),
+            ),
+          ),
+        ),
+      }),
+    ).pipe(
+      Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+      Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),
+      Layer.provide(Layer.mock(OrchestratorMcpService.OrchestratorMcpService)({})),
     );
-    const built = yield* Layer.build(
-      McpToolAccess.HandlersLayer.layer(
-        McpToolAccess.toLayer(CallerToolkit, {
-          acts_as_caller: McpToolAccess.actsAsCaller(ranHere),
-        }),
-      ),
-    ).pipe(Effect.scoped, Effect.exit);
-    expect(Exit.isFailure(built) && Cause.hasDies(built.cause)).toBe(true);
+    yield* Effect.gen(function* () {
+      const server = yield* McpServer.McpServer;
+      for (const [arguments_, field] of [
+        [{ task: "Local task", environmentId: "environment-box" }, "environmentId"],
+        [{ task: "Local task", environmentId: "environment" }, "environmentId"],
+        [
+          { task: "Local task", target: { environmentId: "environment-box" } },
+          "target.environmentId",
+        ],
+      ] as const) {
+        const result = yield* server
+          .callTool({ name: "delegate_task", arguments: arguments_ })
+          .pipe(Effect.exit);
+        expect(handlerCalls).toBe(0);
+        expect(Exit.isFailure(result)).toBe(true);
+        if (Exit.isFailure(result)) {
+          expect(Cause.pretty(result.cause)).toContain(`Unknown argument "${field}"`);
+        }
+      }
+      yield* call("delegate_task", fullAccess, { task: "Local task" });
+      expect(handlerCalls).toBe(1);
+    }).pipe(
+      Effect.provide(registration),
+      Effect.provideService(McpInvocationContext.McpInvocationContext, fullAccess),
+      Effect.provideService(McpSchema.McpServerClient, mcpClient),
+    );
   }),
 );
 

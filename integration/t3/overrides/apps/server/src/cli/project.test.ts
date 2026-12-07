@@ -18,6 +18,7 @@ import {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -37,7 +38,7 @@ import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as SqlitePersistence from "../persistence/ProductSqlite.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -51,7 +52,13 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 
-const layerCliRuntime = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer);
+// Project commands never bind a listener; an explicit port avoids probing host listeners.
+const layerCliRuntime = Layer.mergeAll(
+  NodeServices.layer,
+  NodeCrypto.layer,
+  NetService.layer,
+  ConfigProvider.layer(ConfigProvider.fromEnv({ env: { T3CODE_PORT: "3773" } })),
+);
 const runCli = (args: ReadonlyArray<string>) =>
   Command.runWith(cli, { version: "0.0.0" })(args).pipe(Effect.provide(layerCliRuntime));
 
@@ -123,10 +130,11 @@ it.effect(
   "adds, renames, and removes projects, and tracks folders on add, through the V2 project CLI domain",
   () =>
     Effect.gen(function* () {
-      const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v2-project-cli-"));
-      const workspaceRoot = NodeFS.mkdtempSync(
-        NodePath.join(NodeOS.tmpdir(), "t3-v2-project-workspace-"),
-      );
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-v2-project-cli-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "t3-v2-project-workspace-",
+      });
 
       yield* runCli(["project", "add", workspaceRoot, "--title", "Alpha", "--base-dir", baseDir]);
       const added = (yield* readProjects(baseDir)).projects[0];
@@ -140,12 +148,12 @@ it.effect(
       assert.deepEqual((yield* readProjects(baseDir)).projects, []);
 
       // Only folders named by `--track` are added.
-      const shared = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v2-project-shared-"));
-      const homeShared = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v2-project-home-"));
+      const shared = yield* fs.makeTempDirectoryScoped({ prefix: "t3-v2-project-shared-" });
+      const homeShared = yield* fs.makeTempDirectoryScoped({ prefix: "t3-v2-project-home-" });
       NodeFS.mkdirSync(NodePath.join(workspaceRoot, "api", ".git"), { recursive: true });
       NodeFS.mkdirSync(NodePath.join(workspaceRoot, "notes"));
       // Names are cut to 128 UTF-16 units, never between the halves of an emoji.
-      const named = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v2-project-names-"));
+      const named = yield* fs.makeTempDirectoryScoped({ prefix: "t3-v2-project-names-" });
       const straddling = NodePath.join(named, `${"a".repeat(127)}🚀`);
       const fitting = NodePath.join(named, `${"b".repeat(126)}🚀`);
       const padded = NodePath.join(named, `${" ".repeat(127)}🚀`);
@@ -174,7 +182,7 @@ it.effect(
         { path: fitting, name: `${"b".repeat(126)}🚀` },
         { path: padded, name: "🚀" },
       ]);
-    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)), Effect.scoped),
 );
 
 it.effect.each(["snapshot", "mutation"] as const)(
@@ -198,8 +206,18 @@ it.effect.each(["snapshot", "mutation"] as const)(
       const releaseResponse = Promise.withResolvers<void>();
       let snapshotRequests = 0;
       let mutations = 0;
-      const fetch: typeof globalThis.fetch = async (_input, init) => {
-        const isMutation = init?.method === "POST";
+      const fetch: typeof globalThis.fetch = async (input, init) => {
+        const method = init?.method ?? "GET";
+        assert.oneOf(method, ["GET", "POST"]);
+        const isMutation = method === "POST";
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        assert.equal(
+          url,
+          isMutation
+            ? "http://127.0.0.1:3773/api/projects/mutate"
+            : "http://127.0.0.1:3773/api/projects",
+        );
         if (isMutation) mutations++;
         else snapshotRequests++;
         if (slowRequest === "mutation" ? isMutation : !isMutation) {
@@ -256,7 +274,7 @@ it.effect("does not send a token to whatever took over a dead server's port", ()
     let requests = 0;
     const fetch: typeof globalThis.fetch = async () => {
       requests++;
-      return Response.json({ projects: [], updatedAt: "2026-01-01T00:00:00.000Z" });
+      assert.fail("A dead server runtime record must not issue an HTTP request.");
     };
 
     yield* runCli(["project", "add", workspaceRoot, "--base-dir", baseDir]).pipe(
@@ -500,6 +518,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           const { baseDir, workspaceRoot, project } = yield* makeProjectLookupFixture();
           const otherWorkspace = `${workspaceRoot}-other`;
           yield* fs.makeDirectory(otherWorkspace);
+          yield* fs.writeFileString(NodePath.join(workspaceRoot, "keep.txt"), "project files");
+          yield* fs.writeFileString(NodePath.join(otherWorkspace, "keep.txt"), "unrelated files");
           yield* runCli(["project", "add", otherWorkspace, "--base-dir", baseDir]);
           const otherProject = (yield* readProjects(baseDir)).projects.find(
             (entry) => entry.workspaceRoot === otherWorkspace,
@@ -542,6 +562,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           assert.deepEqual(yield* readNativeThreadState(baseDir, unrelatedId), unrelatedBefore);
           assert.equal(yield* fs.exists(workspaceRoot), workspace === "present");
           assert.isTrue(yield* fs.exists(otherWorkspace));
+          assert.equal(
+            yield* fs.readFileString(
+              NodePath.join(
+                workspace === "present" ? workspaceRoot : `${workspaceRoot}-removed`,
+                "keep.txt",
+              ),
+            ),
+            "project files",
+          );
+          assert.equal(
+            yield* fs.readFileString(NodePath.join(otherWorkspace, "keep.txt")),
+            "unrelated files",
+          );
         }),
     );
   },
@@ -572,7 +605,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
       }),
     );
 
-    it.effect("does not resolve another environment's project ID in an empty database", () =>
+    it.effect("isolates real project IDs between separate fresh product databases", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const { baseDir, workspaceRoot, project } = yield* makeProjectLookupFixture();
@@ -594,6 +627,30 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           [project.id],
         );
         assert.deepEqual((yield* readProjects(replacementDir)).projects, []);
+
+        // The same folder can be registered independently, but its source DB's ID is not local.
+        yield* fs.rename(`${workspaceRoot}-removed`, workspaceRoot);
+        yield* runCli(["project", "add", workspaceRoot, "--base-dir", replacementDir]);
+        const replacement = (yield* readProjects(replacementDir)).projects[0];
+        assert.isDefined(replacement);
+        assert.notEqual(replacement!.id, project.id);
+        const sourceBefore = yield* readProjects(baseDir);
+        const targetBefore = yield* readProjects(replacementDir);
+        const foreignId = yield* runCli([
+          "project",
+          "remove",
+          project.id,
+          "--force",
+          "--base-dir",
+          replacementDir,
+        ]).pipe(Effect.flip);
+        assert.include(foreignId.message, "No active project found");
+        assert.deepEqual(yield* readProjects(baseDir), sourceBefore);
+        assert.deepEqual(yield* readProjects(replacementDir), targetBefore);
+        yield* runCli(["project", "remove", replacement!.id, "--base-dir", replacementDir]);
+        assert.deepEqual((yield* readProjects(replacementDir)).projects, []);
+        assert.deepEqual(yield* readProjects(baseDir), sourceBefore);
+        assert.isTrue(yield* fs.exists(workspaceRoot));
       }),
     );
 

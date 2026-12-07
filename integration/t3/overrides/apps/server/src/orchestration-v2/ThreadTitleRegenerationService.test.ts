@@ -18,7 +18,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
 
@@ -35,6 +34,7 @@ import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as ThreadTitleRegeneration from "./ThreadTitleRegenerationService.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import { placeholderThreadTitle } from "./placeholderThreadTitle.ts";
+import { registerReplayProject } from "./testkit/ReplayProject.testkit.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/single-server/ProviderAdapter";
 
 const projectId = ProjectId.make("project:title-regeneration");
@@ -54,6 +54,7 @@ const adapter = {
 function makeHarness(
   options: {
     readonly generateTitle?: TextGeneration.TextGeneration["Service"]["generateThreadTitle"];
+    readonly workspaceRoot?: string;
   } = {},
 ) {
   const layerDatabase = SqlitePersistence.layerMemory;
@@ -73,31 +74,15 @@ function makeHarness(
   const generateThreadTitle = vi.fn(
     options.generateTitle ?? (() => Effect.succeed({ title: "Generated title" })),
   );
-  const layerProjectedProjects = Layer.mock(ProjectStore.ProjectStoreV2)({
-    get: (requestedProjectId) =>
-      Effect.succeed(
-        requestedProjectId === projectId
-          ? Option.some({
-              projectId,
-              title: "Project",
-              workspaceRoot: "/repo",
-              defaultModelSelection: modelSelection,
-              defaultThreadEnvMode: null,
-              hasCustomTitle: false,
-              autoPull: false,
-              faviconPath: null,
-              projectIcon: null,
-              scripts: [],
-              trackedFolders: [],
-              pinnedAt: null,
-              archivedAt: null,
-              createdAt: "2026-06-20T00:00:00.000Z",
-              updatedAt: "2026-06-20T00:00:00.000Z",
-              deletedAt: null,
-            })
-          : Option.none(),
-      ),
-  });
+  const layerProjectedProjects = ProjectStore.layer.pipe(Layer.provide(layerDatabase));
+  const layerRegisteredProject = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const cwd =
+        options.workspaceRoot ??
+        (yield* ProviderReplayHarness.replayWorkspace("title-regeneration"));
+      yield* registerReplayProject(projectId, cwd);
+    }),
+  ).pipe(Layer.provide(layerOrchestrator));
   const layerTitleRegeneration = ThreadTitleRegeneration.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -116,7 +101,7 @@ function makeHarness(
       layerTitleRegeneration,
       layerOutbox,
       layerDatabase,
-    ),
+    ).pipe(Layer.provide(layerRegisteredProject)),
     generateThreadTitle,
   };
 }
@@ -139,10 +124,26 @@ function createThread(input: {
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
-      worktreePath: input.worktreePath ?? null,
+      worktreePath: null,
       createdBy: "user",
       creationSource: "web",
     });
+    if (input.worktreePath !== undefined) {
+      // A stored legacy path must not bypass ordinary-folder admission.
+      const eventSink = yield* EventSink.EventSinkV2;
+      const projection = yield* threads.getThreadProjection(threadId);
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make(`${input.command}:legacy-workspace`),
+            type: "thread.metadata-updated",
+            threadId,
+            occurredAt: yield* DateTime.now,
+            payload: { ...projection.thread, worktreePath: input.worktreePath },
+          },
+        ],
+      });
+    }
     return threadId;
   });
 }
@@ -608,16 +609,22 @@ describe("ThreadTitleRegenerationService", () => {
 
   it.effect("lands the regenerated title from the conversation digest", () =>
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const projectRoot = yield* ProviderReplayHarness.replayWorkspace("title-project");
+      const existingWorktree = yield* fs.makeTempDirectoryScoped({ prefix: "title-worktree-" });
       const harness = makeHarness({
         generateTitle: () => Effect.succeed({ title: "Fresh title" }),
+        workspaceRoot: projectRoot,
       });
-      const fs = yield* FileSystem.FileSystem;
-      const existingWorktree = yield* fs.makeTempDirectoryScoped({ prefix: "title-worktree-" });
       yield* Effect.gen(function* () {
         const threads = yield* ThreadManagement.ThreadManagementService;
         const titleRegeneration = yield* ThreadTitleRegeneration.ThreadTitleRegenerationService;
         const cases = [
-          { name: "removed", worktreePath: "/repo-worktrees/removed-by-cleanup", cwd: "/repo" },
+          {
+            name: "removed",
+            worktreePath: `${existingWorktree}/removed-by-cleanup`,
+            cwd: projectRoot,
+          },
           { name: "existing", worktreePath: existingWorktree, cwd: existingWorktree },
         ];
         for (const [index, testCase] of cases.entries()) {

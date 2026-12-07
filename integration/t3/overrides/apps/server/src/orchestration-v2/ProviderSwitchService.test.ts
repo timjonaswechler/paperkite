@@ -36,7 +36,7 @@ function projection(): OrchestrationV2ThreadProjection {
       modelSelection: { instanceId: currentInstanceId, model: "gpt-5.1-codex" },
       runtimeMode: "full-access",
       interactionMode: "default",
-      worktreePath: "/repo",
+      worktreePath: null,
     },
     providerSessions: [
       {
@@ -324,7 +324,7 @@ it.effect(
       const result = yield* service.plan({
         projection: {
           ...thread,
-          providerSessions: [{ ...thread.providerSessions[0]!, cwd: "/other-thread-worktree" }],
+          providerSessions: [{ ...thread.providerSessions[0]!, cwd: "/other-thread-folder" }],
         },
         targetModelSelection: {
           instanceId: currentInstanceId,

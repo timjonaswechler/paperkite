@@ -290,9 +290,23 @@ NodeTest.test(
     f.gitAt(f.project, ["update-index", "--cacheinfo", `160000,${f.pin},vendor/t3`]);
     const pointer = NodePath.join(f.vendor, ".git");
     NodeFS.writeFileSync(pointer, `gitdir: ${NodePath.join(f.root, "missing-git-directory")}\n`);
+    const failedGit = NodeChildProcess.spawnSync("git", ["-C", f.vendor, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+    });
+    NodeAssert.equal(failedGit.status, 128);
+    NodeAssert.equal(failedGit.stdout, "");
+    NodeAssert.match(
+      failedGit.stderr,
+      /fatal: (?:not a git repository|gitfile does not point to a valid repository):/i,
+    );
     const broken = hook();
     NodeAssert.equal(broken.status, 1);
-    NodeAssert.match(broken.stderr, /not a git repository/i);
+    NodeAssert.ok(
+      broken.stderr.includes(
+        `Command failed: git -C ${f.vendor} rev-parse HEAD\n${failedGit.stderr}`,
+      ),
+      broken.stderr,
+    );
   },
 );
 

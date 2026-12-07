@@ -50,6 +50,7 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import { registerReplayProject } from "./testkit/ReplayProject.testkit.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/single-server/ProviderAdapter";
 
 declare module "node:sqlite" {
@@ -819,10 +820,10 @@ it.effect(
         }
       }
       yield* orchestrator.dispatch({
-        type: "thread.metadata.update",
-        commandId: CommandId.make("workspace-control"),
+        type: "provider-session.detach",
+        commandId: CommandId.make("session-control"),
         threadId,
-        worktreePath: "/new-repo",
+        providerSessionId: sessionId,
       });
       const thread = yield* projections.getThread(threadId);
       assert.equal(thread.title, "After");
@@ -1216,6 +1217,8 @@ it.effect("keeps delegated child pull-request links independent of the parent", 
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const parentThreadId = ThreadId.make("thread:parent-pr");
     const projectId = ProjectId.make("project:parent-pr");
+    const cwd = yield* ProviderReplayHarness.replayWorkspace("control-read-parent");
+    yield* registerReplayProject(projectId, cwd);
     const parentPullRequest = {
       projectId,
       repository: "pingdotgg/t3code",
@@ -1231,8 +1234,8 @@ it.effect("keeps delegated child pull-request links independent of the parent", 
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
-      branch: "feature/parent-pr",
-      worktreePath: "/repo-worktree",
+      branch: null,
+      worktreePath: null,
       createdBy: "user",
       creationSource: "web",
     });

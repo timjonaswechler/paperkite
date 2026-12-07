@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Atom, AsyncResult } from "effect/reactivity";
+import * as Effect from "effect/Effect";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 
 import {
@@ -11,14 +12,14 @@ import {
 } from "../composerDraftStore";
 
 const mocks = vi.hoisted(() => ({
-  connectionStateAtom: null as unknown,
+  connectionStateAtom: null as unknown as import("effect/reactivity").Atom.Atom<
+    import("effect/reactivity").AsyncResult.AsyncResult<{ phase: string }>
+  >,
   createAssetUrl: vi.fn(),
   createUploadUrl: Symbol("create-upload-url"),
   executeAtomQuery: vi.fn(),
   removeUpload: Symbol("remove-upload"),
   runAtomCommand: vi.fn(),
-  readServerScope: vi.fn(),
-  readPreparedConnection: vi.fn(),
   // Verification and minting run as Effects; tests steer them with the settled results above.
   settledEffect: (
     Effect: typeof import("effect/Effect"),
@@ -35,28 +36,32 @@ const mocks = vi.hoisted(() => ({
     ),
 }));
 
-vi.mock("@t3tools/client-runtime/core/atomRuntime", async () => {
-  const Effect = await import("effect/Effect");
-  return {
-    awaitAtomResult: (...args: ReadonlyArray<unknown>) =>
-      mocks.settledEffect(Effect, () => mocks.executeAtomQuery(...args)),
-    runAtomCommand: mocks.runAtomCommand,
-    squashAtomCommandFailure: (result: { readonly error: unknown }) => result.error,
-  };
-});
-
 vi.mock("../rpc/atomRegistry", async () => {
   const { AtomRegistry } = await import("effect/reactivity");
   return { appAtomRegistry: AtomRegistry.make() };
 });
 
-vi.mock("../connection/catalog", () => ({
-  serverConnection: {
-    get stateAtom() {
-      return mocks.connectionStateAtom;
+vi.mock("../connection/catalog", async () => {
+  const { Atom, AsyncResult } = await import("effect/reactivity");
+  const Option = await import("effect/Option");
+  const stateValueAtom = Atom.make((get) =>
+    AsyncResult.getOrElse(get(mocks.connectionStateAtom), () => ({ phase: "backoff" })),
+  );
+  return {
+    serverConnection: {
+      get stateAtom() {
+        return mocks.connectionStateAtom;
+      },
+      stateValueAtom,
+      generationAtom: Atom.make(0),
+      preparedValueAtom: Atom.make((get) =>
+        get(stateValueAtom).phase === "connected"
+          ? Option.some({ httpUrl: "https://environment.test/" })
+          : Option.none(),
+      ),
     },
-  },
-}));
+  };
+});
 
 vi.mock("../state/assets", () => ({
   asset: { createUrl: mocks.createAssetUrl },
@@ -72,15 +77,16 @@ vi.mock("../state/attachments", async () => {
             mocks.runAtomCommand(registry, mocks.createUploadUrl, input),
           ),
       },
-      remove: mocks.removeUpload,
+      remove: {
+        label: "test:attachment-remove",
+        run: (registry: unknown, input: unknown) =>
+          mocks.settledEffect(Effect, () =>
+            mocks.runAtomCommand(registry, mocks.removeUpload, input),
+          ),
+      },
     },
   };
 });
-
-vi.mock("../state/session", () => ({
-  readServerScope: mocks.readServerScope,
-  readPreparedConnection: mocks.readPreparedConnection,
-}));
 
 import {
   awaitAttachmentUploads,
@@ -103,6 +109,21 @@ type ProgressListener = (event: {
 
 class TestXmlHttpRequest {
   static requests: TestXmlHttpRequest[] = [];
+  static arrivals = new EventTarget();
+
+  static waitForRequest(index = 0): Promise<TestXmlHttpRequest> {
+    const existing = this.requests[index];
+    if (existing) return Promise.resolve(existing);
+    return new Promise((resolve) => {
+      const arrived = () => {
+        const request = this.requests[index];
+        if (!request) return;
+        this.arrivals.removeEventListener("request", arrived);
+        resolve(request);
+      };
+      this.arrivals.addEventListener("request", arrived);
+    });
+  }
 
   status = 0;
   timeout = 0;
@@ -120,6 +141,7 @@ class TestXmlHttpRequest {
 
   constructor() {
     TestXmlHttpRequest.requests.push(this);
+    TestXmlHttpRequest.arrivals.dispatchEvent(new Event("request"));
   }
 
   open(method: string, url: string): void {
@@ -193,13 +215,12 @@ describe("attachmentUploadQueue", () => {
     setConnected(true);
     TestXmlHttpRequest.requests = [];
     mocks.createAssetUrl.mockReset();
-    mocks.createAssetUrl.mockImplementation((target: unknown) => target);
+    mocks.createAssetUrl.mockImplementation((target: unknown) =>
+      Atom.make(mocks.settledEffect(Effect, () => mocks.executeAtomQuery(appAtomRegistry, target))),
+    );
     mocks.executeAtomQuery.mockReset();
     mocks.executeAtomQuery.mockResolvedValue({ _tag: "Success", value: {} });
     mocks.runAtomCommand.mockReset();
-    mocks.readServerScope.mockReset().mockReturnValue(true);
-    mocks.readPreparedConnection.mockReset();
-    mocks.readPreparedConnection.mockReturnValue({ httpUrl: "https://environment.test/" });
     mocks.runAtomCommand.mockImplementation(
       async (
         _registry: unknown,
@@ -251,7 +272,7 @@ describe("attachmentUploadQueue", () => {
       };
     });
     for (const image of images) startAttachmentUpload({ image });
-    await Promise.resolve();
+    await TestXmlHttpRequest.waitForRequest(1);
     const initial = awaitAttachmentUploads(images.map((image) => image.id));
     TestXmlHttpRequest.requests.forEach((request) => request.complete());
     await initial;
@@ -262,7 +283,8 @@ describe("attachmentUploadQueue", () => {
           : { _tag: "Success", value: {} },
     );
     const refreshing = refreshExpiredAttachmentUploads({ images });
-    await vi.waitFor(() => expect(TestXmlHttpRequest.requests).toHaveLength(3));
+    await TestXmlHttpRequest.waitForRequest(2);
+    expect(TestXmlHttpRequest.requests).toHaveLength(3);
     TestXmlHttpRequest.requests[2]!.complete();
     await refreshing;
     expect(getUploadedAttachments({ images })?.map((image) => image.id)).toEqual([
@@ -340,13 +362,12 @@ describe("attachmentUploadQueue", () => {
         expect.anything(),
         mocks.removeUpload,
         { attachmentId: "pending-original" },
-        expect.anything(),
       );
     },
   );
 
-  it("reuploads local bytes for a connection without read permission", async () => {
-    const image = makeImage("operate-only");
+  it("keeps the original upload without verifying or transferring bytes while disconnected", async () => {
+    const image = makeImage("offline");
     useAttachmentUploadStore.setState({
       uploadsByImageId: {
         [image.id]: {
@@ -355,18 +376,15 @@ describe("attachmentUploadQueue", () => {
         },
       },
     });
-    mocks.readServerScope.mockImplementation((scope) => scope !== "orchestration:read");
-    const refresh = refreshExpiredAttachmentUploads({
-      images: [image],
-    });
-    await vi.waitFor(() => expect(TestXmlHttpRequest.requests).toHaveLength(1));
-    TestXmlHttpRequest.requests[0]!.complete();
-    await refresh;
-    expect(readAttachmentUpload(image.id)).toMatchObject({
+    setConnected(false);
+    await refreshExpiredAttachmentUploads({ images: [image] });
+    expect(readAttachmentUpload(image.id)).toEqual({
       status: "ready",
-      attachmentId: "pending-operate-only.png",
+      attachmentId: "pending-original",
     });
+    expect(TestXmlHttpRequest.requests).toEqual([]);
     expect(mocks.executeAtomQuery).not.toHaveBeenCalled();
+    expect(mocks.runAtomCommand).not.toHaveBeenCalled();
   });
 
   it("does not resurrect an image removed while its upload is being checked", async () => {
@@ -395,7 +413,7 @@ describe("attachmentUploadQueue", () => {
     expect(TestXmlHttpRequest.requests).toHaveLength(0);
   });
 
-  it("does not transfer bytes or retry when access is revoked while minting an upload", async () => {
+  it("does not transfer bytes or retry when disconnected while minting an upload", async () => {
     const image = makeImage("revoke-before-bytes");
     let finishMint: (() => void) | undefined;
     mocks.runAtomCommand.mockImplementationOnce(
@@ -414,7 +432,7 @@ describe("attachmentUploadQueue", () => {
     );
     startAttachmentUpload({ image });
     const settled = awaitAttachmentUploads([image.id]);
-    mocks.readServerScope.mockReturnValue(false);
+    setConnected(false);
     finishMint!();
     await settled;
 
@@ -442,7 +460,7 @@ describe("attachmentUploadQueue", () => {
       },
     };
     startAttachmentUpload({ image });
-    await Promise.resolve();
+    await TestXmlHttpRequest.waitForRequest();
 
     const request = TestXmlHttpRequest.requests[0]!;
     expect(request.method).toBe("POST");
@@ -472,14 +490,9 @@ describe("attachmentUploadQueue", () => {
 
     releaseDraftAttachments([image]);
     expect(readAttachmentUpload(image.id)).toBeUndefined();
-    expect(mocks.runAtomCommand).toHaveBeenCalledWith(
-      expect.anything(),
-      mocks.removeUpload,
-      {
-        attachmentId: "pending-image-1.png",
-      },
-      expect.anything(),
-    );
+    expect(mocks.runAtomCommand).toHaveBeenCalledWith(expect.anything(), mocks.removeUpload, {
+      attachmentId: "pending-image-1.png",
+    });
   });
 
   it("persists a background completion's ids to the draft with no composer mounted", async () => {
@@ -492,7 +505,7 @@ describe("attachmentUploadQueue", () => {
         image: file,
         draftTarget: draftId,
       });
-      await Promise.resolve();
+      await TestXmlHttpRequest.waitForRequest();
 
       const settled = awaitAttachmentUploads([file.id]);
       TestXmlHttpRequest.requests[0]!.complete();
@@ -514,7 +527,7 @@ describe("attachmentUploadQueue", () => {
     const file = makeFile("restored");
     try {
       startAttachmentUpload({ image: file, draftTarget: draftId });
-      await Promise.resolve();
+      await TestXmlHttpRequest.waitForRequest();
       const settled = awaitAttachmentUploads([file.id]);
       TestXmlHttpRequest.requests[0]!.complete();
       await settled;
@@ -579,7 +592,7 @@ describe("attachmentUploadQueue", () => {
         image: replacement,
         draftTarget: draftId,
       });
-      await Promise.resolve();
+      await TestXmlHttpRequest.waitForRequest();
       const settled = awaitAttachmentUploads([replacement.id]);
       TestXmlHttpRequest.requests[0]!.complete();
       await settled;
@@ -619,14 +632,9 @@ describe("attachmentUploadQueue", () => {
     releaseDraftAttachment(file);
     resolveVerification({ _tag: "Success", value: {} });
 
-    expect(mocks.runAtomCommand).toHaveBeenCalledWith(
-      expect.anything(),
-      mocks.removeUpload,
-      {
-        attachmentId: "pending-checking-pdf",
-      },
-      expect.anything(),
-    );
+    expect(mocks.runAtomCommand).toHaveBeenCalledWith(expect.anything(), mocks.removeUpload, {
+      attachmentId: "pending-checking-pdf",
+    });
   });
 
   it("keeps the persisted upload when retrying after a transient verification failure", async () => {
@@ -705,7 +713,6 @@ describe("attachmentUploadQueue", () => {
         {
           attachmentId: "pending-live-pdf",
         },
-        expect.anything(),
       ],
     ]);
   });
@@ -743,13 +750,8 @@ describe("attachmentUploadQueue", () => {
 
     expect(TestXmlHttpRequest.requests).toEqual([]);
     expect(readAttachmentUpload(image.id)).toBeUndefined();
-    expect(mocks.runAtomCommand).toHaveBeenCalledWith(
-      expect.anything(),
-      mocks.removeUpload,
-      {
-        attachmentId: minted.value.attachmentId,
-      },
-      expect.anything(),
-    );
+    expect(mocks.runAtomCommand).toHaveBeenCalledWith(expect.anything(), mocks.removeUpload, {
+      attachmentId: minted.value.attachmentId,
+    });
   });
 });

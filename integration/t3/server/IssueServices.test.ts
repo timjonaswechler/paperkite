@@ -76,7 +76,7 @@ it.effect.each(["proof", "native"] as const)(
         yield* forge.issues.list({ project: "/must-not-be-looked-up" }).pipe(Effect.flip),
       ).toMatchObject({
         _tag: "WorkflowForgeError",
-        reason: "Issues are unavailable in Paperkite.",
+        reason: "Issues are not available to workflows on this server.",
       });
     }).pipe(
       Effect.provide(
@@ -105,7 +105,7 @@ it.effect("rejects workflow issue operations before project lookup without a tra
     ]) {
       expect(yield* Effect.flip(operation)).toMatchObject({
         _tag: "WorkflowForgeError",
-        reason: "Issues are unavailable in Paperkite.",
+        reason: "Issues are not available to workflows on this server.",
       });
     }
   }).pipe(

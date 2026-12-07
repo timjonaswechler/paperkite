@@ -411,7 +411,10 @@ export function HtmlRenderDocument(props: {
         return;
       }
       void openLink(url, {
-        event: modifiers,
+        event: {
+          metaKey: modifiers.metaKey,
+          ctrlKey: modifiers.ctrlKey,
+        },
       }).catch((cause: unknown) => console.error(cause));
     },
   );

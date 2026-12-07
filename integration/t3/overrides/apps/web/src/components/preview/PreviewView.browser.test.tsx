@@ -1,0 +1,704 @@
+import {
+  BUILT_IN_BROWSER_PROFILES,
+  DEFAULT_BROWSER_PROFILE_ID,
+  DEFAULT_PREVIEW_APPEARANCE,
+  DEFAULT_PREVIEW_ZOOM_FACTOR,
+  FILL_PREVIEW_VIEWPORT,
+  ThreadId,
+  type PreviewAnnotationPayload,
+} from "@t3tools/contracts/single-server";
+import { type ComponentProps } from "react";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import "~/index.css";
+import { installFakeServer } from "../../../test/fakeServer";
+import { act } from "../../../test/render";
+import { renderProduct as render, setProductConnected } from "../../../test/productComponent";
+
+import type { PreviewableServer } from "./useDiscoveredLocalServers";
+
+const mocks = vi.hoisted(() => ({
+  navigate: vi.fn(async (_tabId: string, _url: string): Promise<void> => undefined),
+  rememberPreviewUrl: vi.fn(),
+  setAnnotationSendEnabled: vi.fn(async (_tabId: string, _enabled: boolean): Promise<void> => {}),
+  cancelPickElement: vi.fn(async (_tabId: string) => undefined),
+  openPictureInPicture: vi.fn(async (_tabId: string): Promise<void> => undefined),
+  closePictureInPicture: vi.fn(async (_tabId: string): Promise<void> => undefined),
+  pickElement: vi.fn(),
+  pickCompletions: [] as Promise<unknown>[],
+  addPreviewAnnotation: vi.fn(),
+  addImage: vi.fn(),
+  pictureInPicture: false,
+  showEmptyState: false,
+  idleServerTab: false,
+  idleDesktopTab: false,
+  idleDesktopOverlay: false,
+  loading: false,
+  nativeServerTab: false,
+  streamedServerTab: false,
+  serverEpoch: null as string | null,
+  servers: [] as PreviewableServer[],
+  recordingTabIds: new Set<string>(),
+  recordingRuntimeTabId: null as string | null,
+  recordVisitForThread: vi.fn(),
+}));
+
+const STUB_BROWSER_DEFAULTS = {
+  viewport: FILL_PREVIEW_VIEWPORT,
+  zoomFactor: DEFAULT_PREVIEW_ZOOM_FACTOR,
+  appearance: DEFAULT_PREVIEW_APPEARANCE,
+  autoShowFloatingPreview: true,
+  profiles: BUILT_IN_BROWSER_PROFILES,
+  profileId: DEFAULT_BROWSER_PROFILE_ID,
+};
+
+// The desktop bridge only exists inside Electron; the view reads it once at import.
+vi.mock(import("./previewBridge"), async (original) => ({
+  ...(await original()),
+  previewBridge: {
+    navigate: mocks.navigate,
+    pickElement: mocks.pickElement,
+    annotationVoice: { onEvent: () => () => {}, update: async () => {} },
+    setAnnotationSendEnabled: mocks.setAnnotationSendEnabled,
+    cancelPickElement: mocks.cancelPickElement,
+    refresh: vi.fn(async () => undefined),
+    goBack: vi.fn(async () => undefined),
+    goForward: vi.fn(async () => undefined),
+    hardReload: vi.fn(async () => undefined),
+    openDevTools: vi.fn(async () => undefined),
+    setColorScheme: vi.fn(async () => undefined),
+    zoomIn: vi.fn(async () => undefined),
+    zoomOut: vi.fn(async () => undefined),
+    resetZoom: vi.fn(async () => undefined),
+    clearCookies: vi.fn(async () => undefined),
+    clearCache: vi.fn(async () => undefined),
+    pictureInPicture: {
+      open: mocks.openPictureInPicture,
+      close: mocks.closePictureInPicture,
+    },
+    findInPage: vi.fn(async () => undefined),
+    stopFindInPage: vi.fn(async () => undefined),
+    onFindResult: vi.fn(() => () => undefined),
+  } as never,
+}));
+vi.mock(import("@t3tools/client-runtime/single-server/state/runtime"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    settlePromise: <A,>(execute: () => Promise<A>) => {
+      const completion = actual.settlePromise(execute);
+      mocks.pickCompletions.push(completion);
+      return completion;
+    },
+  };
+});
+vi.mock(import("~/browserHistoryStore"), async (original) => ({
+  ...(await original()),
+  recordVisitForThread: mocks.recordVisitForThread,
+}));
+vi.mock("~/lib/runtime", async (original) => {
+  const actual = await original<typeof import("~/lib/runtime")>();
+  const { FetchHttpClient } = await import("effect/http");
+  const Layer = await import("effect/Layer");
+  return {
+    ...actual,
+    layer: Layer.merge(
+      actual.layer,
+      Layer.succeed(FetchHttpClient.Fetch, (input, init) => globalThis.fetch(input, init)),
+    ),
+  };
+});
+vi.mock("@t3tools/client-runtime/single-server/session", async (original) => {
+  const actual = await original<typeof import("@t3tools/client-runtime/single-server/session")>();
+  const { fakeSessionFactory } = await import("../../../test/fakeServer");
+  const Layer = await import("effect/Layer");
+  return {
+    ...actual,
+    sessionLayer: () => Layer.succeed(actual.RpcSessionFactory, fakeSessionFactory),
+  };
+});
+vi.mock(import("~/browser/browserDefaults"), async (original) => ({
+  ...(await original()),
+  useBrowserDefaults: () => STUB_BROWSER_DEFAULTS,
+  getBrowserDefaults: () => STUB_BROWSER_DEFAULTS,
+}));
+vi.mock(import("~/previewStateStore"), async (original) => ({
+  ...(await original()),
+  rememberPreviewUrl: mocks.rememberPreviewUrl,
+  useThreadPreviewState: (() => ({
+    activeTabId: "tab-1",
+    serverEpoch: mocks.serverEpoch,
+    desktopByTabId: {
+      "tab-1": {
+        hasWebContents: true,
+        navStatus: mocks.idleDesktopOverlay
+          ? { _tag: "Idle" }
+          : { _tag: "Success", url: "http://example.com/", title: "Example" },
+        canGoBack: false,
+        canGoForward: false,
+        loading: mocks.loading,
+        zoomFactor: 1,
+        pictureInPicture: mocks.pictureInPicture,
+        colorScheme: "system",
+        audioMuted: false,
+        audible: false,
+        controller: "none",
+      },
+    },
+    recentlySeenUrls: [],
+    sessions: mocks.showEmptyState
+      ? {}
+      : mocks.idleServerTab || mocks.idleDesktopTab
+        ? {
+            "tab-1": {
+              threadId: "thread-1",
+              tabId: "tab-1",
+              runtime: mocks.idleDesktopTab ? "desktop" : "server",
+              navStatus: { _tag: "Idle" },
+              canGoBack: false,
+              canGoForward: false,
+              updatedAt: "2026-07-13T00:00:00.000Z",
+            },
+          }
+        : {
+            "tab-1": {
+              threadId: "thread-1",
+              tabId: "tab-1",
+              runtime: mocks.nativeServerTab || mocks.streamedServerTab ? "server" : "desktop",
+              navStatus: { _tag: "Success", url: "http://example.com/", title: "Example" },
+              canGoBack: false,
+              canGoForward: false,
+              updatedAt: "2026-07-13T00:00:00.000Z",
+            },
+          },
+  })) as never,
+}));
+vi.mock(import("~/browser/browserRecording"), async (original) => ({
+  ...(await original()),
+  findActiveBrowserRecordingRuntimeTabId: () => mocks.recordingRuntimeTabId,
+  useActiveBrowserRecordingTabIds: () => mocks.recordingTabIds,
+}));
+vi.mock(import("./useDiscoveredLocalServers"), async (original) => ({
+  ...(await original()),
+  useDiscoveredLocalServers: () => mocks.servers,
+}));
+vi.mock(import("./usePreviewSession"), async (original) => ({
+  ...(await original()),
+  usePreviewSession: () => {},
+}));
+
+vi.mock(import("~/browser/previewRuntime"), async (original) => ({
+  ...(await original()),
+  useRendersServerTabNatively: () => mocks.nativeServerTab,
+}));
+
+vi.mock(import("~/browser/browserViewportActions"), { spy: true });
+// The real surface opens a preview stream to the server; only its box matters here.
+vi.mock(import("~/browser/ServerBrowserSurface"), async (original) => ({
+  ...(await original()),
+  ServerBrowserSurface: ((props: { className?: string }) => (
+    <div data-testid="server-browser-surface" className={props.className} />
+  )) as never,
+}));
+
+import { useComposerDraftStore } from "~/composerDraftStore";
+import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
+import { resolveResponsiveBrowserViewportSize } from "~/browser/browserViewportLayout";
+import { useBrowserPointerStore } from "~/browser/browserPointerStore";
+import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
+import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
+import { dispatchPreviewAction } from "./previewActionBus";
+import { PreviewView } from "./PreviewView";
+import { ToastProvider } from "~/components/ui/toast";
+
+const TEST_THREAD_REF = {
+  threadId: ThreadId.make("thread-1"),
+} as const;
+const TEST_RUNTIME_TAB_ID = previewRuntimeTabId(TEST_THREAD_REF, null, "tab-1");
+const TEST_PNG_DATA_URL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+const TEST_PNG_BYTES = Uint8Array.from(
+  "89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c020000000b4944415478da63fcff1f0003030200efa345990000000049454e44ae426082".match(
+    /../g,
+  )!,
+  (byte) => Number.parseInt(byte, 16),
+);
+
+function holdImageBytes() {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const originalRead = File.prototype.arrayBuffer;
+  const read = vi.spyOn(File.prototype, "arrayBuffer").mockImplementation(async function (
+    this: File,
+  ) {
+    started.resolve();
+    await release.promise;
+    return originalRead.call(this);
+  });
+  return {
+    started: started.promise,
+    release: () => release.resolve(),
+    async [Symbol.asyncDispose]() {
+      release.resolve();
+      try {
+        // Observe the real handler through its commit/send, not just File.arrayBuffer.
+        await Promise.all(mocks.pickCompletions);
+      } finally {
+        read.mockRestore();
+      }
+    },
+  };
+}
+
+function view(onSendAnnotation?: ComponentProps<typeof PreviewView>["onSendAnnotation"]) {
+  return (
+    <PreviewView
+      threadRef={TEST_THREAD_REF}
+      tabId="tab-1"
+      visible
+      {...(onSendAnnotation ? { onSendAnnotation } : {})}
+    />
+  );
+}
+
+function annotation(
+  id: string,
+  screenshot: PreviewAnnotationPayload["screenshot"] = null,
+): PreviewAnnotationPayload {
+  return {
+    id,
+    pageUrl: "https://example.com/dashboard",
+    pageTitle: "Dashboard",
+    comment: "Tighten this spacing",
+    elements: [],
+    regions: [],
+    strokes: [],
+    styleChanges: [],
+    screenshot,
+    createdAt: "2026-07-27T00:00:00.000Z",
+  };
+}
+
+// The mocked modules and stores are shared by the whole file, so every test starts by
+// resetting them.
+function setup() {
+  vi.clearAllMocks();
+  mocks.setAnnotationSendEnabled.mockReset().mockResolvedValue(undefined);
+  mocks.pickElement.mockReset();
+  mocks.pickCompletions = [];
+  mocks.pictureInPicture = false;
+  mocks.showEmptyState = false;
+  mocks.idleServerTab = false;
+  mocks.idleDesktopTab = false;
+  mocks.idleDesktopOverlay = false;
+  mocks.loading = false;
+  mocks.nativeServerTab = false;
+  mocks.streamedServerTab = false;
+  mocks.serverEpoch = null;
+  mocks.servers = [];
+  mocks.recordingTabIds = new Set();
+  mocks.recordingRuntimeTabId = null;
+  const previous = useComposerDraftStore.getState();
+  const previousMiniPlayer = usePreviewMiniPlayerStore.getState();
+  const previousPointer = useBrowserPointerStore.getState();
+  useComposerDraftStore.setState({
+    draftsByThreadKey: {},
+    addPreviewAnnotation: (...args) => {
+      mocks.addPreviewAnnotation(...args);
+      previous.addPreviewAnnotation(...args);
+    },
+    addImage: (...args) => {
+      mocks.addImage(...args);
+      return previous.addImage(...args);
+    },
+  });
+  usePreviewMiniPlayerStore.setState({ byThreadKey: {} });
+  useBrowserPointerStore.setState({ byTabId: {} });
+  const server = installFakeServer([], { providers: [] });
+  return {
+    async [Symbol.asyncDispose]() {
+      await server[Symbol.asyncDispose]();
+      useComposerDraftStore.setState(previous, true);
+      usePreviewMiniPlayerStore.setState(previousMiniPlayer, true);
+      useBrowserPointerStore.setState(previousPointer, true);
+    },
+  };
+}
+
+describe("PreviewView", () => {
+  it.each(["mailto:alice@example.com", "http://"])(
+    "reports rejected address %s without navigating or recording it",
+    async (address) => {
+      await using _server = setup();
+      await using _screen = await render(<ToastProvider timeout={0}>{view()}</ToastProvider>);
+      const input = page.getByPlaceholder("Search or enter URL");
+      await input.fill(address);
+      await userEvent.keyboard("{Enter}");
+
+      await expect.element(page.getByText("Could not open this address")).toBeVisible();
+      await expect.element(page.getByText("Enter an http or https URL.")).toBeVisible();
+      expect(mocks.navigate).not.toHaveBeenCalled();
+      expect(mocks.recordVisitForThread).not.toHaveBeenCalled();
+      await userEvent.click(page.getByRole("button", { name: "Dismiss notification" }));
+    },
+  );
+
+  it("shows a desktop navigation before its backend status echo arrives", async () => {
+    await using _server = setup();
+    mocks.idleDesktopTab = true;
+    await using _screen = await render(view());
+    await expect
+      .element(page.getByPlaceholder("Search or enter URL"))
+      .toHaveValue("http://example.com/");
+    await expect.element(page.getByText("No preview yet")).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Annotate preview" })).toBeVisible();
+  });
+
+  it("keeps the server navigation while the new desktop tab is still idle", async () => {
+    await using _server = setup();
+    mocks.idleDesktopOverlay = true;
+    await using _screen = await render(view());
+    await expect
+      .element(page.getByPlaceholder("Search or enter URL"))
+      .toHaveValue("http://example.com/");
+    await expect.element(page.getByText("No preview yet")).not.toBeInTheDocument();
+  });
+
+  it("keeps the address in the bar when Enter commits an IME composition", async () => {
+    await using _server = setup();
+    await using _screen = await render(view());
+    const input = page.getByPlaceholder("Search or enter URL");
+    await input.fill("https://example.com/pinyin");
+
+    const enter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      code: "Enter",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(enter, "keyCode", { value: 229 });
+    act(() => {
+      input.element().dispatchEvent(enter);
+    });
+
+    await expect.element(input).toHaveFocus();
+    await expect.element(input).toHaveValue("https://example.com/pinyin");
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(enter.defaultPrevented).toBe(true);
+  });
+
+  it("retains the annotation locally when its server disconnects during capture", async () => {
+    await using _server = setup();
+    const picked = annotation("annotation-revoked");
+    const onSendAnnotation = vi.fn();
+    let submitPick: (() => void) | undefined;
+    mocks.pickElement.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          submitPick = () => resolve({ annotation: picked, submission: "send" });
+        }),
+    );
+    await using screen = await render(view(onSendAnnotation));
+    await userEvent.click(page.getByRole("button", { name: "Annotate preview" }));
+    await vi.waitFor(() => expect(submitPick).toBeDefined());
+    expect(mocks.setAnnotationSendEnabled).toHaveBeenLastCalledWith(TEST_RUNTIME_TAB_ID, true);
+
+    await setProductConnected(false);
+    await screen.rerender(view(onSendAnnotation));
+    expect(mocks.setAnnotationSendEnabled).toHaveBeenLastCalledWith(TEST_RUNTIME_TAB_ID, false);
+    await act(async () => submitPick!());
+    await vi.waitFor(() =>
+      expect(mocks.addPreviewAnnotation).toHaveBeenCalledWith(TEST_THREAD_REF, picked),
+    );
+    expect(onSendAnnotation).not.toHaveBeenCalled();
+    expect(
+      useComposerDraftStore.getState().draftsByThreadKey[TEST_THREAD_REF.threadId]
+        ?.previewAnnotations,
+    ).toEqual([picked]);
+
+    await setProductConnected(true);
+    mocks.pickElement.mockResolvedValue({ annotation: picked, submission: "send" });
+    await screen.rerender(view(onSendAnnotation));
+    await userEvent.click(page.getByRole("button", { name: "Annotate preview" }));
+    await vi.waitFor(() => expect(onSendAnnotation).toHaveBeenCalledWith(picked, null));
+    expect(mocks.setAnnotationSendEnabled).toHaveBeenLastCalledWith(TEST_RUNTIME_TAB_ID, true);
+  });
+
+  it("still sends annotation text when the picked element's crop is malformed", async () => {
+    await using _server = setup();
+    const picked = annotation("annotation-2", {
+      dataUrl: "data:image/png;base64,%%%",
+      width: 10,
+      height: 10,
+      cropRect: { x: 0, y: 0, width: 10, height: 10 },
+    });
+    const onSendAnnotation = vi.fn();
+    mocks.pickElement.mockResolvedValue({ annotation: picked, submission: "send" });
+    await using _screen = await render(view(onSendAnnotation));
+    await userEvent.click(page.getByRole("button", { name: "Annotate preview" }));
+
+    const sent = { ...picked, screenshot: null };
+    await vi.waitFor(() => expect(onSendAnnotation).toHaveBeenCalledWith(sent, null));
+    expect(mocks.addPreviewAnnotation).toHaveBeenCalledWith(TEST_THREAD_REF, sent);
+    expect(mocks.addImage).not.toHaveBeenCalled();
+    expect(
+      useComposerDraftStore.getState().draftsByThreadKey[TEST_THREAD_REF.threadId]
+        ?.previewAnnotations,
+    ).toEqual([sent]);
+  });
+
+  it("rechecks the connection after awaiting the synthetic crop bytes before sending", async () => {
+    await using _server = setup();
+    const picked = annotation("annotation-crop-disconnect", {
+      dataUrl: TEST_PNG_DATA_URL,
+      width: 1,
+      height: 1,
+      cropRect: { x: 0, y: 0, width: 1, height: 1 },
+    });
+    const onSendAnnotation = vi.fn();
+    mocks.pickElement.mockResolvedValue({ annotation: picked, submission: "send" });
+    await using _screen = await render(view(onSendAnnotation));
+    const originalRead = File.prototype.arrayBuffer;
+    await using bytes = holdImageBytes();
+    await userEvent.click(page.getByRole("button", { name: "Annotate preview" }));
+    await bytes.started;
+    expect(mocks.addPreviewAnnotation).not.toHaveBeenCalled();
+    await setProductConnected(false);
+    bytes.release();
+    await vi.waitFor(() =>
+      expect(mocks.addPreviewAnnotation).toHaveBeenCalledWith(TEST_THREAD_REF, picked),
+    );
+    expect(onSendAnnotation).not.toHaveBeenCalled();
+    expect(
+      useComposerDraftStore.getState().draftsByThreadKey[TEST_THREAD_REF.threadId]
+        ?.previewAnnotations,
+    ).toEqual([{ ...picked, screenshot: { ...picked.screenshot, dataUrl: "" } }]);
+    const images =
+      useComposerDraftStore.getState().draftsByThreadKey[TEST_THREAD_REF.threadId]?.images;
+    expect(images).toHaveLength(1);
+    const image = images![0]!;
+    expect(new Uint8Array(await originalRead.call(image.file))).toEqual(TEST_PNG_BYTES);
+    expect(image).toEqual({
+      type: "image",
+      id: "annotation-crop-disconnect",
+      name: "preview-annotation-annotation-crop-disconnect.png",
+      mimeType: "image/png",
+      sizeBytes: 68,
+      previewUrl: TEST_PNG_DATA_URL,
+      file: expect.any(File),
+    });
+    expect(image.file).toMatchObject({
+      name: "preview-annotation-annotation-crop-disconnect.png",
+      type: "image/png",
+      size: 68,
+    });
+  });
+
+  it("joins an accepted pick after an interrupted byte wait before restoring shared state", async () => {
+    const previous = useComposerDraftStore.getState();
+    const previousMiniPlayer = usePreviewMiniPlayerStore.getState();
+    const previousPointer = useBrowserPointerStore.getState();
+    const originalRead = File.prototype.arrayBuffer;
+    const events: string[] = [];
+    const committed: Array<{ image: File; readSpyInstalled: boolean }> = [];
+    using observers = new DisposableStack();
+    observers.defer(
+      useComposerDraftStore.subscribe((state) => {
+        if (state === previous) {
+          events.push("draft-reset");
+          events.push(File.prototype.arrayBuffer === originalRead ? "spy-restored" : "spy-live");
+        }
+        const image = state.draftsByThreadKey[TEST_THREAD_REF.threadId]?.images[0];
+        if (image) {
+          events.push("image-committed");
+          committed.push({
+            image: image.file,
+            readSpyInstalled: File.prototype.arrayBuffer !== originalRead,
+          });
+        }
+      }),
+    );
+    observers.defer(
+      usePreviewMiniPlayerStore.subscribe((state) => {
+        if (state === previousMiniPlayer) events.push("mini-player-reset");
+      }),
+    );
+    observers.defer(
+      useBrowserPointerStore.subscribe((state) => {
+        if (state === previousPointer) events.push("pointer-reset");
+      }),
+    );
+    const interrupted = new Error(
+      "controlled failure after the accepted pick started reading bytes",
+    );
+    const onSendAnnotation = vi.fn(() => events.push("send-completed"));
+    await expect(async () => {
+      await using _server = setup();
+      mocks.pickElement.mockResolvedValue({
+        annotation: annotation("annotation-cleanup", {
+          dataUrl: TEST_PNG_DATA_URL,
+          width: 1,
+          height: 1,
+          cropRect: { x: 0, y: 0, width: 1, height: 1 },
+        }),
+        submission: "send",
+      });
+      await using screen = await render(view(onSendAnnotation));
+      await using bytes = holdImageBytes();
+      await userEvent.click(page.getByRole("button", { name: "Annotate preview" }));
+      await bytes.started;
+      events.push("bytes-started");
+      expect(mocks.pickCompletions).toHaveLength(1);
+      void mocks.pickCompletions[0]!.then(() => {
+        events.push(
+          File.prototype.arrayBuffer === originalRead
+            ? "consumer-completed-without-spy"
+            : "consumer-completed",
+        );
+      });
+      expect(committed).toEqual([]);
+      expect(onSendAnnotation).not.toHaveBeenCalled();
+      await screen.unmount();
+      expect(mocks.cancelPickElement).not.toHaveBeenCalled();
+      events.push("test-interrupted");
+      throw interrupted;
+    }).rejects.toBe(interrupted);
+
+    expect(events).toEqual([
+      "bytes-started",
+      "test-interrupted",
+      "image-committed",
+      "send-completed",
+      "consumer-completed",
+      "draft-reset",
+      "spy-restored",
+      "mini-player-reset",
+      "pointer-reset",
+    ]);
+    expect(committed).toHaveLength(1);
+    expect(committed[0]!.readSpyInstalled).toBe(true);
+    expect(new Uint8Array(await originalRead.call(committed[0]!.image))).toEqual(TEST_PNG_BYTES);
+    expect(onSendAnnotation).toHaveBeenCalledOnce();
+    expect(useComposerDraftStore.getState()).toBe(previous);
+    expect(usePreviewMiniPlayerStore.getState()).toBe(previousMiniPlayer);
+    expect(useBrowserPointerStore.getState()).toBe(previousPointer);
+    expect(File.prototype.arrayBuffer).toBe(originalRead);
+  });
+
+  it("lets the pointer reach a local server card above an idle server-rendered tab", async () => {
+    await using _server = setup();
+    mocks.idleServerTab = true;
+    mocks.servers = [
+      {
+        host: "localhost",
+        port: 8081,
+        url: "http://localhost:8081/",
+        requestedUrl: "http://localhost:8081/",
+        processName: "python3",
+        pid: 4242,
+        terminal: null,
+        source: "scanner",
+      },
+    ];
+    await using _screen = await render(<ToastProvider timeout={0}>{view()}</ToastProvider>);
+    const card = page.getByRole("button", { name: /localhost:8081/ });
+    await expect.element(card).toBeVisible();
+
+    const rect = card.element().getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    expect(card.element().contains(hit)).toBe(true);
+  });
+
+  it("sizes the first device viewport of a streamed tab to its panel", async () => {
+    await using _server = setup();
+    mocks.streamedServerTab = true;
+    await using _screen = await render(<ToastProvider timeout={0}>{view()}</ToastProvider>);
+    const surface = page.getByTestId("server-browser-surface");
+    await expect.element(surface).toBeInTheDocument();
+    const rect = surface.element().getBoundingClientRect();
+
+    await userEvent.click(page.getByRole("button", { name: "Preview menu" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Show device toolbar" }));
+
+    expect(commitBrowserViewportChange).toHaveBeenCalledWith(expect.anything(), {
+      _tag: "freeform",
+      ...resolveResponsiveBrowserViewportSize(rect, 1),
+    });
+  });
+
+  it("focuses and selects the address from forwarded desktop actions only while visible", async () => {
+    await using _server = setup();
+    using stack = new DisposableStack();
+    const previousBridge = window.desktopBridge;
+    stack.defer(() => {
+      if (previousBridge) window.desktopBridge = previousBridge;
+      else delete window.desktopBridge;
+    });
+    const listeners = new Set<(action: string) => void>();
+    window.desktopBridge = {
+      getWindowZoomFactor: () => 1,
+      onMenuAction: (listener: (action: string) => void) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    } as NonNullable<typeof window.desktopBridge>;
+    await using screen = await render(view());
+    const address = page.getByRole("textbox");
+    const input = address.element() as HTMLInputElement;
+    const forward = () =>
+      act(() => {
+        listeners.forEach((listener) => listener("preview.focusUrl"));
+      });
+
+    await forward();
+    await expect.element(address).toHaveFocus();
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(input.value.length);
+    await act(() => input.blur());
+    await forward();
+    await expect.element(address).toHaveFocus();
+
+    await act(() => input.blur());
+    await screen.rerender(
+      <PreviewView threadRef={TEST_THREAD_REF} tabId="tab-1" visible={false} />,
+    );
+    await forward();
+    await expect.element(address).not.toHaveFocus();
+    expect(listeners.size).toBe(0);
+  });
+
+  it("focuses the address bar each time the focus-url shortcut fires", async () => {
+    await using _server = setup();
+    await using _screen = await render(view());
+    const address = page.getByRole("textbox");
+
+    act(() => dispatchPreviewAction("focus-url"));
+    await expect.element(address).toHaveFocus();
+
+    (address.element() as HTMLInputElement).blur();
+    await expect.element(address).not.toHaveFocus();
+    act(() => dispatchPreviewAction("focus-url"));
+    await expect.element(address).toHaveFocus();
+  });
+
+  it("does not reopen find when the user returns to a tab they left with find open", async () => {
+    await using _server = setup();
+    const tabView = (tabId: string) => (
+      <PreviewView threadRef={TEST_THREAD_REF} tabId={tabId} visible />
+    );
+    await using screen = await render(tabView("tab-1"));
+    const findBar = page.getByRole("search", { name: "Find in page" });
+
+    act(() => dispatchPreviewAction("find"));
+    await expect.element(findBar).toBeInTheDocument();
+
+    await screen.rerender(tabView("tab-2"));
+    await expect.element(findBar).not.toBeInTheDocument();
+    await screen.rerender(tabView("tab-1"));
+    await expect.element(findBar).not.toBeInTheDocument();
+  });
+});

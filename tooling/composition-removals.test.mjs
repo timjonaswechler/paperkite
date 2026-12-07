@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import * as NodeTest from "node:test";
 
 import { applyOverlay, planOverlay, planRemovals } from "./bootstrap.mjs";
+import "./ci-browser.test.mjs";
 
 function fixture(t) {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "paperkite-removals-"));

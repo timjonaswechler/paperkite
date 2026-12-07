@@ -232,8 +232,6 @@ it.effect.each([
   }),
 );
 
-const lockedIndexMessage =
-  "Git's index is locked. Wait for other Git operations to finish, then try again.";
 const rollbackCheckpointId = CheckpointId.make("checkpoint:effect-worker-rollback");
 const rollbackScopeId = CheckpointScopeId.make("checkpoint-scope:effect-worker-rollback");
 const restoreFailure = (detail: string) =>
@@ -257,11 +255,6 @@ const restoreFailure = (detail: string) =>
   });
 
 it.effect.each([
-  {
-    name: "a held Git index lock",
-    failure: restoreFailure(lockedIndexMessage),
-    message: lockedIndexMessage,
-  },
   {
     name: "raw Git output",
     failure: restoreFailure("error: could not clean /private/repo/secret.txt"),

@@ -10,6 +10,7 @@ import * as Stream from "effect/Stream";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import ts from "typescript-legacy";
+import { pnpmCommand } from "./pnpm.ts";
 
 const Strings = Schema.Array(Schema.String);
 const WorkspaceRule = Schema.StructWithRest(Schema.Struct({ entry: Schema.optionalKey(Strings) }), [
@@ -84,6 +85,12 @@ export function productKnipConfig<C extends typeof NativeConfig.Type>(input: {
       "src/paperkite/prove.ts!",
     ],
   };
+  if (selected.has("scripts")) {
+    workspaces.scripts = {
+      ...workspaces.scripts,
+      entry: [...(workspaces.scripts?.entry ?? []), "sync-third-party-license-notices.ts"],
+    };
+  }
   workspaces.paperkite = {
     ...workspaces.paperkite,
     project: input.targets
@@ -129,7 +136,9 @@ const capture = Effect.fn("Paperkite.captureKnipInput")(function* (
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const child = yield* spawner.spawn(
-    ChildProcess.make(binary, args, { cwd, stderr: "inherit", env, extendEnv: true }),
+    binary === "pnpm"
+      ? pnpmCommand(args, { cwd, stderr: "inherit", env })
+      : ChildProcess.make(binary, args, { cwd, stderr: "inherit", env, extendEnv: true }),
   );
   const [output, code] = yield* Effect.all(
     [Stream.mkString(Stream.decodeText(child.stdout)), child.exitCode],
@@ -207,13 +216,11 @@ const checkKnip = Effect.fn("Paperkite.checkKnip")(function* (root: string) {
   );
   if (parsed.error) return yield* new KnipCheckError({ phase: "configuration parse", exitCode: 1 });
   const native = yield* decodeNative(parsed.config);
-  const pnpm = ["--config.verify-deps-before-run=error"];
   const all = yield* decodePackages(
-    yield* capture(workspace, "pnpm", [...pnpm, "-r", "list", "--depth", "-1", "--json"]),
+    yield* capture(workspace, "pnpm", ["-r", "list", "--depth", "-1", "--json"]),
   );
   const selected = yield* decodePackages(
     yield* capture(workspace, "pnpm", [
-      ...pnpm,
       "--filter",
       "t3...",
       "--filter",
@@ -292,11 +299,12 @@ const checkKnip = Effect.fn("Paperkite.checkKnip")(function* (root: string) {
     ["exports", ["--exports", "--preprocessor", "./scripts/knip-schemas.ts"]],
   ] as const) {
     const child = yield* spawner.spawn(
-      ChildProcess.make(
-        "pnpm",
-        [...pnpm, "exec", "knip", "--config", configuration, "--no-config-hints", ...args],
-        { cwd: workspace, stdin: "inherit", stdout: "inherit", stderr: "inherit" },
-      ),
+      pnpmCommand(["exec", "knip", "--config", configuration, "--no-config-hints", ...args], {
+        cwd: workspace,
+        stdin: "inherit",
+        stdout: "inherit",
+        stderr: "inherit",
+      }),
     );
     const code = Number(yield* child.exitCode);
     if (code !== 0) failures.push(phase);

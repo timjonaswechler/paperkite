@@ -2,6 +2,26 @@
   "productLock": "integration/t3/product-lock.yaml",
   "additions": [
     {
+      "source": "integration/t3/overrides/apps/server/src/preview/browserTestIsolation.ts",
+      "target": "apps/server/src/preview/browserTestIsolation.ts",
+      "reason": "Intercept Native browser test launches before provider imports, give Chromium its own fresh canonical environment, and install exact HTTP/WS denial before the first page; unexpected attempts invalidate the test instead of being ignored."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/test/productComponent.tsx",
+      "target": "apps/web/test/productComponent.tsx",
+      "reason": "Share actual AppAtomRegistry ownership and connected-render/real connect-disconnect commands across the four product browser component fixtures. No presentation atoms, scope guards or SUT handlers are replaced."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/orchestration-v2/testkit/ReplayProject.testkit.ts",
+      "target": "apps/server/src/orchestration-v2/testkit/ReplayProject.testkit.ts",
+      "reason": "Register ordinary replay folders through the genuine EventSink project transaction and ProjectStore before supported Stop/delegation admission. Fixtures assert no .git and keep provider cwd explicit; no Git restoration or SDK success service."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/test/singleServerCommandFixture.ts",
+      "target": "apps/web/test/singleServerCommandFixture.ts",
+      "reason": "Exercise hook commands through the genuine scoped single-server connection and RPC request implementation with only the external ProtocolClient transport replaced. A real AtomRegistry and disposed native connection test retained callbacks, disconnects and command failures without an environment catalog or user-grant simulation."
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/components/chat/ReadOnlyThreadTimeline.browser.test.tsx",
       "target": "apps/web/src/components/chat/ReadOnlyThreadTimeline.browser.test.tsx",
       "reason": "Verify the passive renderer resource boundary using genuine native projections: deferred work cannot mutate the server through a display key, and foreign native environment/thread ownership fails before renderer callbacks. No guest/peer service or fake product identity."
@@ -99,7 +119,7 @@
     {
       "source": "integration/t3/overrides/apps/server/src/preview/ServerBrowserPage.singleServer.test.ts",
       "target": "apps/server/src/preview/ServerBrowserPage.singleServer.test.ts",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Retain native single-server select/scroll guarantees and prove supported server-local >50MB uploads with real Playwright file inputs, without a desktop CDP connection or altered SDK defaults."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/sidebar/updateEverything.single-server.test.ts",
@@ -705,6 +725,153 @@
   ],
   "overrides": [
     {
+      "source": "integration/t3/overrides/apps/server/src/preview/ServerBrowserPage.test.ts",
+      "target": "apps/server/src/preview/ServerBrowserPage.test.ts",
+      "upstreamSha256": "0b0ab87eb1dd75146e67d1450b4b2dca8f379c70d145a9e26947a2f6c736ecc1",
+      "reason": "Retain every Native Page assertion and parameter with pre-import isolated Chromium launches, pre-page exact synthetic HTTP/WS routing and explicit awaited type/wait operations.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/preview/ServerBrowser.test.ts",
+      "target": "apps/server/src/preview/ServerBrowser.test.ts",
+      "upstreamSha256": "c898152854e5823c6f4c1fc646246ee56012481d71c8699aab11ad9bade685fc",
+      "reason": "Retain every Native browser guarantee and parameter with ID-free invocation fixtures, joined CDP replies and exact pre-page title/SVG routing; add supported upload absolute-path, owner and single/multiple refusal coverage. Remove only unused Native environment identity fixture wiring.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/preview/ServerBrowserContexts.test.ts",
+      "target": "apps/server/src/preview/ServerBrowserContexts.test.ts",
+      "upstreamSha256": "ead4fe87da3e3ac4c861f18b8728769da45925f4f8bed48beb928df6e3a2a667",
+      "reason": "Preserve all shared-context, profile, sandbox and Chrome/service-worker identity guarantees with pre-import isolated launches and exact own HTTP routes; retire only the exclusive same-machine Desktop CDP isLocal >50MB guarantee, not supported server uploads.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/preview/openPreviewSession.test.ts",
+      "target": "apps/web/src/components/preview/openPreviewSession.test.ts",
+      "reason": "Adapt original preview assertions to flat single-server commands and real saved-settings hydration while preserving profile, viewport, zoom, appearance, hosted parent ownership and background selection; native test expectations have no additive adapter seam.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "c6787c50dc8a77a7e847d7be694f7551897dc567970e55e3295282bae7f19be2"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/preview/openTerminalLinkInPreview.test.ts",
+      "target": "apps/web/src/components/preview/openTerminalLinkInPreview.test.ts",
+      "reason": "Replace obsolete runtime-success mocks with typed server config at the readServerConfig boundary, retaining real capability selection and flat preview payloads; prove native interrupt join without report/fallback and no mutation on unsupported capability or unread settings.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "1f7e6f56ab76180c2f5ddf9e832c910d2cb8887d3d98074e4ca27c7820b3895d"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/preview/PreviewView.browser.test.tsx",
+      "target": "apps/web/src/components/preview/PreviewView.browser.test.tsx",
+      "reason": "Bind retained preview/IME/annotation/crop/viewport/focus contracts to actual single-server connection and registry fixtures; preserve local annotation commits and recheck disconnect after awaited synthetic crop bytes without a device or OS capture.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "89bb1cfb0b2ac7cfa8058a2af961ca65a08e67f0c831889545950c0194d7e76a"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/search/ProjectContentSearchDialog.composition.browser.test.tsx",
+      "target": "apps/web/src/components/search/ProjectContentSearchDialog.composition.browser.test.tsx",
+      "reason": "Exercise the original IME/selection/openFile contract through actual product query, registry and connection guards with typed search RPC fixtures, including real disconnect and reconnect; no obsolete environment scope success mock.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "dd7add597685401f9f42a231db23015e669a42a6dd93fea854a9ac26a0a4fafe"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/KeybindingsSettings.browser.test.tsx",
+      "target": "apps/web/src/components/settings/KeybindingsSettings.browser.test.tsx",
+      "reason": "Use genuine single-server SettingsScopeProvider, AppAtomRegistry and typed keybinding RPC boundary for original Escape/recorder/When/Save/editing guarantees, preserving inert and disconnected protection rather than forcing pointer input.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "1bc25cf1b74c684a426971c258fb88ee533f0663f6729e051cd9292ced6d6bb0"
+    },
+    {
+      "source": "integration/t3/overrides/scripts/lib/third-party-licenses.ts",
+      "target": "scripts/lib/third-party-licenses.ts",
+      "reason": "Bound product license resolution to the real installed workspace, honor pinned pnpm removal/alias edges and fail on missing required packages without reading parent/global package payloads.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "43d0ff922466dbe8556082c95d6468dbe84f52fe9f59a40e5c5c998cc4d859ed"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/lib/runtime.test.ts",
+      "target": "apps/web/src/lib/runtime.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "42209a6a38b466f95587c639059ae4addcd07662c48d70fa535ef54b881d4ec9",
+      "reason": "B08: remove excluded relay/desktop-exporter parameter dimensions, including three positive export assertions among five mixed scenarios. Preserve their shared genuine ClientTracer delegation on the actual Product runtime and ordinary no-network behavior; no fake Relay consumer or SDK runtime. Full original parameters/assertions and positive losses are mapped separately."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/project/ProjectService.test.ts",
+      "target": "apps/server/src/project/ProjectService.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "badf1da91bad1eeb78742f2f3c464058865a5626adcca7edbc20112dcbb59e4f",
+      "reason": "Exercise real ordinary-folder CRUD, receipts, pagination, favicon completion and concurrent manual tracking over ProductSqlite; retire only Git identity/discovery, Git-for-Windows WSL index and exclusive worktree-container guards. Native test hardcodes those removed consumers, so dependency injection alone cannot adapt its assertions."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/hooks/useRightPanelSurfaceClose.browser.test.tsx",
+      "target": "apps/web/src/hooks/useRightPanelSurfaceClose.browser.test.tsx",
+      "reason": "Align all eight terminal close race/cancel/disconnect cases with flat product commands and genuine interrupted-result handling; preserve original-thread ownership and close fallback without an environment catalog.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "48947473a8b206e8582f1c265d0d75032e58151897f3045c59484c9db8bdfc25"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarProviderUpdatePill.browser.test.tsx",
+      "target": "apps/web/src/components/sidebar/SidebarProviderUpdatePill.browser.test.tsx",
+      "reason": "Drive the actual serverProvidersAtom through the production registry provider instead of replacing all atom-react exports; retain both update completion and dismissal lifecycle cases.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "afade35d3fb07f0da10b0720712fb1061d04ff02742ef6b2ad0cc4ccdefcc694"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/chat/ChildThreadApprovals.browser.test.tsx",
+      "target": "apps/web/src/components/chat/ChildThreadApprovals.browser.test.tsx",
+      "reason": "Bind approval failure/retry to ID-free child references, useServerScope and threadCommands, retaining the actual component and error/retry assertions.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "f4b0c9ab72a95eb584d43889cf2e930cf88374ca9de0e51db34dae92e1a8e7ff"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/hooks/useHandleNewThread.test.ts",
+      "target": "apps/web/src/hooks/useHandleNewThread.test.ts",
+      "reason": "Bind draft creation to real contracts, composer storage, settings algorithms and a memory router; preserve prompt-before-navigation, reuse, pending local file read, offline and local project fallback. Retire only excluded branch/worktree/environment-choice dimensions; foreign ownership refusal remains covered by NewThreadOwnership tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "805d7cbf66fd2a1178bfa1e1336c0c3f97a8e16905653f12b3eda78d66e6ddf0"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/state/use-orchestration-command.test.ts",
+      "target": "apps/web/src/state/use-orchestration-command.test.ts",
+      "reason": "Replace obsolete per-environment user grants with actual single-server command, RPC rejection and disconnect/receipt behavior using a real scoped connection and registry; keep errors and later-mutation isolation without private exports or fabricated SDK authorization.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "d6bef490d9c95cd91e8e88331eeed6b9291117a7923ee6c355ae54e60e8f7154"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/themeBackground.test.ts",
+      "target": "apps/web/src/themeBackground.test.ts",
+      "reason": "Bind all six theme background cases to the actual single-server query, asset and prepared session atoms; preserve exact backoff, online, preview, abort/disposal and saved-theme precedence assertions.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "ab9c825823e2156febe1c0734d73c322bd2e80096bca3ff14879915f0945f5f7"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/KeybindingsUpdateToast.test.ts",
+      "target": "apps/web/src/components/KeybindingsUpdateToast.test.ts",
+      "reason": "Observe the actual single-server config event atom; preserve the invalid-reload toast lifecycle without constructing the retired environment catalog.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "0a9e930d234e903379b9766a2aee13f236d46ee741a43a0a433ef250ab91af38"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/lib/revealThreadTerminal.test.ts",
+      "target": "apps/web/src/lib/revealThreadTerminal.test.ts",
+      "reason": "Use two genuine thread owners for terminal isolation instead of two environment IDs on the same thread; preserve split selection, panel reopening and drawer isolation.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "4e282ca279319c75e43f72f7c79b4a628f30d94be9ba08cd50d0e93933ee3b09"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/chat/composerAttachmentReferences.test.ts",
+      "target": "apps/web/src/components/chat/composerAttachmentReferences.test.ts",
+      "reason": "Exercise late compression across distinct thread and draft owners; retire only the excluded environment-switch dimension while preserving prompt, image, editor and caret ownership assertions.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "2e210bd9f4b742feca5658bd2d835cdfea4b568a86daa67a5741654e2bc61147"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/chat/threadContextDrop.logic.test.ts",
+      "target": "apps/web/src/components/chat/threadContextDrop.logic.test.ts",
+      "reason": "Use ID-free product drop references and independent literal context records, preserving search-title precedence, sidebar fallback and unknown-thread refusal.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "c2c7762de33bcb5b725dd42fa69673667637595644866de90b6dd576a9aa36f2"
+    },
+    {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/ResourceCleanupService.ts",
       "target": "apps/server/src/orchestration-v2/ResourceCleanupService.ts",
       "reason": "Remove the retired managed-device cleanup operation and DeviceService acquisition while preserving actual terminal, browser-preview, attachment and scheduled-task cleanup. The product worker no longer requests device cleanup.",
@@ -1045,7 +1212,7 @@
       "target": "apps/web/vite.config.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "0789c673616590023b4fd0c04e795c48259950a485f0bab6981021c9bef45a64",
-      "reason": "Register scoped test-only Playwright network commands for synthetic ACP icons and visible rejection of unexpected requests; preserve every existing browser, project and build option."
+      "reason": "Register scoped test-only Playwright network commands for synthetic ACP icons and unexpected-request rejection, with loopback strictPort instead of port scanning; preserve native test timing, concurrency, retries and compiler/quality checks. Bind license collection to the actual web/server product and real pinned workspace, retaining coverage of all declared and actually bundled dependencies."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/AcpRegistrySearchStep.browser.test.tsx",
@@ -1290,7 +1457,7 @@
       "target": "apps/server/src/git/GitManager.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "9e9fecb404081d0566dca77d71e69e0a1b85fcdbc31a65839b1b659297a29f0c",
-      "reason": "Narrow only private limitCommandOutput input/output to the real historicalMessage structural input. No exported seam permits this private annotation fix; preserve the complete Native service/runtime bodies, history/tail budgets, defaults, dependencies and errors. No Product Git registration."
+      "reason": "B08-KNIP-OWNED-001: retire the unconsumed exclusive Git/PR constructor make, its private-only dependency closure and pullRequestRepositoryKey after their native test consumers retired. Actual server/CLI/web build graphs cannot reach this module. Preserve every other public interface/tag and both native head-identity/repository-name pure algorithms with their original dependency closure; SDK schemas/defaults and shared implementations remain unchanged."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/hooks/useSettings.test.ts",
@@ -2098,11 +2265,18 @@
       "reason": "Bind checkpoint restore safety input types to genuine single-server contracts while preserving the existing no-mutation guard."
     },
     {
+      "source": "integration/t3/overrides/apps/server/src/orchestration-v2/CheckpointRestoreSafety.test.ts",
+      "target": "apps/server/src/orchestration-v2/CheckpointRestoreSafety.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "3fb7cf5e2127cbdb278645ba57596c0b82ee2cb532b099ab7c614c6b59453e7d",
+      "reason": "CI5-B08: adapt only the five legacy file-restore ownership layouts to early typed file-restore-unavailable with no projection/provider/write access or restore-resource acquisition. Retain the real conversation-only rollback case and all 22 shared isolation-algorithm cases; no file-restoration success is claimed."
+    },
+    {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/CheckpointRollbackService.taskFolder.test.ts",
       "target": "apps/server/src/orchestration-v2/CheckpointRollbackService.taskFolder.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "9ecd4316422ce994e664550a9704df2cbfd80ce90bbf67749f6bdf290bbf40ce",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "CI5-B08: retire exclusive Git/worktree/multi-repository snapshot-restoration positives. Preserve their destructive layouts as early typed file-restore-unavailable inputs, including symlinks, lost snapshots, locked or removed storage, with no projection/provider/write access or restore-resource acquisition. Inert own historical markers avoid constructing removed snapshot services; these denials do not claim equivalent positive restore coverage. Conversation-only rollback remains separately tested."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts",
@@ -2116,7 +2290,7 @@
       "target": "apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "ce23b4bbc421ba014a2b07ce543c34e334c75e5e7bcc29996378eebbaa627fd8",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Bind retained provider normalization, identity, local child metadata, requests and SQL retry/failure tests to Product contracts. B08 retires five excluded Git-branch correction races and their Git fixture; retain two native historical child metadata variants without checkout/read-count requirements. Native SDK defaults stay unchanged."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts",
@@ -2221,7 +2395,7 @@
       "target": "apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "407bdf2b1aee6cde13e68602e92356094402adf6fdde0a51c87b6a6064d69291",
-      "reason": "Retain Product control reads and exact SecretRequest provider-turn/SQL VM-step history budget. Remove only the retired link_request fragment from the mixed card case; keep the SQL transformer, 2000 history rows, flat row count and 1.1 step bound. All other cases unchanged."
+      "reason": "Retain Product control reads and exact SecretRequest provider-turn/SQL VM-step history budget. Remove only the retired link_request fragment from the mixed card case; keep the SQL transformer, 2000 history rows, flat row count and 1.1 step bound. All other cases unchanged. CI5/B06: ordinary registered delegation folder and explicit provider-session detach instead of worktree rebinding; preserve every original metadata/queue/request/session-release and no-history-hydration assertion."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/SubagentProjection.test.ts",
@@ -2291,7 +2465,7 @@
       "target": "apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "5659843cabe9b2af699c6d5289120eb9de6ce6f54d9b487b7b536ea005736e04",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. CI5/B06: use registered ordinary replay folders and exact missing conversation checkpoints with ID/ordinal/parent/run lineage; preserve original provider/account/session/queue/history guards. B08 partial slice only: retire the exclusive t3_worktree_handoff move-completes-run test and its sole private tool fixture; no supported provider switch or notification row retired."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts",
@@ -2347,7 +2521,7 @@
       "target": "apps/server/src/orchestration-v2/ProjectionStore.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "ce7dac195d857c7bc01e928fa1be1f0c556277335a50f9f99b85927225634fd5",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Keep Product projection/provider/history/SQL ordering and native SDK historical guarantees. B08 retires only PR-watch-derived working phase; generic provider/background completion, shell index and ordering assertions remain intact."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/ProjectionMaintenance.test.ts",
@@ -2361,7 +2535,7 @@
       "target": "apps/server/src/orchestration-v2/ThreadFork.execution.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "35fc7800d8a5835c616b52a21b6e8ce09383f2650ae2614080522ea9c4b1ed21",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Keep complete Product fork/history/rollback/sidechat guarantees and native SDK defaults. B08 retires only excluded PR-watch inheritance and explicit opt-in/sync behavior; all other test bodies and parameters remain."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/RunMetrics.test.ts",
@@ -2396,7 +2570,7 @@
       "target": "apps/server/src/orchestration-v2/ProviderSwitchService.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "4bce9e771a4c105af01c73860eab4def04e19c8e814656867cb441cc0e6be969",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed. CI5/B06: model ordinary null-worktree threads while preserving all native provider/account/session transition-plan assertions."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/threadHistoryPaging.test.ts",
@@ -2417,7 +2591,7 @@
       "target": "apps/server/src/orchestration-v2/ThreadStop.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "10bb34c4d95bb6325f98fb78bbff46647135c1cb9345124b82f1bf732e1b96ee",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed. CI5/B06: ordinary registered replay folder plus explicit native runtime-policy cwd for the complete Force-stop queued-owning-session cohort; all original assertions and rows retained."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/ProviderContinuationService.test.ts",
@@ -2431,7 +2605,7 @@
       "target": "apps/server/src/orchestration-v2/RestartContinuation.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "e9c7789d90e23f27afd1e21268b71673317f5198e2e3417c7989c81852e73e35",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Keep Product local subagent, restart, shutdown, ownership and recovery guarantees. B08 retires only the two-status remote delegated-child completion case; native SDK defaults and every remaining parameter/assertion remain unchanged."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/CommandPolicy.test.ts",
@@ -2459,7 +2633,7 @@
       "target": "apps/server/src/orchestration-v2/ThreadTitleRegenerationService.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "1cfa0529680968fb981f06ab0fd5e9daa7924d150d83181a10bd0c2c063135c3",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed. CI5/B06: real memory ProjectStore/EventSink registration and own ordinary replay folder; seed legacy stored paths only after normal admission to retain both missing/existing title-digest fallbacks without enabling worktree launches or probing foreign folders."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/ProviderSessionManager.test.ts",
@@ -2515,7 +2689,7 @@
       "target": "apps/server/src/orchestration-v2/SelectionRestart.integration.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "932619f3293867bdbd2daa0a3514d9a2a6f437b7c4f5c4d2136a0971c4966846",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. CI5/B06: register ordinary replay projects and retain explicit provider cwd for all supported restart/account/Stop rows. B08 partial slice only: retire the two pooled/exclusive t3_worktree_handoff move-completes-run/continuation rows; no model/account restart or Stop guarantee removed."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/EffectWorker.test.ts",
@@ -2627,7 +2801,7 @@
       "target": "apps/server/src/orchestration-v2/runtimeLayer.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "0903bf688d5cd2b466ef579d573c309c586c47f7052b17478dfd1f1a42750415",
-      "reason": "Adapt ordinary orchestration tests to actual proof-profile, fresh ProductSqlite, ID-free product commands and real project workspace roots. Preserve rollback/queue/recovery/concurrency/attachment/ownership assertions; explicitly assert policy rejection/no-mutation for retired Git/file-restore/PR/settlement/remote-sender behaviors."
+      "reason": "Adapt ordinary orchestration tests to actual proof-profile, fresh ProductSqlite, ID-free product commands and real project workspace roots. Preserve rollback/queue/recovery/concurrency/attachment/ownership and retired-operation no-mutation assertions. B08 removes only three excluded device-claim lifecycle variants and their dedicated host fixture, retaining terminal/preview/automation/asset cleanup."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/Sidebar.logic.test.ts",
@@ -3817,7 +3991,7 @@
       "target": "apps/web/src/lib/attachmentUploadQueue.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "d6dff9baa79f3b66ebf322475567c9de3af59d0d6e86c3725daafd65626c1003",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Exercise every upload/verification/retry/abort/persistence/owner cleanup case through public product Attachment Effects and real Query atoms/AtomRegistry. Replace only external command I/O; never reopen the private core atom runtime export. Await request events rather than assuming a single microtask completes an Effect."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/lib/attachmentUploadState.test.ts",
@@ -5490,7 +5664,7 @@
       "target": "apps/web/src/components/settings/KeybindingsSettings.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "a887bd7664eff6fe74a8cb5371ae9edaa3663ce6aa99c7f62232a02023a48c42",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior. Reset the When builder on actual popup close so a rapid reopen during its CSS exit transition cannot retain an invalid draft while Save is re-enabled."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/MultipleAccountsNote.tsx",
@@ -7063,7 +7237,7 @@
     {
       "source": "integration/t3/overrides/apps/web/src/hooks/useThreadActions.permissions.test.ts",
       "target": "apps/web/src/hooks/useThreadActions.permissions.test.ts",
-      "reason": "Use canonical single-server product URLs while preserving verified internal identity, draft namespaces, reserved characters and fail-closed legacy navigation.",
+      "reason": "Exercise actual product Operations Effects through native single-server RPC and a scoped connection, not environment-grant doubles. Preserve all supported operation, retained-callback, confirmation/cancel, stop/delete, family, upload/draft/panel failure-cleanup and historical filesystem boundaries; retire only excluded user/source-control grant dimensions.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "5023bf2995847f150d7a2aade503a15561ade9c72c0e5fff545a7d3bfbf8c2cf"
     },
@@ -7541,7 +7715,7 @@
       "target": "apps/server/src/milestones/MilestoneEvents.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "2d47f132350f9e9684979d3e9040136141cad56f1fc061aa8d3aee34311f8e38",
-      "reason": "Provide stable instance identity to MCP transport fixtures and prove public event streams never invoke session invalidation even when SessionStore exists; retain native authenticated stream/webhook revocation and callback security tests."
+      "reason": "B08: retire only artificial user-session revocation notifications. Use the genuine public-operator entry for ordinary calls; retain the operator non-revocation sentry, bound-agent rejection, all event/webhook/signature/callback/ownership/retry/TTL parameters and assertions. Adapt independent stream cleanup to real HTTP disconnect with joined consumer fiber and observed actual Hub.follow scope release, not a synthetic terminated event."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/milestones/MilestoneEvents.ts",
@@ -7555,7 +7729,7 @@
       "target": "apps/server/src/orchestration-v2/http.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "5a3c7207e80deca51a96eb5fccd14c66bc5428b7183c655114d5e2906a43e00b",
-      "reason": "Verify public orchestration history/snapshots with size, paging and missing-thread checks over real stores."
+      "reason": "Verify public orchestration history/snapshots over real ProductSqlite stores with an independent ID-free Product-v2 NDJSON fixture at the exact UTF8 limit and one byte over; preserve SQL early rejection, dropped/rolled-back content, paging and endpoint errors."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/http.ts",
@@ -8171,7 +8345,7 @@
       "target": "apps/server/src/mcp/toolkits/project/handlers.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "35cfc4f42e1543c833c81a1e0b12c8247c52e8d865904f3fa276c7a8d4ea31eb",
-      "reason": "Verify legacy Git launch inputs fail before creating a thread and legacy defaults still produce a root launch."
+      "reason": "Verify exact ID-free Product-v3/hosted links with an independent encoded fixture ID, typed schema InvalidParams and no launch mutation for forbidden inputs; retain provider/model/options, managed ceilings, mode refusal, retries and valid root launches."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/mcp/toolkits/orchestrator/tools.ts",
@@ -8563,7 +8737,7 @@
       "target": "apps/server/src/cli/project.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "a9af67f09c89d1db298475106f7ddb9f7c40ac52899c3bfb707d124a9902209b",
-      "reason": "Check folder-only CLI registration and non-destructive unarchive without Git discovery."
+      "reason": "Check folder-only CLI registration and non-destructive unarchive without Git discovery. Bind every real test read/seed to the same ProductSqlite as CLI mutations; retain native SDK/schema defaults separately, real cross-database ProjectId isolation and workspace-file preservation. Use explicit test port configuration rather than probing unrelated host listeners."
     },
     {
       "source": "integration/t3/overrides/packages/client-runtime/src/threadPullRequests.test.ts",
@@ -8592,13 +8766,6 @@
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "16b2157f78b3df9ad521c474d23546a8bfccff37626e267bca397bce9ebe9ce2",
       "reason": "Remove Linear runtime import and live tracker assembly while preserving explicitly supplied test fixtures."
-    },
-    {
-      "source": "integration/t3/overrides/apps/server/src/pullRequest/pullRequestTarget.ts",
-      "target": "apps/server/src/pullRequest/pullRequestTarget.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "6eb39268e37f63fa687490b5d579aac8da1ac2de5b9462b792b000ab36c869f0",
-      "reason": "Remove GitCafe package helper imports from retained typechecked compatibility sources."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/workflows/WorkflowAgentThreads.ts",
@@ -8767,6 +8934,34 @@
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "ac92c6e86812d2a9670bebc328f0b1c4cd42e5c97992f6e9531f64af8882adb2",
       "reason": "Keep scratch folders usable without Git repository probes in the no-snapshot profile and reject Git-backed named project creation before allocating or changing folders."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/project/ManagedProjectFolders.test.ts",
+      "target": "apps/server/src/project/ManagedProjectFolders.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "6d895112bd4bc7343badbfaf392bdb3706f8412fbb468d84d958edcffdf76a2c",
+      "reason": "B08: preserve complete ordinary Scratch concurrency, naming, containment, recreation and symlink guarantees; replace excluded Git-probe and named repository positives with early typed Git-unavailable checks before resource acquisition or filesystem/project mutation, without claiming equivalent scaffold/cancellation compensation."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/workspace/TaskFolders.test.ts",
+      "target": "apps/server/src/workspace/TaskFolders.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "3f25b44d371cdcb4d85cf1bece3ac43ba6646570b8adfb13bcd93e4f41b22eb5",
+      "reason": "B08: retain the exact native Windows commonAncestor/layoutAnchor algorithm case; retire only Git task-folder checkout, layout-hook, plan, branch, restoration and removal integrations absent from the Product. Ordinary CWD/containment remains covered by the real Product WorkspaceFolders and KnownWorkspaces tests; new RPC denial is not equivalent to removed positive worktree compensation."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/assets/AssetAccess.test.ts",
+      "target": "apps/server/src/assets/AssetAccess.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "6480fe7b65d7c9013b4825702fbcd1d439ba0a6998267e20494e4c46be27cc6d",
+      "reason": "B08: retire only two excluded source-control signed/credentialed media positives and their host fixture imports. Preserve all ordinary file/image/audio/tool-output, signature, canonical path, origin, ownership and unknown-host redaction assertions; add formerly recognized host URLs to the actual denial loop. Native schemas/defaults remain unchanged."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/git/GitManager.test.ts",
+      "target": "apps/server/src/git/GitManager.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "bb1c53f9b7c7302cbcb258513d2021cc9af4f9139fb561da3dfaabad953481f5",
+      "reason": "B08: retain exact three independent pure native head-identity/repository-name cases, without constructing the Git fixture. Retire only excluded native Git status/action/checkout/worktree/PR-writer integrations and the nine host-catalog PR URL parameters. Product dispatch refuses representative destructive Git/worktree/PR RPCs before handlers; native defaults/shared algorithms/provider OAuth/development Git remain unchanged."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/scheduledTasks/ScheduledTaskService.ts",
@@ -9502,9 +9697,80 @@
       "reason": "Keep all seven genuine composer permission keyboard, focus, tablet and supported-mode cases verbatim. Remove only the obsolete environmentId prop from the actual context-strip permission-control fixture; canonical single-server policy is still enforced. No assertions, timing, counts or exclusions change.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "328dc08e2e7e80ebdff4919b89490ff07849b0914da11823ae42d61c79d91c84"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/ChatView.handoffCompaction.browser.test.tsx",
+      "target": "apps/web/src/components/ChatView.handoffCompaction.browser.test.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "89efd9617c5b59b218bdc2fdb45d83c119e69fc41fa002085bbaf8b8e36159b8",
+      "reason": "Retain cold Claude, handoff-compaction and clear UI assertions using the genuine ID-free Product descriptor/fetch/RpcSessionFactory and thread routes; only the outer synthetic provider transport changes."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/ChatView.modelPick.browser.test.tsx",
+      "target": "apps/web/src/components/ChatView.modelPick.browser.test.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "838c9dc210970e31c8454b82380fed679670a98f05c67ab10bfa4eaf3c44487f",
+      "reason": "Retain pre-send model selection and canonical alias options through the actual Product shell and captured commands; verify subsequent sends retain their own thread and selected model without Native environment transport."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/Sidebar.shortcuts.browser.test.tsx",
+      "target": "apps/web/src/components/Sidebar.shortcuts.browser.test.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "ba2b4d4b864579a0b95f0f0b972a27d498f34aa13375b0bce14eab6ea8b97a34",
+      "reason": "Retain Preview-focus/open shortcut guards and jump hints through Product connection, server keybindings and ID-free thread routes; synthetic server preview boundary only, no device product."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/chat/DraftHeroHeadline.browser.test.tsx",
+      "target": "apps/web/src/components/chat/DraftHeroHeadline.browser.test.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "b1f50ab12b532530518dc8471b5edc13f5bf926b5d58a3cb31cfc2d0f00ae54a",
+      "reason": "Retain ordinary project picker manual ordering with actual Product project IDs/order keys and descriptor/RPC shell, not a Native environment-qualified catalog."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx",
+      "target": "apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "72e72031dcc94fc6de5320c17b5ddd84cca24c38c3e138b7ffdccd4ffb30b01a",
+      "reason": "Retain complete input/IME/selection/editing suite; adapt copied snapshot paste to independent literal strict Product v2 MIME/payload, with literal-text, image priority and legacy/forbidden EnvID refusal at the genuine editor/parser boundary."
     }
   ],
   "removals": [
+    {
+      "target": "apps/web/src/connection/runtime.browser.test.ts",
+      "reason": "B08: the whole original file contains exactly one exclusive guest-page no-environment-connection case, no mixed ordinary connection cases. Guest route is absent. Retain genuine opened-origin target/security and single-server connection lifecycle unit regressions plus actual ClientTracer runtime coverage; no Chromium needed solely for this retirement.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "bb1f796e1a75e0a70518d4d9565c39611b97b028d1b2ce325f39a8e1218711fe"
+    },
+    {
+      "target": "apps/server/src/pullRequest/pullRequestTarget.ts",
+      "reason": "B08-KNIP-OWNED-001: exclusive PR target resolver/error surface has no remaining composed caller after PR MCP/watchers and the native PR test suite retired. Not a generic URL helper or public Native SDK contract. Product server/CLI/web graphs reject and do not reach private PR modules; shared imported algorithms and schemas/defaults remain unchanged.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "6eb39268e37f63fa687490b5d579aac8da1ac2de5b9462b792b000ab36c869f0"
+    },
+    {
+      "target": "apps/server/src/issue/IssueService.test.ts",
+      "reason": "B08: retire only the exclusive IssueService host/Linear project-account binding, credential routing, capability, rate-limit and repository paging suite. None of its service operations is product-reachable; preserve native SDK schemas/defaults, generic secret/provider authentication and common algorithms. Real product IssueServices/workflow refusals and native dispatch of authentic issue writes protect the earlier no-operation boundary, not equivalent positive tracker behavior.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "064dbde78e42ee709c038730d102fa004c0a87d63e34d517576120688c889782"
+    },
+    {
+      "target": "apps/server/src/cli/pair.test.ts",
+      "reason": "B08: retire the exclusively removed Pair/auth-session/QR/Tailscale-Serve CLI suite, including its live-server and credential-persistence fixtures. Product makeCli rejects these command words before startup or data changes; retain the genuine connect.test.ts parsing/no-mutation controls, ordinary terminal/admin SSH, provider authentication and native SDK scope schemas.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "a073aa17045b0c7b2b444363b407cc244742d6b88e324b28352a1e7a3f10522a"
+    },
+    {
+      "target": "apps/server/src/pullRequest/PullRequestReviewGuideService.test.ts",
+      "reason": "B08: every scenario exclusively constructs the removed PR review-guide service, Git checkout/fetch/host-head refs and PR-scoped generation/persistence. Retire this product suite, not generic Markdown, path, document comparison or SDK schemas. Authentic reviewGuide/generateReviewGuide RPCs are refused by native product dispatch before handlers or resource acquisition.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "d13cf1f0d56f27882f11dc1628a2c2f18f9ee88e854c2d6afe7c7c995ad10337"
+    },
+    {
+      "target": "apps/server/src/pullRequest/PullRequestService.test.ts",
+      "reason": "B08: all 116 declarations operate the removed native PR provider/target/cache/viewed-marks/routing/action surface, not generic Markdown/URL/file/provider-OAuth or SDK defaults. Retire the exclusive suite with all inner parameters and positive losses recorded. Actual schema-valid Product RPC dispatch rejects PR list/merge and related destructive Git/worktree requests before handlers/resource acquisition; negative refusal is not equivalent to removed positive hosting behavior.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "f238d4f2f3b66cf379237b61aaadca2a7eb7288d6971b7e2db4bb677bbfb2a50"
+    },
     {
       "target": "apps/server/src/mcp/McpDeviceToolkit.test.ts",
       "reason": "Retire the exclusive managed-device/simulator/emulator/SSH-host/EAS/Simlock product UI or MCP closure. Browser previews, audio input, native public schemas/defaults and generic stream algorithms remain supported; no replacement service or external resource acquisition.",

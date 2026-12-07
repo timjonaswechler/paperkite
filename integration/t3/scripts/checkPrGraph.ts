@@ -6,7 +6,8 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { ChildProcessSpawner } from "effect/process";
+import { pnpmCommand } from "./pnpm.ts";
 import { Command, Flag } from "effect/cli";
 
 export class PullRequestGraphError extends Schema.TaggedError<PullRequestGraphError>()(
@@ -404,19 +405,8 @@ export const checkDependencies = Effect.fn("Paperkite.checkProductDependencies")
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const [output, exitCode] = yield* Effect.gen(function* () {
     const handle = yield* spawner.spawn(
-      ChildProcess.make(
-        "pnpm",
-        [
-          "--config.verify-deps-before-run=error",
-          "--filter",
-          "t3...",
-          "--filter",
-          "@t3tools/web...",
-          "list",
-          "--depth",
-          "0",
-          "--json",
-        ],
+      pnpmCommand(
+        ["--filter", "t3...", "--filter", "@t3tools/web...", "list", "--depth", "0", "--json"],
         { cwd: root },
       ),
     );

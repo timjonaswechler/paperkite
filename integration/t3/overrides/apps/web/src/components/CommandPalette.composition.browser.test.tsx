@@ -1,37 +1,40 @@
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { act, render } from "../../test/render";
+import { WS_METHODS } from "@t3tools/contracts/single-server";
+import * as Effect from "effect/Effect";
+import { answerRpc, installFakeServer } from "../../test/fakeServer";
+import { act } from "../../test/render";
+import { renderProduct as render, setProductConnected } from "../../test/productComponent";
 import { CommandPalette } from "./CommandPalette";
 import { openCommandPalette } from "../commandPaletteBus";
-import { primaryServerKeybindingsAtom } from "../state/server";
 
-const scopes = vi.hoisted(() => ({
-  denied: undefined as string | undefined,
-  git: true,
-}));
-const setup = (deniedScope?: string, git = true) => {
-  scopes.git = git;
-  scopes.denied = deniedScope;
-};
-vi.mock("@effect/atom-react", async (original) => ({
-  ...(await original<typeof import("@effect/atom-react")>()),
-  useAtomValue: (atom: unknown) =>
-    atom === primaryServerKeybindingsAtom ? DEFAULT_RESOLVED_KEYBINDINGS : [],
-}));
+vi.mock("~/lib/runtime", async (original) => {
+  const actual = await original<typeof import("~/lib/runtime")>();
+  const { FetchHttpClient } = await import("effect/http");
+  const Layer = await import("effect/Layer");
+  return {
+    ...actual,
+    layer: Layer.merge(
+      actual.layer,
+      Layer.succeed(FetchHttpClient.Fetch, (input, init) => globalThis.fetch(input, init)),
+    ),
+  };
+});
+vi.mock("@t3tools/client-runtime/single-server/session", async (original) => {
+  const actual = await original<typeof import("@t3tools/client-runtime/single-server/session")>();
+  const { fakeSessionFactory } = await import("../../test/fakeServer");
+  const Layer = await import("effect/Layer");
+  return {
+    ...actual,
+    sessionLayer: () => Layer.succeed(actual.RpcSessionFactory, fakeSessionFactory),
+  };
+});
 vi.mock("../hooks/useTheme", () => ({
   useRenderedAppearance: () => "light",
   useTheme: () => ({ theme: "t3-chat", resolvedTheme: "light", appearanceMode: "light" }),
 }));
 vi.mock("../hooks/useCustomThemes", () => ({ useCustomThemes: () => [] }));
 vi.mock("../hooks/useEnvironmentTheme", () => ({ useEnvironmentThemeDefinitions: () => [] }));
-vi.mock("../hooks/useSettings", async (original) => ({
-  ...(await original<typeof import("../hooks/useSettings")>()),
-  useClientSettings: () => DEFAULT_CLIENT_SETTINGS,
-  useUpdateEnvironmentSettings: () => () => undefined,
-}));
 vi.mock("../hooks/useScratchProject", () => ({
   useScratchProject: () => ({
     scratchWorkspaceRootFor: () => "/workspace/scratch",
@@ -47,75 +50,28 @@ vi.mock("../hooks/useHandleNewThread", () => ({
   }),
   useNewThreadHandler: () => async () => undefined,
 }));
-vi.mock("../state/use-atom-command", () => ({
-  useAtomCommand: () => async () => ({ _tag: "Success", value: { projectId: "project-cloned" } }),
-}));
-vi.mock("../state/use-atom-query-runner", () => ({
-  // Doubles as the add-project folder scan, which finds nothing to track.
-  useAtomQueryRunner: () => async () => ({ _tag: "Success", value: { folders: [] } }),
-}));
-vi.mock("../state/environments", async (original) => {
-  const localServer = () => ({
-    environmentId: "local",
-    label: "Local",
-    connection: { phase: "connected" },
-    entry: { target: { _tag: "PrimaryConnectionTarget" } },
-    serverConfig: {
-      environment: {
-        platform: { os: "linux" },
-        capabilities: { projectCloneTracking: true, git: scopes.git },
-      },
-      settings: { addProjectBaseDirectory: "/workspace/" },
-      newProjectsRoot: "/workspace/",
-    },
-  });
-  return {
-    ...(await original<typeof import("../state/environments")>()),
-    useEnvironments: () => ({ environments: [localServer()] }),
-    usePrimaryEnvironment: localServer,
-    usePrimaryEnvironmentId: () => "local",
-    readPrimaryEnvironmentId: () => "local",
-    readEnvironment: localServer,
-    useEnvironmentProviders: () => new Map(),
-  };
-});
-vi.mock("../state/entities", async (original) => ({
-  ...(await original<typeof import("../state/entities")>()),
-  useProjects: () => [],
-  useThreadShells: () => [],
-  useVisibleThreadShells: () => [],
-  useHiddenThreadKeys: () => new Set(),
-  useAnyEnvironmentHiding: () => false,
-  useEnvironmentThreadRefs: () => [],
-  useServerConfigs: () => new Map(),
-  waitForProject: async () => undefined,
-}));
-vi.mock("../state/queries", async (original) => ({
-  ...(await original<typeof import("../state/queries")>()),
-  useThreadSearch: (_environmentIds: unknown, query: string) => ({
-    matches: [],
-    query,
-    isPending: false,
-  }),
-}));
-vi.mock("../state/session", async (original) => ({
-  ...(await original<typeof import("../state/session")>()),
-  useEnvironmentScope: (_environmentId: unknown, scope: string) => scope !== scopes.denied,
-  readEnvironmentScope: (_environmentId: unknown, scope: string) => scope !== scopes.denied,
-}));
-vi.mock("../state/filesystem", async (original) => ({
-  ...(await original<typeof import("../state/filesystem")>()),
-  useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
-}));
 
 vi.mock("./settings/useAvailableSettingsSearchItems", () => ({
   useAvailableSettingsSearchItems: () => [],
 }));
 
+function setup(git = false) {
+  const server = installFakeServer([], { providers: [] });
+  server.config = {
+    ...server.config,
+    environment: {
+      ...server.config.environment,
+      capabilities: { ...server.config.environment.capabilities, git },
+    },
+    settings: { ...server.config.settings, addProjectBaseDirectory: "/workspace/" },
+  };
+  return server;
+}
+
 it.each([false, true])(
   "only offers folders even with a legacy Git capability of %s",
   async (git) => {
-    setup(undefined, git);
+    await using _server = setup(git);
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
     await act(() => openCommandPalette({ open: "add-project" }));
     await expect.element(page.getByText("Local folder", { exact: true })).toBeVisible();
@@ -132,7 +88,25 @@ it.each([
   { isComposing: true, keyCode: 13 },
   { isComposing: false, keyCode: 229 },
 ])("keeps Enter in the input during composition: %j", async (composition) => {
-  setup();
+  await using _server = setup();
+  const mutations: unknown[] = [];
+  using _browse = answerRpc(WS_METHODS.filesystemBrowse, () =>
+    Effect.succeed({ parentPath: "/workspace", entries: [] }),
+  );
+  using _create = answerRpc(WS_METHODS.projectsMutate, (input) => {
+    mutations.push(input);
+    return Effect.succeed({
+      id: input.projectId,
+      title: "計画",
+      workspaceRoot: "/workspace/計画",
+      repositoryIdentity: null,
+      defaultModelSelection: null,
+      scripts: [],
+      deletedAt: null,
+      createdAt: "2026-03-17T19:12:28.000Z",
+      updatedAt: "2026-03-17T19:12:28.000Z",
+    });
+  });
   await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
   await act(() => openCommandPalette({ open: "add-project" }));
   await page.getByText("Local folder", { exact: true }).click();
@@ -148,8 +122,12 @@ it.each([
   await act(() => input().element().dispatchEvent(event));
   expect(event.defaultPrevented).toBe(false);
   await expect.element(input()).toHaveValue(value);
+  expect(mutations).toEqual([]);
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByRole("combobox")).not.toBeInTheDocument();
+  expect(mutations).toEqual([
+    expect.objectContaining({ type: "project.create", workspaceRoot: value }),
+  ]);
 });
 
 it.each([
@@ -161,30 +139,39 @@ it.each([
     description: /Add.*(Ctrl|⌘) Enter/,
   },
   {
-    step: "permission-blocked folder",
+    step: "disconnected folder",
     source: "Local folder",
     keys: "",
-    deniedScope: AuthOrchestrationOperateScope,
+    disconnected: true,
     description: "This connection cannot add projects.",
   },
 ])(
   "tells screen readers how to submit the $step step",
-  async ({ source, keys, deniedScope, description }) => {
-    setup(deniedScope);
+  async ({ source, keys, disconnected, description }) => {
+    await using _server = setup();
+    using _browse = answerRpc(WS_METHODS.filesystemBrowse, () =>
+      Effect.succeed({ parentPath: "/workspace", entries: [] }),
+    );
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
     await act(() => openCommandPalette({ open: "add-project" }));
-    await page.getByText(source, { exact: true }).click();
-    if (deniedScope) {
+    if (disconnected) {
+      await setProductConnected(false);
+      await userEvent.keyboard("{Enter}");
       await expect.element(page.getByRole("combobox")).toHaveAttribute("placeholder", "Search...");
+      expect(_server.unansweredRequests).not.toContain(WS_METHODS.projectsMutate);
       return;
     }
+    await page.getByText(source, { exact: true }).click();
     if (keys) await userEvent.keyboard(keys);
     await expect.element(page.getByRole("combobox")).toHaveAccessibleDescription(description);
   },
 );
 
 it("keeps the caret in place when an edit briefly makes the folder path not a path", async () => {
-  setup();
+  await using _server = setup();
+  using _browse = answerRpc(WS_METHODS.filesystemBrowse, () =>
+    Effect.succeed({ parentPath: "/workspace", entries: [] }),
+  );
   await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
   await act(() => openCommandPalette({ open: "add-project" }));
   await page.getByText("Local folder", { exact: true }).click();

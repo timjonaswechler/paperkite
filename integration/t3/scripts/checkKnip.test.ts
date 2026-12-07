@@ -49,6 +49,20 @@ it("preserves native checks while deriving dependency ownership and product entr
   expect(config.workspaces["packages/*"]).toEqual({ includeEntryExports: true });
   expect(config.workspaces.paperkite?.project).toEqual(["tooling/bootstrap.mjs"]);
   expect(entry).toEqual(["src/bin.ts!"]);
+  expect(config.workspaces.scripts).toBeUndefined();
+  const scriptEntries = Object.freeze(["knip-schemas.ts"]);
+  const withScripts = productKnipConfig({
+    native: { ...native, workspaces: { ...native.workspaces, scripts: { entry: scriptEntries } } },
+    upstreamDependencies: [],
+    targets: [],
+    availableWorkspaces: ["scripts"],
+    productWorkspaces: ["scripts"],
+  });
+  expect(withScripts.workspaces.scripts?.entry).toEqual([
+    "knip-schemas.ts",
+    "sync-third-party-license-notices.ts",
+  ]);
+  expect(scriptEntries).toEqual(["knip-schemas.ts"]);
 });
 
 it.effect("never exempts changed, redirected or undeclared missing native source", () =>

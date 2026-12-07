@@ -1,7 +1,6 @@
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import { expect, it } from "@effect/vitest";
 import {
-  EnvironmentId,
   ProjectId,
   ProviderInstanceId,
   ProviderDriverKind,
@@ -47,6 +46,7 @@ const clientLaunchHarness = (input: {
   readonly overrideModel?: ModelSelection;
   readonly overrideScripts?: readonly ProjectScript[];
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
+  readonly resultThreadId?: ThreadId;
   readonly workspaceRoot?: string;
   readonly hostedAppUrl?: string;
   /** The orchestrator refuses the new thread's mode, as under a managed ceiling. */
@@ -137,10 +137,10 @@ const clientLaunchHarness = (input: {
           );
         }
         return Effect.succeed({
-          threadId: launch.threadId,
+          threadId: input.resultThreadId ?? launch.threadId,
           projection: {
             thread: {
-              id: launch.threadId,
+              id: input.resultThreadId ?? launch.threadId,
               projectId: launch.projectId,
               title: launch.title,
               modelSelection: launch.modelSelection,
@@ -184,6 +184,7 @@ it.effect(
   "a client launches with the project's default model and mode, capped at its ceiling",
   () =>
     Effect.gen(function* () {
+      const fixtureThreadId = ThreadId.make("thread:fixture/界 ?#");
       const launchWith = Effect.fn("test.launchWith")(function* (
         runtimeModeCeiling: RuntimeMode,
         defaultRuntimeMode: RuntimeMode,
@@ -204,6 +205,7 @@ it.effect(
           runtimeModeCeiling,
           defaultRuntimeMode,
           launched,
+          resultThreadId: fixtureThreadId,
           ...(overrideModel === undefined ? {} : { overrideModel }),
           ...(hostedAppUrl === undefined ? {} : { hostedAppUrl }),
           ...(refusedByCeiling === undefined ? {} : { refusedByCeiling }),
@@ -228,7 +230,8 @@ it.effect(
       expect(belowCeiling.result).toMatchObject({
         projectId: belowCeiling.projectId,
         modelSelection: belowCeiling.modelSelection,
-        link: `[Fix](t3-thread://v2/environment/${belowCeiling.launched[0]?.threadId})`,
+        threadId: fixtureThreadId,
+        link: `[Fix](t3-thread://v3/${encodeURIComponent(fixtureThreadId)})`,
       });
       expect(belowCeiling.launched[0]?.runtimeMode).toBe("approval-required");
       expect(belowCeiling.launched[0]?.initialMessage?.senderThreadId).toBeUndefined();
@@ -259,7 +262,8 @@ it.effect(
       });
       expect(aboveCeiling.launched[0]?.runtimeMode).toBe("auto-accept-edits");
       expect(aboveCeiling.result).toMatchObject({
-        link: `https://t3.example.com/threads/environment/${encodeURIComponent(aboveCeiling.launched[0]?.threadId ?? "")}`,
+        threadId: fixtureThreadId,
+        link: `https://t3.example.com/threads/${encodeURIComponent(fixtureThreadId)}`,
       });
 
       const requested = yield* launchWith("full-access", "approval-required", {
@@ -664,13 +668,17 @@ it.effect("MCP rejects unsupported workspace and remote launches before creating
         { workspaceStrategy: { type: "existing_worktree", worktreePath: "/existing" } },
         { workspaceStrategy: { type: "root", worktreePath: "/existing" } },
         { worktreePath: "/existing" },
+        { environmentId: "environment:elsewhere" },
       ]) {
-        const rejected = yield* call(args).pipe(Effect.flip);
-        expect(rejected).toMatchObject({ _tag: "InvalidParams" });
+        const rejected = yield* call(args).pipe(Effect.exit);
+        expect(launched).toEqual([]);
+        expect(Exit.isFailure(rejected)).toBe(true);
+        if (Exit.isFailure(rejected)) {
+          expect(Option.getOrNull(Cause.findErrorOption(rejected.cause))).toBeInstanceOf(
+            McpSchema.InvalidParams,
+          );
+        }
       }
-      const remote = yield* call({ environmentId: EnvironmentId.make("environment:elsewhere") });
-      expect(remote.isError).toBe(true);
-      expect(launched).toEqual([]);
       const result = yield* call({});
       expect(result.isError).toBe(false);
       expect(launched.map((launch) => launch.workspaceStrategy)).toEqual([{ type: "root" }]);

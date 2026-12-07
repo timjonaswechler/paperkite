@@ -12,7 +12,7 @@ import {
 import { type OrchestrationV2DomainEvent } from "@t3tools/contracts/single-server";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/single-server/ProviderAdapter";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import { registerReplayProject } from "./testkit/ReplayProject.testkit.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -50,7 +50,7 @@ const runDelegation = (input: {
   readonly failChildRunMessage?: boolean;
 }) =>
   Effect.gen(function* () {
-    const cwd = yield* checkpointWorkspace(input.name);
+    const cwd = yield* ProviderReplayHarness.replayWorkspace(input.name);
     let armed = false;
     const turns: Array<{
       readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
@@ -138,7 +138,7 @@ const runDelegation = (input: {
         }),
     };
     const layerTest = ProviderReplayHarness.layerWithRegistry(
-      { name: input.name },
+      { name: input.name, runtimePolicyOverride: { cwd } },
       ProviderAdapterRegistry.layerSingle(adapter),
       {
         runEffectWorker: false,
@@ -182,6 +182,7 @@ const runDelegation = (input: {
           Stream.runDrain,
           Effect.forkScoped,
         );
+      yield* registerReplayProject(ProjectId.make("project:delegated-terminal-retry"), cwd);
       yield* orchestrator.dispatch({
         type: "thread.create",
         commandId: CommandId.make("create-parent"),
@@ -192,7 +193,7 @@ const runDelegation = (input: {
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
-        worktreePath: cwd,
+        worktreePath: null,
         createdBy: "user",
         creationSource: "web",
       });
@@ -330,7 +331,7 @@ it.effect("a delegated child reaches its parent after its own delivery read fail
 
 it.effect("stopping a delegated child with a queued message does not report the task ended", () =>
   Effect.gen(function* () {
-    const cwd = yield* checkpointWorkspace("delegated-stop-race");
+    const cwd = yield* ProviderReplayHarness.replayWorkspace("delegated-stop-race");
     const turns: Array<{
       readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
       readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>;
@@ -447,7 +448,7 @@ it.effect("stopping a delegated child with a queued message does not report the 
         }),
     };
     const layerTest = ProviderReplayHarness.layerWithRegistry(
-      { name: "delegated-stop-race" },
+      { name: "delegated-stop-race", runtimePolicyOverride: { cwd } },
       ProviderAdapterRegistry.layerSingle(adapter),
       { runEffectWorker: false, runContinuationWorker: true },
     );
@@ -468,6 +469,7 @@ it.effect("stopping a delegated child with a queued message does not report the 
           yield* TestClock.adjust("1 second");
         }
       });
+      yield* registerReplayProject(ProjectId.make("project:delegated-stop-race"), cwd);
       yield* orchestrator.dispatch({
         type: "thread.create",
         commandId: CommandId.make("create-parent"),
@@ -478,7 +480,7 @@ it.effect("stopping a delegated child with a queued message does not report the 
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
-        worktreePath: cwd,
+        worktreePath: null,
         createdBy: "user",
         creationSource: "web",
       });
@@ -559,7 +561,7 @@ it.effect("stopping a delegated child with a queued message does not report the 
       const wakes = parent.messages.filter(
         (message) => message.delegatedCompletion?.taskIds.includes(task.id) === true,
       );
-      // The user's message still waits to run in the child's checkout, so the task has not ended.
+      // The user's message still waits to run in the shared folder, so the task has not ended.
       assert.deepEqual(
         wakes.map((message) => message.text),
         [],

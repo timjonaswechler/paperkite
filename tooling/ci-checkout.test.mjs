@@ -1,6 +1,7 @@
 import * as NodeAssert from "node:assert/strict";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeTest from "node:test";
@@ -28,7 +29,43 @@ function fixture(t) {
   const runner = NodePath.join(root, "runner");
   const bin = NodePath.join(root, "bin");
   for (const dir of [project, upstream, runner, bin]) NodeFS.mkdirSync(dir);
+  const isolation = Object.fromEntries(
+    Object.entries({
+      TMPDIR: "tmp",
+      TMP: "tmp",
+      TEMP: "tmp",
+      XDG_CONFIG_HOME: "config",
+      XDG_CACHE_HOME: "cache",
+      XDG_DATA_HOME: "data",
+      USERPROFILE: "profile",
+      CODEX_HOME: "codex",
+      CLAUDE_CONFIG_DIR: "claude",
+    }).map(([key, name]) => [key, NodePath.join(runner, name)]),
+  );
+  for (const dir of new Set(Object.values(isolation))) NodeFS.mkdirSync(dir);
+  Object.assign(isolation, {
+    COREPACK_ENABLE_NETWORK: "0",
+    VP_REMOTE_CACHE: "off",
+    VP_REMOTE_CACHE_URL: "",
+    NPM_CONFIG_OFFLINE: "true",
+    npm_config_offline: "true",
+    npm_config_verify_deps_before_run: "error",
+    pnpm_config_verify_deps_before_run: "error",
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1",
+  });
+  // Only an explicitly selected, already active preload in the controlled temp root may cross.
+  const startup = process.env.PAPERKITE_CI_TEST_NODE_OPTIONS;
+  if (startup) {
+    const preload = startup.slice("--require=".length);
+    NodeAssert.equal(startup, `--require=${preload}`);
+    NodeAssert.equal(startup, process.env.NODE_OPTIONS);
+    NodeAssert.equal(NodeFS.realpathSync(preload), preload);
+    NodeAssert.ok(preload.startsWith(`${NodeFS.realpathSync(NodeOS.tmpdir())}${NodePath.sep}`));
+    NodeAssert.ok(NodeModule.createRequire(import.meta.url).cache[preload]);
+    isolation.NODE_OPTIONS = startup;
+  }
   const env = {
+    ...isolation,
     PATH: process.env.PATH,
     HOME: runner,
     GIT_CONFIG_GLOBAL: "/dev/null",
@@ -95,7 +132,7 @@ function fixture(t) {
   const log = NodePath.join(runner, "git.jsonl");
   // Offline transport only: run real Git, rewrite only the approved URL in this disposable fixture.
   write(
-    NodePath.join(bin, "git"),
+    NodePath.join(bin, "git.mjs"),
     `#!${process.execPath}\n` +
       `import fs from 'node:fs'; import cp from 'node:child_process';\n` +
       `const args = process.argv.slice(2); const fetching = args.includes('update');\n` +
@@ -103,6 +140,17 @@ function fixture(t) {
       `const extra = fetching ? ['-c', ${JSON.stringify(`url.file://${upstream}.insteadOf=${publicUrl}`)}, '-c', 'protocol.file.allow=always'] : [];\n` +
       `const result = cp.spawnSync(${JSON.stringify(realGit)}, [...extra,...args], {env:process.env,stdio:'inherit'});\n` +
       `process.exit(result.status ?? 1);\n`,
+  );
+  // The real action intentionally strips its Git environment; restore only fixture isolation
+  // before the shim's Node interpreter starts, without restoring authentication inputs.
+  const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+  write(
+    NodePath.join(bin, "git"),
+    "#!/bin/sh\n" +
+      Object.entries(isolation)
+        .map(([key, value]) => `export ${key}=${quote(value)}\n`)
+        .join("") +
+      `exec ${quote(process.execPath)} ${quote(NodePath.join(bin, "git.mjs"))} "$@"\n`,
   );
   NodeFS.chmodSync(NodePath.join(bin, "git"), 0o755);
   const actionEnv = {
@@ -156,6 +204,7 @@ function fixture(t) {
     upstream,
     runner,
     bin,
+    env,
     pin,
     pinFile,
     state,
@@ -426,12 +475,7 @@ NodeTest.test(
     const verify = () =>
       NodeChildProcess.spawnSync(process.execPath, ["tooling/bootstrap.mjs", "verify"], {
         cwd: f.project,
-        env: {
-          PATH: process.env.PATH,
-          HOME: f.runner,
-          GIT_CONFIG_GLOBAL: "/dev/null",
-          GIT_CONFIG_NOSYSTEM: "1",
-        },
+        env: f.env,
         encoding: "utf8",
       });
     NodeAssert.equal(verify().status, 0);
@@ -462,7 +506,7 @@ NodeTest.test(
       ],
     ]) {
       const f = fixture(t);
-      const shim = NodePath.join(f.bin, "git");
+      const shim = NodePath.join(f.bin, "git.mjs");
       const inject = `if (fetching && result.status === 0) cp.execFileSync(${JSON.stringify(realGit)}, ${JSON.stringify(["-C", f.vendor, ...args])}, {env:process.env});\n`;
       f.write(
         shim,

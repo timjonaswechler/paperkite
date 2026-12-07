@@ -85,8 +85,7 @@ jobs:
         with:
           node-version-file: .node-version
       - run: pnpm setup
-      - name: Install Chromium for native web tests
-        if: matrix.package == '@t3tools/web'
+      - name: Install Chromium for native browser tests
         working-directory: .build/t3/apps/web
         run: pnpm exec playwright install --with-deps chromium
       - name: Native suite on composed sources

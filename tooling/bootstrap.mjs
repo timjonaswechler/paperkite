@@ -334,7 +334,11 @@ function configureHooks() {
   const expected = json(NodePath.join(root, "package.json")).packageManager;
   const version = NodeChildProcess.execFileSync(pnpm, ["--version"], {
     encoding: "utf8",
-    env: { ...process.env, COREPACK_ENABLE_NETWORK: "0" },
+    env: {
+      ...process.env,
+      COREPACK_ENABLE_NETWORK: "0",
+      pnpm_config_verify_deps_before_run: "error",
+    },
   }).trim();
   if (`pnpm@${version}` !== expected) throw new Error(`Use isolated ${expected}.`);
   installHooks(root, process.execPath, pnpm);
@@ -454,6 +458,8 @@ function run(cwd, args, env = {}, isolated = false) {
       VP_REMOTE_CACHE: "off",
       VP_REMOTE_CACHE_URL: "",
       ...env,
+      // pnpm marks script children as already verified; a new pnpm invocation must check again.
+      pnpm_config_verify_deps_before_run: "error",
     },
   });
 }

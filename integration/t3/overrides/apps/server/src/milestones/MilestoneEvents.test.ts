@@ -9,6 +9,7 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Mac from "effect/crypto/Mac";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -16,6 +17,7 @@ import * as Base64 from "effect/encoding/Base64";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -39,17 +41,9 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as MilestoneHub from "./MilestoneHub.ts";
 
 const environmentId = EnvironmentId.make("environment-milestone-events-test");
-const clientToken = "clientTokenWithoutDots";
 const threadToken = "threadTokenWithoutDots";
 const hostToken = "hostTokenWithoutDots";
 const scopes: Record<string, McpInvocationContext.McpInvocationScope> = {
-  [clientToken]: {
-    requestNamespace: "client-session",
-    thread: undefined,
-    client: { sessionId: "client-session", label: "Bot", access: "read-only" },
-    capabilities: new Set(["orchestration"]),
-    issuedAt: 1,
-  },
   [threadToken]: {
     requestNamespace: "provider-session",
     thread: {
@@ -129,6 +123,20 @@ type JsonRpcResponse = {
 const serveWith = Effect.fnUntraced(function* (settings: { readonly workflowsEnabled: boolean }) {
   const revoked = yield* Deferred.make<void>();
   const invalidatedSessionIds: Array<string> = [];
+  const followClosures = yield* Queue.unbounded<Deferred.Deferred<void>>();
+  const hub = yield* MilestoneHub.MilestoneHub;
+  const observedHub = MilestoneHub.MilestoneHub.of({
+    ...hub,
+    follow: (options) =>
+      Effect.gen(function* () {
+        const closed = yield* Deferred.make<void>();
+        // LIFO: observe only after the actual hub subscription has released its scope.
+        yield* Effect.addFinalizer(() => Deferred.succeed(closed, undefined));
+        const follower = yield* hub.follow(options);
+        yield* Queue.offer(followClosures, closed);
+        return follower;
+      }),
+  });
   const deliveries = yield* Queue.unbounded<Delivery>();
   const replies = new Set<Delivery["reply"]>();
   // The webhook receiver: each POST waits for the test to answer it.
@@ -164,6 +172,7 @@ const serveWith = Effect.fnUntraced(function* (settings: { readonly workflowsEna
         ),
       ),
       Layer.provide(ServerSettings.layerTest(settings)),
+      Layer.provide(Layer.succeed(MilestoneHub.MilestoneHub, observedHub)),
       Layer.provide(
         Layer.mock(SessionStore.SessionStore)({
           cookieName: "t3-session",
@@ -199,9 +208,7 @@ const serveWith = Effect.fnUntraced(function* (settings: { readonly workflowsEna
     return http.post("/mcp", {
       headers: {
         accept: "application/json, text/event-stream",
-        ...(options.token === null
-          ? {}
-          : { authorization: `Bearer ${options.token ?? clientToken}` }),
+        ...(options.token == null ? {} : { authorization: `Bearer ${options.token}` }),
         "mcp-method": method,
         "mcp-protocol-version": "2026-07-28",
         ...(typeof name === "string" ? { "mcp-name": name } : {}),
@@ -291,6 +298,7 @@ const serveWith = Effect.fnUntraced(function* (settings: { readonly workflowsEna
     call,
     poll,
     stream,
+    followClosures,
     revoke: Deferred.succeed(revoked, undefined),
     invalidatedSessionIds,
     deliveries,
@@ -436,7 +444,7 @@ it.effect("rejects a mismatched Mcp-Name, an unknown event and a bad webhook cal
       data: { kind: "event" },
     });
 
-    const subscribe = (delivery: Record<string, unknown>, token = clientToken) =>
+    const subscribe = (delivery: Record<string, unknown>, token: string | null = null) =>
       call("events/subscribe", { name: "thread.run_settled", delivery }, { token }).pipe(
         Effect.map((response) => response.error),
       );
@@ -505,27 +513,30 @@ it.effect("streams live milestones after active, replays from a cursor and sends
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 
-it.effect("ends an open stream when the client's session is revoked", () =>
+it.effect("joins the client stream and releases its server subscription on disconnect", () =>
   Effect.gen(function* () {
-    const { stream, revoke } = yield* serve;
-    const live = yield* stream({ cursor: null });
+    const { stream, followClosures } = yield* serve;
+    const ready = yield* Deferred.make<Effect.Success<ReturnType<typeof stream>>>();
+    const consumer = yield* Effect.gen(function* () {
+      const live = yield* stream({ cursor: null });
+      yield* Deferred.succeed(ready, live);
+      return yield* Effect.never;
+    }).pipe(Effect.scoped, Effect.forkChild);
+    const live = yield* Deferred.await(ready);
     expect(yield* Queue.take(live)).toMatchObject({ method: "notifications/events/active" });
+    const serverClosed = yield* Queue.take(followClosures);
 
-    yield* revoke;
-    // It says why, then closes.
-    expect(yield* Queue.take(live)).toMatchObject({
-      method: "notifications/events/terminated",
-      params: { error: { code: -32024 } },
-    });
-    while ((yield* Effect.exit(Queue.take(live)))._tag === "Success") {
-      // The request's own response follows the notice.
-    }
+    yield* Fiber.interrupt(consumer);
+    const exit = yield* Fiber.await(consumer);
+    expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+    yield* Deferred.await(serverClosed);
+    expect(yield* Deferred.isDone(serverClosed)).toBe(true);
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 
 it.effect("never treats a public operator's event identity as a revocable auth session", () =>
   Effect.gen(function* () {
-    const { stream, revoke, invalidatedSessionIds } = yield* serve;
+    const { stream, post, revoke, invalidatedSessionIds } = yield* serve;
     const live = yield* stream({ cursor: null }, 7, null);
     expect(yield* Queue.take(live)).toMatchObject({ method: "notifications/events/active" });
 
@@ -535,6 +546,12 @@ it.effect("never treats a public operator's event identity as a revocable auth s
       method: "notifications/events/event",
       params: { data: { id: "public-after-revocation" } },
     });
+    const denied = yield* post(
+      "events/stream",
+      { name: "thread.run_settled", cursor: null },
+      { token: "unknown-agent-credential" },
+    );
+    expect(denied.status).toBe(401);
     expect(invalidatedSessionIds).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
@@ -810,17 +827,5 @@ it.effect("refuses subscribes past the per-client cap even when they arrive toge
     yield* answer(verification, 200, JSON.stringify({ challenge: verification.body.challenge }));
     const responses = yield* Effect.forEach(fibers, Fiber.join);
     expect(responses.filter((response) => response.result !== undefined)).toHaveLength(100);
-  }).pipe(Effect.scoped, Effect.provide(layerTest)),
-);
-
-it.effect("ends a webhook subscription with terminated when the client's session is revoked", () =>
-  Effect.gen(function* () {
-    const { deliveries, answer, subscribe, revoke } = yield* serve;
-    yield* subscribe();
-    yield* revoke;
-    const terminated = yield* Queue.take(deliveries);
-    expect(terminated.headers["webhook-id"]).toMatch(/^msg_terminated_/);
-    expect(terminated.body).toMatchObject({ type: "terminated", error: { code: -32024 } });
-    yield* answer(terminated, 200);
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );

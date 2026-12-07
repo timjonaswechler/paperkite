@@ -141,7 +141,7 @@ const browserTestProject = {
     hookTimeout: 15_000,
     testTimeout: 15_000,
     setupFiles: ["./test/browserSetup.ts"],
-    api: { port: browserTestApiPort, strictPort: false },
+    api: { host: "127.0.0.1", port: browserTestApiPort, strictPort: true },
     browser: {
       enabled: true,
       headless: true,
@@ -329,12 +329,12 @@ export default defineConfig(({ command }) => {
       builtDev
         ? undefined
         : thirdPartyLicensesPlugin({
+            workspaceRoot: new URL("../..", import.meta.url),
             bundleName: "web",
             configFile: new URL("../../third-party-licenses.config.json", import.meta.url),
             packageManifests: [
               { bundle: "web", path: new URL("./package.json", import.meta.url) },
               { bundle: "server", path: new URL("../server/package.json", import.meta.url) },
-              { bundle: "desktop", path: new URL("../desktop/package.json", import.meta.url) },
             ],
           }),
       tanstackRouter({ autoCodeSplitting: true }),

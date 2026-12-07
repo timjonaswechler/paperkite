@@ -29,7 +29,7 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import { registerReplayProject } from "./testkit/ReplayProject.testkit.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/single-server/ProviderAdapter";
 
 const driver = ProviderDriverKind.make("codex");
@@ -54,7 +54,7 @@ const stopEarlierBackgroundWork = ({
   readonly stalledRun?: "missing-session-terminal" | "returned-interrupt" | "superseded-attempt";
 }) =>
   Effect.gen(function* () {
-    const cwd = yield* checkpointWorkspace("background-work-stop");
+    const cwd = yield* ProviderReplayHarness.replayWorkspace("background-work-stop");
     const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
     const started: ProviderAdapter.ProviderAdapterV2TurnInput[] = [];
     const interrupts: ProviderAdapter.ProviderAdapterV2InterruptInput[] = [];
@@ -66,6 +66,7 @@ const stopEarlierBackgroundWork = ({
       planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
       openSession: (input) =>
         Effect.gen(function* () {
+          assert.equal(input.runtimePolicy.cwd, cwd);
           const now = yield* DateTime.now;
           return {
             instanceId,
@@ -159,6 +160,7 @@ const stopEarlierBackgroundWork = ({
       const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
       const sink = yield* EventSink.EventSinkV2;
       const threadId = ThreadId.make("thread:background-work-stop");
+      yield* registerReplayProject(ProjectId.make("project:background-work-stop"), cwd);
       // This provider never confirms Stop, so Stop gives up waiting at its bound.
       const drainUnconfirmedStop = Effect.gen(function* () {
         const drained = yield* Effect.forkChild(worker.drain());
@@ -183,7 +185,7 @@ const stopEarlierBackgroundWork = ({
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
-        worktreePath: cwd,
+        worktreePath: null,
         createdBy: "user",
         creationSource: "web",
       });
@@ -576,7 +578,7 @@ const stopEarlierBackgroundWork = ({
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
-            worktreePath: cwd,
+            worktreePath: null,
             createdBy: "agent",
             creationSource: "provider",
           });
@@ -1102,7 +1104,7 @@ const stopEarlierBackgroundWork = ({
     }).pipe(
       Effect.provide(
         ProviderReplayHarness.layerWithRegistry(
-          { name: "background-work-stop" },
+          { name: "background-work-stop", runtimePolicyOverride: { cwd } },
           ProviderAdapterRegistry.layerSingle(adapter),
           { runEffectWorker: false },
         ),

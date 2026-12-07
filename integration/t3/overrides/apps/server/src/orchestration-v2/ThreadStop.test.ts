@@ -43,7 +43,7 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import { registerReplayProject } from "./testkit/ReplayProject.testkit.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/single-server/ProviderAdapter";
 
 const instanceId = ProviderInstanceId.make("codex");
@@ -2109,7 +2109,7 @@ it.effect.each([
   "Force stop keeps only the session of a queued follow-up that $followUp",
   ({ startedBeforeRelease, switchesInstance = false, freshContext = false }) =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace("thread-stop-force-stop-follow-up");
+      const cwd = yield* ProviderReplayHarness.replayWorkspace("thread-stop-force-stop-follow-up");
       const driver = adapter.driver;
       const otherInstanceId = ProviderInstanceId.make("codex-other");
       const eventQueues = new Map<
@@ -2237,7 +2237,7 @@ it.effect.each([
             EventStore.layer.pipe(Layer.provide(layerDatabase)),
             EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
             ProviderReplayHarness.layerWithRegistry(
-              { name: "thread-stop-force-stop-follow-up" },
+              { name: "thread-stop-force-stop-follow-up", runtimePolicyOverride: { cwd } },
               ProviderAdapterRegistry.layerFromAdapters([
                 liveAdapter(instanceId),
                 liveAdapter(otherInstanceId),
@@ -2264,6 +2264,7 @@ it.effect.each([
           Stream.runDrain,
           Effect.forkScoped,
         );
+        yield* registerReplayProject(ProjectId.make("project:thread-stop"), cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           commandId: CommandId.make("create:force-stop-follow-up"),
@@ -2274,7 +2275,7 @@ it.effect.each([
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
-          worktreePath: cwd,
+          worktreePath: null,
           createdBy: "user",
           creationSource: "web",
         });

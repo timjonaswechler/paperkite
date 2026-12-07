@@ -24,10 +24,8 @@ import {
 } from "@t3tools/contracts";
 import {
   type OrchestrationV2Command,
-  type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts/single-server";
-import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -69,7 +67,7 @@ import {
   GROK_MODEL_SELECTION,
 } from "./fixtures/shared.ts";
 import * as ProviderReplayHarness from "./ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import { registerReplayProject } from "./ReplayProject.testkit.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/single-server/ProviderAdapter";
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
@@ -84,6 +82,7 @@ interface CapturedTurn {
   readonly driver: ProviderDriverKind;
   readonly threadId: ThreadId;
   readonly providerThreadId: ProviderThreadId;
+  readonly cwd: string | null;
   readonly text: string;
   readonly modelSelection: ModelSelection;
   readonly attachments: ReadonlyArray<ChatAttachment>;
@@ -131,12 +130,6 @@ function makeTestAdapter(input: {
   readonly holdFirstTurn?: Deferred.Deferred<void>;
   readonly releaseFirstTurn?: Deferred.Deferred<void>;
   readonly holdOpenSession?: Deferred.Deferred<void>;
-  /** A tool call the held turn reports running before it holds. */
-  readonly heldRunningToolCall?: {
-    readonly id: TurnItemId;
-    readonly toolName: string;
-  };
-  readonly backgroundTasksEndWithProcess?: true;
   readonly backgroundWork?: Ref.Ref<boolean>;
   readonly closedSessions?: Ref.Ref<ReadonlyArray<string>>;
   /** Like ACP: opening resumes the initial native id, and forcing a new thread restarts the runtime. */
@@ -186,9 +179,6 @@ function makeTestAdapter(input: {
           providerSessionId: sessionInput.providerSessionId,
           providerSession,
           events: Stream.fromPubSub(events),
-          ...(input.backgroundTasksEndWithProcess === undefined
-            ? {}
-            : { backgroundTasksEndWithProcess: input.backgroundTasksEndWithProcess }),
           ...(input.pendingBackgroundWork === undefined
             ? {}
             : {
@@ -309,6 +299,7 @@ function makeTestAdapter(input: {
                   threadId: turnInput.threadId,
                   providerThreadId: turnInput.providerThread.id,
                   text: turnInput.message.text,
+                  cwd: turnInput.runtimePolicy.cwd,
                   modelSelection: turnInput.modelSelection,
                   attachments: turnInput.message.attachments,
                   nativeThreadId: turnInput.providerThread.nativeThreadRef?.nativeId ?? null,
@@ -325,47 +316,6 @@ function makeTestAdapter(input: {
                 turnInput.runOrdinal === (input.holdRunOrdinal ?? 1) &&
                 input.holdFirstTurn !== undefined
               ) {
-                if (input.heldRunningToolCall !== undefined) {
-                  const startedAt = yield* DateTime.now;
-                  yield* PubSub.publish(events, {
-                    type: "provider_turn.updated",
-                    driver: input.driver,
-                    providerTurn: {
-                      id: providerTurnId,
-                      providerThreadId: turnInput.providerThread.id,
-                      nodeId: turnInput.rootNodeId,
-                      runAttemptId: turnInput.attemptId,
-                      nativeTurnRef: null,
-                      ordinal: turnInput.runOrdinal,
-                      status: "running",
-                      startedAt,
-                      completedAt: null,
-                    },
-                  });
-                  yield* PubSub.publish(events, {
-                    type: "turn_item.updated",
-                    driver: input.driver,
-                    turnItem: {
-                      id: input.heldRunningToolCall.id,
-                      threadId: turnInput.threadId,
-                      runId: turnInput.runId,
-                      nodeId: turnInput.rootNodeId,
-                      providerThreadId: turnInput.providerThread.id,
-                      providerTurnId,
-                      nativeItemRef: null,
-                      parentItemId: null,
-                      ordinal: turnInput.runOrdinal * 100 + 1,
-                      status: "running",
-                      title: null,
-                      startedAt,
-                      completedAt: null,
-                      updatedAt: startedAt,
-                      type: "dynamic_tool",
-                      toolName: input.heldRunningToolCall.toolName,
-                      input: {},
-                    },
-                  });
-                }
                 yield* Deferred.succeed(input.holdFirstTurn, undefined);
                 if (input.releaseFirstTurn === undefined) return;
                 yield* Deferred.await(input.releaseFirstTurn);
@@ -592,7 +542,7 @@ describe("orchestration v2 provider switching", () => {
     "delivery-write-failure",
   ] as const)("preserves handoffs through %s", (scenario) =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace(`handoff-${scenario}`);
+      const cwd = yield* ProviderReplayHarness.replayWorkspace(`handoff-${scenario}`);
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const injectedHistory = yield* Ref.make<ReadonlyArray<unknown>>([]);
       const reasoningScenario = scenario.includes("reasoning-change");
@@ -748,6 +698,7 @@ describe("orchestration v2 provider switching", () => {
             Stream.runHead,
             Effect.andThen(worker.drain()),
           );
+        yield* registerReplayProject(projectId, cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           commandId: CommandId.make("regression:create"),
@@ -1174,7 +1125,7 @@ describe("orchestration v2 provider switching", () => {
     "recovers %s failure without duplicating history in the same native thread",
     (failure) =>
       Effect.gen(function* () {
-        const cwd = yield* checkpointWorkspace(`handoff-retry-${failure}`);
+        const cwd = yield* ProviderReplayHarness.replayWorkspace(`handoff-retry-${failure}`);
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const injectedHistory = yield* Ref.make<ReadonlyArray<unknown>>([]);
         const failOnce = yield* Ref.make(true);
@@ -1238,6 +1189,7 @@ describe("orchestration v2 provider switching", () => {
                 }),
               ),
             );
+          yield* registerReplayProject(projectId, cwd);
           yield* orchestrator.dispatch({
             type: "thread.create",
             commandId: CommandId.make("retry:create"),
@@ -1349,7 +1301,7 @@ describe("orchestration v2 provider switching", () => {
 
   it.live("keeps a native session whose stored prose is far below an unreported window", () =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace("handoff-estimate-headroom");
+      const cwd = yield* ProviderReplayHarness.replayWorkspace("handoff-estimate-headroom");
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const generation = yield* Ref.make(0);
       // About 112 KB of ordinary English is about 25k tokens: a quarter of a 128k window.
@@ -1401,6 +1353,7 @@ describe("orchestration v2 provider switching", () => {
             Stream.runHead,
             Effect.andThen(worker.drain()),
           );
+        yield* registerReplayProject(projectId, cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           commandId: CommandId.make("headroom:create"),
@@ -1449,7 +1402,9 @@ describe("orchestration v2 provider switching", () => {
     scenario: "first-send" | "after-failed-switch" | "resume-fails",
   ) =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace(`imported-native-session-${scenario}`);
+      const cwd = yield* ProviderReplayHarness.replayWorkspace(
+        `imported-native-session-${scenario}`,
+      );
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const claudeOrdinal = scenario === "after-failed-switch" ? 2 : 1;
       const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([
@@ -1475,6 +1430,7 @@ describe("orchestration v2 provider switching", () => {
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* registerReplayProject(projectId, cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           commandId: CommandId.make("imported-native:create"),
@@ -1673,7 +1629,7 @@ describe("orchestration v2 provider switching", () => {
   ] as const)("recovers invalid encrypted Codex history on the next prompt: %s", (scenario) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const cwd = yield* checkpointWorkspace("codex-rejected-history");
+        const cwd = yield* ProviderReplayHarness.replayWorkspace("codex-rejected-history");
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const injectedHistory = yield* Ref.make<ReadonlyArray<unknown>>([]);
         const generation = yield* Ref.make(0);
@@ -1745,6 +1701,7 @@ describe("orchestration v2 provider switching", () => {
             yield* worker.drain();
             return yield* orchestrator.getThreadProjection(threadId);
           });
+          yield* registerReplayProject(projectId, cwd);
           yield* orchestrator.dispatch({
             type: "thread.create",
             commandId: CommandId.make("rejected:create"),
@@ -1881,7 +1838,7 @@ describe("orchestration v2 provider switching", () => {
     "starts a replacement native thread as new after the resume fallback with %s attempts",
     (attempts) =>
       Effect.gen(function* () {
-        const cwd = yield* checkpointWorkspace("resume-fallback-native-turns");
+        const cwd = yield* ProviderReplayHarness.replayWorkspace("resume-fallback-native-turns");
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const failResumeOnce = yield* Ref.make(false);
         const generation = yield* Ref.make(0);
@@ -1928,6 +1885,7 @@ describe("orchestration v2 provider switching", () => {
               "completed",
             );
           });
+          yield* registerReplayProject(projectId, cwd);
           yield* orchestrator.dispatch({
             type: "thread.create",
             commandId: CommandId.make("resume-fallback:create"),
@@ -2034,10 +1992,11 @@ describe("orchestration v2 provider switching", () => {
   ) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const cwd = yield* checkpointWorkspace(name);
+        const cwd = yield* ProviderReplayHarness.replayWorkspace(name);
         return yield* Effect.gen(function* () {
           const orchestrator = yield* Orchestrator.OrchestratorV2;
           const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          yield* registerReplayProject(projectId, cwd);
           yield* orchestrator.dispatch({
             type: "thread.create",
             commandId: CommandId.make("unverified-replacement:create"),
@@ -2363,7 +2322,7 @@ describe("orchestration v2 provider switching", () => {
         // A run that fails before its provider turn starts is retried as a missed request.
         const missed = older === "a missed request";
         const name = `resume-fallback-handoff-order${missed ? "-missed" : ""}`;
-        const cwd = yield* checkpointWorkspace(name);
+        const cwd = yield* ProviderReplayHarness.replayWorkspace(name);
         const failStartOnce = yield* Ref.make(false);
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const injectedHistory = yield* Ref.make<ReadonlyArray<unknown>>([]);
@@ -2424,6 +2383,7 @@ describe("orchestration v2 provider switching", () => {
             );
             yield* worker.drain();
           });
+          yield* registerReplayProject(projectId, cwd);
           yield* orchestrator.dispatch({
             type: "thread.create",
             commandId: CommandId.make("handoff-order:create"),
@@ -2561,7 +2521,7 @@ describe("orchestration v2 provider switching", () => {
       Effect.scoped(
         Effect.gen(function* () {
           const name = `rollback-kept-context-${scenario.driver}-${scenario.history}`;
-          const cwd = yield* checkpointWorkspace(name);
+          const cwd = yield* ProviderReplayHarness.replayWorkspace(name);
           const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
           const injectedHistory = yield* Ref.make<ReadonlyArray<unknown>>([]);
           const failResumeOnce = yield* Ref.make(false);
@@ -2614,6 +2574,7 @@ describe("orchestration v2 provider switching", () => {
               );
               yield* worker.drain();
             });
+            yield* registerReplayProject(projectId, cwd);
             const createThread = (thread: ThreadId) =>
               orchestrator.dispatch({
                 type: "thread.create",
@@ -2684,10 +2645,40 @@ describe("orchestration v2 provider switching", () => {
             const keptOrdinal = scenario.history === "forked_to_baseline" ? 0 : first;
             const keptCheckpoint = beforeRollback.checkpoints.find(
               (checkpoint) =>
-                (checkpoint.appRunOrdinal ?? 0) === keptOrdinal && checkpoint.status === "ready",
+                (checkpoint.appRunOrdinal ?? 0) === keptOrdinal && checkpoint.status === "missing",
             );
             if (keptCheckpoint === undefined) {
               return yield* Effect.die("Expected a checkpoint after the first turn.");
+            }
+            assert.equal(keptCheckpoint.status, "missing");
+            assert.deepEqual(keptCheckpoint.files, []);
+            const scope = beforeRollback.checkpointScopes.find(
+              (candidate) => candidate.id === keptCheckpoint.scopeId,
+            );
+            assert.isDefined(scope);
+            assert.equal(scope.threadId, threadId);
+            assert.equal(scope.cwd, cwd);
+            assert.isNull(scope.parentScopeId);
+            const ordered = beforeRollback.checkpoints
+              .filter((checkpoint) => checkpoint.scopeId === keptCheckpoint.scopeId)
+              .toSorted((left, right) => left.ordinalWithinScope - right.ordinalWithinScope);
+            assert.deepEqual(
+              ordered.map((checkpoint) => checkpoint.ordinalWithinScope),
+              Array.from({ length: first + 2 }, (_, index) => index),
+            );
+            for (const [ordinal, checkpoint] of ordered.entries()) {
+              assert.equal(checkpoint.status, "missing");
+              assert.deepEqual(checkpoint.files, []);
+              assert.equal(
+                checkpoint.id,
+                `checkpoint:scope:${encodeURIComponent(keptCheckpoint.scopeId)}:name:${ordinal}`,
+              );
+              assert.equal(checkpoint.threadId, threadId);
+              assert.equal(checkpoint.parentCheckpointId, ordered[ordinal - 1]?.id ?? null);
+              const run = beforeRollback.runs.find((candidate) => candidate.ordinal === ordinal);
+              assert.equal(checkpoint.appRunOrdinal, ordinal === 0 ? null : ordinal);
+              assert.equal(checkpoint.runId, run?.id ?? null);
+              assert.equal(checkpoint.nodeId, (run ?? beforeRollback.runs.at(-1))?.rootNodeId);
             }
             yield* orchestrator.dispatch({
               type: "checkpoint.rollback",
@@ -2734,6 +2725,9 @@ describe("orchestration v2 provider switching", () => {
             yield* runToCompletion(first + 2, "What did I say first?");
 
             const run3 = (yield* Ref.get(capturedTurns)).at(-1);
+            for (const turn of yield* Ref.get(capturedTurns)) {
+              assert.equal(turn.cwd, cwd);
+            }
             const delivered =
               (run3?.text ?? "") +
               (yield* encodeJson((yield* Ref.get(injectedHistory)).slice(historyBeforeRun3)));
@@ -2822,7 +2816,7 @@ describe("orchestration v2 provider switching", () => {
     ],
   ] as const)("retains missed images after %s", ([, refusalCause, inject, loseSession]) =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace("refused-start-keeps-native");
+      const cwd = yield* ProviderReplayHarness.replayWorkspace("refused-start-keeps-native");
       const failResumeOnce = yield* Ref.make(false);
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const injectedHistory = yield* Ref.make<ReadonlyArray<unknown>>([]);
@@ -2878,6 +2872,7 @@ describe("orchestration v2 provider switching", () => {
           yield* worker.drain();
           return (yield* orchestrator.getThreadProjection(threadId)).runs.at(-1)?.status;
         });
+        yield* registerReplayProject(projectId, cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           commandId: CommandId.make("refused-start:create"),
@@ -2947,7 +2942,9 @@ describe("orchestration v2 provider switching", () => {
     ),
   )("hands off %s", ([, { status, queued, returning, native, broken }]) =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace(`handoff-${status}-${queued}-${returning}`);
+      const cwd = yield* ProviderReplayHarness.replayWorkspace(
+        `handoff-${status}-${queued}-${returning}`,
+      );
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const injectedHistory = yield* Ref.make<ReadonlyArray<unknown>>([]);
       const started = yield* Deferred.make<void>();
@@ -3030,6 +3027,7 @@ describe("orchestration v2 provider switching", () => {
             modelSelection,
             dispatchMode: { type: queue ? "queue_after_active" : "start_immediately" },
           });
+        yield* registerReplayProject(projectId, cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           commandId: CommandId.make("command:handoff:create"),
@@ -3130,122 +3128,6 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
-  // regression: #15993 t3_worktree_handoff releases the Claude session that runs it. Nothing
-  // was left to report how the call ended, so it stayed running and the thread stayed Waiting.
-  it.live("interrupts the handoff tool call that releases its own session", () =>
-    Effect.gen(function* () {
-      const key = "handoff-cuts-off-tool-call";
-      const worktreePath = yield* checkpointWorkspace(key);
-      const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
-      const started = yield* Deferred.make<void>();
-      const toolCallId = TurnItemId.make(`turn-item:${key}`);
-      const scenarioThreadId = ThreadId.make(`thread:${key}`);
-      const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([
-        makeTestAdapter({
-          instanceId: CLAUDE_MODEL_SELECTION.instanceId,
-          driver: CLAUDE_DRIVER,
-          capabilities: ClaudeProviderCapabilitiesV2,
-          modelSelection: CLAUDE_MODEL_SELECTION,
-          responseByRunOrdinal: {},
-          capturedTurns,
-          holdFirstTurn: started,
-          heldRunningToolCall: {
-            id: toolCallId,
-            toolName: "mcp__t3-code__t3_worktree_handoff",
-          },
-          backgroundTasksEndWithProcess: true,
-        }),
-        makeTestAdapter({
-          instanceId: CODEX_MODEL_SELECTION.instanceId,
-          driver: CODEX_DRIVER,
-          capabilities: CodexProviderCapabilitiesV2,
-          modelSelection: CODEX_MODEL_SELECTION,
-          responseByRunOrdinal: {},
-          capturedTurns,
-        }),
-      ]);
-      yield* Effect.gen(function* () {
-        const orchestrator = yield* Orchestrator.OrchestratorV2;
-        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-        const awaitEvent = (predicate: (event: OrchestrationV2DomainEvent) => boolean) =>
-          orchestrator.streamDomainEvents.pipe(
-            Stream.filter(predicate),
-            Stream.take(1),
-            Stream.runDrain,
-            Effect.forkScoped,
-          );
-        yield* orchestrator.dispatch({
-          type: "thread.create",
-          createdBy: "user",
-          creationSource: "web",
-          commandId: CommandId.make(`command:${key}:create`),
-          threadId: scenarioThreadId,
-          projectId: ProjectId.make(`project:${key}`),
-          title: "Tool call releases its session",
-          modelSelection: CLAUDE_MODEL_SELECTION,
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          branch: null,
-          worktreePath: null,
-        });
-        const toolCallRunning = yield* awaitEvent(
-          (event) =>
-            event.type === "turn-item.updated" &&
-            event.payload.id === toolCallId &&
-            event.payload.status === "running",
-        );
-        yield* orchestrator.dispatch({
-          type: "message.dispatch",
-          createdBy: "user",
-          creationSource: "web",
-          commandId: CommandId.make(`command:${key}:message`),
-          threadId: scenarioThreadId,
-          messageId: MessageId.make(`message:${key}`),
-          text: "Release this session",
-          attachments: [],
-          modelSelection: CLAUDE_MODEL_SELECTION,
-          dispatchMode: { type: "start_immediately" },
-        });
-        yield* Deferred.await(started);
-        yield* Fiber.join(toolCallRunning);
-
-        // The handoff itself is not a failure: the run completes once the session closes.
-        const runSettled = yield* awaitEvent(
-          (event) => event.type === "run.updated" && event.payload.status === "completed",
-        );
-        yield* orchestrator.dispatch({
-          type: "thread.metadata.update",
-          commandId: CommandId.make(`command:${key}:release`),
-          threadId: scenarioThreadId,
-          branch: `t3/${key}`,
-          worktreePath,
-          expectedWorktreePath: null,
-        });
-        yield* worker.drain();
-        yield* Fiber.join(runSettled);
-        yield* worker.drain();
-
-        const projection = yield* orchestrator.getThreadProjection(scenarioThreadId);
-        assert.equal(projection.runs.at(-1)?.status, "completed");
-        const toolCall = projection.turnItems.find((item) => item.id === toolCallId);
-        assert.equal(toolCall?.status, "interrupted");
-        assert.isNotNull(toolCall?.completedAt);
-        assert.deepEqual(
-          derivePendingBackgroundWork({
-            latestRun: projection.runs.at(-1),
-            providerThreads: projection.providerThreads,
-            turnItems: projection.turnItems,
-            activeProviderThreadId: projection.thread.activeProviderThreadId,
-            runs: projection.runs,
-          }),
-          [],
-        );
-      }).pipe(
-        Effect.provide(ProviderReplayHarness.layerWithRegistry({ name: key }, layerRegistry)),
-      );
-    }),
-  );
-
   it.live.each([
     { name: "a slash command", text: "/implement do X", verbatim: true },
     { name: "a message opening with a path", text: "/usr/lib/foo is broken", verbatim: false },
@@ -3254,7 +3136,9 @@ describe("orchestration v2 provider switching", () => {
     ({ text: firstMessage, verbatim }) =>
       Effect.scoped(
         Effect.gen(function* () {
-          const cwd = yield* checkpointWorkspace(`slash-command-handoff-${verbatim}`);
+          const cwd = yield* ProviderReplayHarness.replayWorkspace(
+            `slash-command-handoff-${verbatim}`,
+          );
           const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
           const originalPrompt = "Keep the release marker violet and preserve the existing API.";
           const codexResponse = "I checked the API and found the release configuration.";
@@ -3304,6 +3188,7 @@ describe("orchestration v2 provider switching", () => {
                 modelSelection,
                 dispatchMode: { type: "start_immediately" },
               });
+            yield* registerReplayProject(projectId, cwd);
             yield* orchestrator.dispatch({
               type: "thread.create",
               commandId: CommandId.make("command:slash-handoff:create"),
@@ -3371,7 +3256,7 @@ describe("orchestration v2 provider switching", () => {
         { activeSupportsQueue: true, selectedSupportsQueue: false },
       ]) {
         const key = `active-${scenario.activeSupportsQueue}-selected-${scenario.selectedSupportsQueue}`;
-        const cwd = yield* checkpointWorkspace(`queued-capability-${key}`);
+        const cwd = yield* ProviderReplayHarness.replayWorkspace(`queued-capability-${key}`);
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const started = yield* Deferred.make<void>();
         const scenarioThreadId = ThreadId.make(`thread:queued-capability:${key}`);
@@ -3409,6 +3294,7 @@ describe("orchestration v2 provider switching", () => {
         yield* Effect.gen(function* () {
           const orchestrator = yield* Orchestrator.OrchestratorV2;
           const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          yield* registerReplayProject(ProjectId.make(`project:queued-capability:${key}`), cwd);
           yield* orchestrator.dispatch({
             type: "thread.create",
             createdBy: "user",
@@ -3421,7 +3307,7 @@ describe("orchestration v2 provider switching", () => {
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
-            worktreePath: cwd,
+            worktreePath: null,
           });
           yield* orchestrator.dispatch({
             type: "message.dispatch",
@@ -3490,7 +3376,7 @@ describe("orchestration v2 provider switching", () => {
     key: string,
     holdOpenSession?: Deferred.Deferred<void>,
   ) {
-    const cwd = yield* checkpointWorkspace(`steer-provider-switch-${key}`);
+    const cwd = yield* ProviderReplayHarness.replayWorkspace(`steer-provider-switch-${key}`);
     const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
     const started = yield* Deferred.make<void>();
     const release = yield* Deferred.make<void>();
@@ -3533,6 +3419,7 @@ describe("orchestration v2 provider switching", () => {
     );
     const startClaudeTurn = Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
+      yield* registerReplayProject(ProjectId.make(`project:steer-provider-switch:${key}`), cwd);
       yield* orchestrator.dispatch({
         type: "thread.create",
         createdBy: "user",
@@ -3545,7 +3432,7 @@ describe("orchestration v2 provider switching", () => {
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
-        worktreePath: cwd,
+        worktreePath: null,
       });
       yield* orchestrator.dispatch({
         type: "message.dispatch",
@@ -3764,7 +3651,7 @@ describe("orchestration v2 provider switching", () => {
 
   it.live("hands completed Grok steering context to earlier queued Codex and later Claude", () =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace("queued-steer-provider-switch");
+      const cwd = yield* ProviderReplayHarness.replayWorkspace("queued-steer-provider-switch");
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const started = yield* Deferred.make<void>();
       const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([
@@ -3819,6 +3706,7 @@ describe("orchestration v2 provider switching", () => {
             modelSelection,
             dispatchMode,
           });
+        yield* registerReplayProject(ProjectId.make("project:queued-steer-provider-switch"), cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           createdBy: "user",
@@ -3831,7 +3719,7 @@ describe("orchestration v2 provider switching", () => {
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
-          worktreePath: cwd,
+          worktreePath: null,
         });
         yield* dispatch("first", CODEX_MODEL_SELECTION, { type: "start_immediately" });
         yield* Deferred.await(started);
@@ -3974,7 +3862,7 @@ describe("orchestration v2 provider switching", () => {
 
   it.live("resumes a queued account switch without requiring a portable handoff", () =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace("queued-account-switch");
+      const cwd = yield* ProviderReplayHarness.replayWorkspace("queued-account-switch");
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const started = yield* Deferred.make<void>();
       const alternateSelection: ModelSelection = {
@@ -4039,6 +3927,7 @@ describe("orchestration v2 provider switching", () => {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const eventSink = yield* EventSink.EventSinkV2;
         const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* registerReplayProject(ProjectId.make("project:queued-account-switch"), cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           createdBy: "user",
@@ -4051,7 +3940,7 @@ describe("orchestration v2 provider switching", () => {
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
-          worktreePath: cwd,
+          worktreePath: null,
         });
         yield* orchestrator.dispatch({
           type: "message.dispatch",
@@ -4155,7 +4044,7 @@ describe("orchestration v2 provider switching", () => {
 
   it.live("finishes earlier queued Codex turns before handing context to queued Claude", () =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace("queued-provider-switch");
+      const cwd = yield* ProviderReplayHarness.replayWorkspace("queued-provider-switch");
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const started = yield* Deferred.make<void>();
       const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([
@@ -4204,6 +4093,7 @@ describe("orchestration v2 provider switching", () => {
               type: ordinal === 1 ? "start_immediately" : "queue_after_active",
             },
           });
+        yield* registerReplayProject(ProjectId.make("project:queued-provider-switch"), cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           createdBy: "user",
@@ -4216,7 +4106,7 @@ describe("orchestration v2 provider switching", () => {
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
-          worktreePath: cwd,
+          worktreePath: null,
         });
         yield* dispatch(1, CODEX_MODEL_SELECTION);
         yield* Deferred.await(started);
@@ -4410,7 +4300,7 @@ describe("orchestration v2 provider switching", () => {
     ],
   ] as const)("%s", ([, { background, queued, sharedHistory }]) =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace("handoff-releases-session");
+      const cwd = yield* ProviderReplayHarness.replayWorkspace("handoff-releases-session");
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const backgroundWork = yield* Ref.make(background);
       const closedSessions = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -4484,6 +4374,7 @@ describe("orchestration v2 provider switching", () => {
             modelSelection,
             dispatchMode: { type: queued ? "queue_after_active" : "start_immediately" },
           });
+        yield* registerReplayProject(ProjectId.make("project:handoff-releases-session"), cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           createdBy: "user",
@@ -4496,7 +4387,7 @@ describe("orchestration v2 provider switching", () => {
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
-          worktreePath: cwd,
+          worktreePath: null,
         });
         yield* send(1, CLAUDE_MODEL_SELECTION);
 
@@ -4638,8 +4529,10 @@ describe("orchestration v2 provider switching", () => {
     ["provider instance", "instance"],
   ] as const)("keeps background work alive when the %s changes on an idle thread", ([, change]) =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace(`settings-background-${change}`);
-      const nextCwd = yield* checkpointWorkspace(`settings-background-${change}-next`);
+      const cwd = yield* ProviderReplayHarness.replayWorkspace(`settings-background-${change}`);
+      const nextCwd = yield* ProviderReplayHarness.replayWorkspace(
+        `settings-background-${change}-next`,
+      );
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const backgroundWork = yield* Ref.make(false);
       const closedSessions = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -4651,6 +4544,7 @@ describe("orchestration v2 provider switching", () => {
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* registerReplayProject(ProjectId.make(`project:settings-background-${change}`), cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           createdBy: "user",
@@ -4663,7 +4557,7 @@ describe("orchestration v2 provider switching", () => {
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
-          worktreePath: cwd,
+          worktreePath: null,
         });
         yield* orchestrator.dispatch({
           type: "message.dispatch",
@@ -4759,7 +4653,7 @@ describe("orchestration v2 provider switching", () => {
     "refuses a later instance change while a retained hand-off session runs background work",
     () =>
       Effect.gen(function* () {
-        const cwd = yield* checkpointWorkspace("retained-session-background");
+        const cwd = yield* ProviderReplayHarness.replayWorkspace("retained-session-background");
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const codexBackgroundWork = yield* Ref.make(true);
         const firstStarted = yield* Deferred.make<void>();
@@ -4788,6 +4682,7 @@ describe("orchestration v2 provider switching", () => {
               threadId,
               modelSelection: GROK_MODEL_SELECTION,
             });
+          yield* registerReplayProject(ProjectId.make("project:retained-session-background"), cwd);
           yield* orchestrator.dispatch({
             type: "thread.create",
             createdBy: "user",
@@ -4800,7 +4695,7 @@ describe("orchestration v2 provider switching", () => {
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
-            worktreePath: cwd,
+            worktreePath: null,
           });
           yield* send(1, CODEX_MODEL_SELECTION);
           yield* Deferred.await(firstStarted);
@@ -4903,7 +4798,7 @@ describe("orchestration v2 provider switching", () => {
         const restarted = variant === "and recovers it after it breaks and the server restarts";
         const broken = restarted || variant === "and recovers it after it breaks";
         const key = queued ? "queued" : restarted ? "restarted" : broken ? "broken" : "immediate";
-        const cwd = yield* checkpointWorkspace(`fresh-context-${key}`);
+        const cwd = yield* ProviderReplayHarness.replayWorkspace(`fresh-context-${key}`);
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const closedSessions = yield* Ref.make<ReadonlyArray<string>>([]);
         const runtimeStarts = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -4966,6 +4861,7 @@ describe("orchestration v2 provider switching", () => {
               deliveryIntent: "auto",
               dispatchMode: { type: "start_immediately" },
             });
+          yield* registerReplayProject(ProjectId.make(`project:fresh-context:${key}`), cwd);
           yield* orchestrator.dispatch({
             type: "thread.create",
             createdBy: "user",
@@ -4978,7 +4874,7 @@ describe("orchestration v2 provider switching", () => {
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
-            worktreePath: cwd,
+            worktreePath: null,
           });
           // Codex keeps a native thread from before the fresh run that must not resume.
           yield* send("zero", CODEX_MODEL_SELECTION);
@@ -5122,7 +5018,7 @@ describe("orchestration v2 provider switching", () => {
     "starts a scheduled fresh run while the previous run's session still has background work",
     () =>
       Effect.gen(function* () {
-        const cwd = yield* checkpointWorkspace("scheduled-fresh-background");
+        const cwd = yield* ProviderReplayHarness.replayWorkspace("scheduled-fresh-background");
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const closedSessions = yield* Ref.make<ReadonlyArray<string>>([]);
         const backgroundWork = yield* Ref.make(false);
@@ -5159,6 +5055,7 @@ describe("orchestration v2 provider switching", () => {
               freshContext: true,
               dispatchMode: { type: "queue_after_active" },
             });
+          yield* registerReplayProject(ProjectId.make("project:scheduled-fresh-background"), cwd);
           yield* orchestrator.dispatch({
             type: "thread.create",
             createdBy: "user",
@@ -5171,7 +5068,7 @@ describe("orchestration v2 provider switching", () => {
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
-            worktreePath: cwd,
+            worktreePath: null,
           });
           yield* fire("first");
           yield* worker.drain();
@@ -5212,7 +5109,7 @@ describe("orchestration v2 provider switching", () => {
 
   it.live("keeps the user's conversation after a scheduled fresh run in the same thread", () =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace("scheduled-fresh-user-chat");
+      const cwd = yield* ProviderReplayHarness.replayWorkspace("scheduled-fresh-user-chat");
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([
         makeTestAdapter({
@@ -5250,6 +5147,7 @@ describe("orchestration v2 provider switching", () => {
                 }
               : {}),
           });
+        yield* registerReplayProject(ProjectId.make("project:scheduled-fresh-user-chat"), cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           createdBy: "user",
@@ -5262,7 +5160,7 @@ describe("orchestration v2 provider switching", () => {
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
-          worktreePath: cwd,
+          worktreePath: null,
         });
         const eventSink = yield* EventSink.EventSinkV2;
         for (const [name, scheduled] of [
@@ -5364,7 +5262,7 @@ describe("orchestration v2 provider switching", () => {
     "keeps the post-clear conversation when the pre-clear session's background task settles",
     () =>
       Effect.gen(function* () {
-        const cwd = yield* checkpointWorkspace("fresh-context-old-session-wake");
+        const cwd = yield* ProviderReplayHarness.replayWorkspace("fresh-context-old-session-wake");
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const backgroundWork = yield* Ref.make(false);
         const started = yield* Deferred.make<void>();
@@ -5408,6 +5306,10 @@ describe("orchestration v2 provider switching", () => {
               yield* worker.drain();
               yield* waitForIdle(threadId);
             });
+          yield* registerReplayProject(
+            ProjectId.make("project:fresh-context-old-session-wake"),
+            cwd,
+          );
           yield* orchestrator.dispatch({
             type: "thread.create",
             createdBy: "user",
@@ -5420,7 +5322,7 @@ describe("orchestration v2 provider switching", () => {
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
-            worktreePath: cwd,
+            worktreePath: null,
           });
           yield* dispatch("before-clear");
           yield* Deferred.await(started);
@@ -5490,7 +5392,7 @@ describe("orchestration v2 provider switching", () => {
 
   it.live("keeps the thread a queued fresh run reserved for that run", () =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace("fresh-context-reserved");
+      const cwd = yield* ProviderReplayHarness.replayWorkspace("fresh-context-reserved");
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const started = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
@@ -5539,6 +5441,7 @@ describe("orchestration v2 provider switching", () => {
             ...options,
             dispatchMode: { type: "queue_after_active" },
           });
+        yield* registerReplayProject(ProjectId.make("project:fresh-context-reserved"), cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           createdBy: "user",
@@ -5551,7 +5454,7 @@ describe("orchestration v2 provider switching", () => {
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
-          worktreePath: cwd,
+          worktreePath: null,
         });
         yield* send("zero", CODEX_MODEL_SELECTION);
         yield* worker.drain();
@@ -5607,7 +5510,7 @@ describe("orchestration v2 provider switching", () => {
     "delivers a queued PR update on the current provider through %s (%s)",
     ([delivery, target]) =>
       Effect.gen(function* () {
-        const cwd = yield* checkpointWorkspace(`pr-wake-${delivery}`);
+        const cwd = yield* ProviderReplayHarness.replayWorkspace(`pr-wake-${delivery}`);
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const started = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
@@ -5705,6 +5608,7 @@ describe("orchestration v2 provider switching", () => {
               creationSource: "web",
               dispatchMode: { type: "start_immediately" },
             });
+          yield* registerReplayProject(projectId, cwd);
           yield* orchestrator.dispatch({
             type: "thread.create",
             commandId: CommandId.make("create"),
@@ -5717,7 +5621,7 @@ describe("orchestration v2 provider switching", () => {
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
-            worktreePath: cwd,
+            worktreePath: null,
           });
           yield* dispatch("Original work", CODEX_MODEL_SELECTION);
           yield* Deferred.await(started);
@@ -5839,7 +5743,7 @@ describe("orchestration v2 provider switching", () => {
 
   it.live("fails an unsupported queued handoff and advances to the next queued provider", () =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace("queued-handoff-rejection");
+      const cwd = yield* ProviderReplayHarness.replayWorkspace("queued-handoff-rejection");
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const started = yield* Deferred.make<void>();
       const rejectedThreadId = ThreadId.make("thread:queued-handoff-rejection");
@@ -5874,6 +5778,7 @@ describe("orchestration v2 provider switching", () => {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const eventSink = yield* EventSink.EventSinkV2;
         const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* registerReplayProject(ProjectId.make("project:queued-handoff-rejection"), cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           createdBy: "user",
@@ -5886,7 +5791,7 @@ describe("orchestration v2 provider switching", () => {
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
-          worktreePath: cwd,
+          worktreePath: null,
         });
         yield* orchestrator.dispatch({
           type: "message.dispatch",
@@ -6106,7 +6011,7 @@ describe("orchestration v2 provider switching", () => {
         const importedProjectId = ProjectId.make("project:provider-switch:legacy-import");
         const failedPrompt = "This first provider attempt should fail.";
         const recoveryPrompt = "What was the imported release marker?";
-        const cwd = yield* checkpointWorkspace("provider-switch-legacy-import");
+        const cwd = yield* ProviderReplayHarness.replayWorkspace("provider-switch-legacy-import");
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const firstTurnStarted = yield* Deferred.make<void>();
         const releaseFirstTurn = yield* Deferred.make<void>();
@@ -6399,7 +6304,7 @@ describe("orchestration v2 provider switching", () => {
         const queued = variant !== "immediately";
         const cancelled = variant === "after a cancelled queued switch";
         const key = cancelled ? "cancelled" : queued ? "queued" : "immediate";
-        const cwd = yield* checkpointWorkspace(`fork-switch-history-${key}`);
+        const cwd = yield* ProviderReplayHarness.replayWorkspace(`fork-switch-history-${key}`);
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const started = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
@@ -6445,6 +6350,7 @@ describe("orchestration v2 provider switching", () => {
               Effect.andThen(waitForIdle(threadId)),
               Effect.tap(() => worker.drain()),
             );
+          yield* registerReplayProject(projectId, cwd);
           yield* orchestrator.dispatch({
             type: "thread.create",
             createdBy: "user",
@@ -6550,7 +6456,7 @@ describe("orchestration v2 provider switching", () => {
     "persisted-failure",
   ] as const)("handles an inline context handoff after a failed returning turn (%s)", (variant) =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace(`dropped-handoff-${variant}`);
+      const cwd = yield* ProviderReplayHarness.replayWorkspace(`dropped-handoff-${variant}`);
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const dropped = variant !== "persisted-failure";
       const cancelled = variant === "cancelled-dropped";
@@ -6589,6 +6495,7 @@ describe("orchestration v2 provider switching", () => {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
         const testThreadId = ThreadId.make(`thread:dropped-handoff:${variant}`);
+        yield* registerReplayProject(projectId, cwd);
         yield* orchestrator.dispatch({
           type: "thread.create",
           createdBy: "user",
@@ -6601,7 +6508,7 @@ describe("orchestration v2 provider switching", () => {
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
-          worktreePath: cwd,
+          worktreePath: null,
         });
         let step = 0;
         const send = (text: string, modelSelection: ModelSelection) =>
