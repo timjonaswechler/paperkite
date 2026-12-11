@@ -1,0 +1,344 @@
+import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
+import { DEFAULT_SERVER_SETTINGS, type ModelSelection } from "@t3tools/contracts/single-server";
+import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
+import { useNavigate } from "@tanstack/react-router";
+import { T, useGT, useMessages } from "gt-react";
+import { getCustomModelOptionsByInstance } from "../../modelSelection";
+import { providerInstanceEntriesFor } from "../../providerInstances";
+import { useServerProviders } from "../../state/environments";
+import { usePrimaryManagedPolicy as useManagedPolicy } from "../../state/managedPolicy";
+
+import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
+import { TraitsPicker } from "../chat/TraitsPicker";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { toastManager } from "../ui/toast";
+import { resolveDefaultModelSettingsPresentation } from "./ProjectDefaultsSettings.logic";
+import type { ProjectSettingsCategory } from "./ProjectSettingsPanel";
+
+import {
+  SettingResetButton,
+  SETTINGS_PICKER_TRIGGER_CLASSNAME,
+  SettingsRow,
+  SettingsSection,
+} from "./settingsLayout";
+import { useSettingsScope } from "./SettingsScopeContext";
+import { useSearchableSetting } from "./settingsSearch";
+import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
+import {
+  useScopedSettings,
+  useScopedSettingsMixed,
+  useScopedSettingSource,
+  useUpdateScopedSettings,
+} from "./useScopedSettings";
+export function ProjectDefaultsSettings({ category }: { category: ProjectSettingsCategory }) {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const m = useMessages();
+  const { scope, target, connected } = useSettingsScope();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const navigate = useNavigate();
+  const providers = useServerProviders();
+  const policy = useManagedPolicy();
+  const entries = providerInstanceEntriesFor(providers, settings, target?.projectId ?? null);
+  const presentation = resolveDefaultModelSettingsPresentation(
+    {
+      entries,
+      providers,
+      settings,
+      projectId: target?.projectId ?? null,
+    },
+    m,
+  );
+  const selection = presentation.selection;
+  const modelOptions = getCustomModelOptionsByInstance(
+    settings,
+    providers,
+    selection?.instanceId,
+    selection?.model,
+  );
+  const activeEntry = entries.find((entry) => entry.instanceId === selection?.instanceId);
+  const mixedModel = false;
+  const automaticModel = settings.defaultModelSelection === null;
+  const mixedFallback = useScopedSettingsMixed(["fallbackModelSelection"]);
+  const fallbackSelection = settings.fallbackModelSelection ?? selection;
+  const fallbackEntry = entries.find((entry) => entry.instanceId === fallbackSelection?.instanceId);
+  const fallbackModelOptions = getCustomModelOptionsByInstance(
+    settings,
+    providers,
+    fallbackSelection?.instanceId,
+    fallbackSelection?.model,
+  );
+  const mixedPermissions = useScopedSettingsMixed(["defaultRuntimeMode"]);
+  const PermissionIcon = runtimeModeConfig[settings.defaultRuntimeMode].icon;
+  const modelSource = useScopedSettingSource(["defaultModelSelection"]);
+  const isProjectScope = scope.kind === "project";
+  const unavailable = !connected;
+  const modelDisabledReason = useScopedModelDisabledReason(settings, entries);
+  const effortDisabledReason = selection
+    ? modelDisabledReason(selection.instanceId, selection.model)
+    : null;
+  const setModel = (value: ModelSelection | null) => {
+    const reason = value ? modelDisabledReason(value.instanceId, value.model) : null;
+    if (reason) {
+      toastManager.add({
+        type: "error",
+        title: gt("Default model not saved"),
+        description: reason,
+      });
+      return;
+    }
+    updateSettings({ defaultModelSelection: value });
+  };
+  const modelRow = (
+    <SettingsRow
+      serverScoped
+      settingKeys={["defaultModelSelection"]}
+      mixed={mixedModel}
+      id="default-model"
+      title={gt("Model")}
+      description={
+        isProjectScope
+          ? gt("Model for new threads in this project.")
+          : !unavailable && modelSource !== "project" && automaticModel
+            ? gt("Default model for new threads, selected automatically. Projects can override it.")
+            : gt("Default model for new threads. Projects can override it.")
+      }
+      status={
+        mixedModel
+          ? automaticModel
+            ? gt(
+                "Automatic defaults differ. Select one environment or choose a shared model to edit effort.",
+              )
+            : gt("Defaults differ. Select one environment or choose a shared model to edit effort.")
+          : (presentation.providerNote ?? effortDisabledReason)
+      }
+      resetAction={
+        settings.defaultModelSelection !== null ? (
+          <SettingResetButton
+            ariaLabel={gt("Reset default model to default")}
+            onClick={() => setModel(null)}
+          />
+        ) : null
+      }
+      control={
+        selection ? (
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+            <ProviderModelPicker
+              activeInstanceId={selection.instanceId}
+              model={selection.model}
+              lockedProvider={null}
+              instanceEntries={entries}
+              modelOptionsByInstance={modelOptions}
+              triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+              {...(mixedModel
+                ? {
+                    triggerLabel: automaticModel
+                      ? gt("Automatic (mixed)")
+                      : gt("Mixed", { $context: "values differ across targets" }),
+                  }
+                : {})}
+              getModelDisabledReason={modelDisabledReason}
+              onOpenProviderSetup={(instanceId) => {
+                void navigate({
+                  to: "/settings/providers",
+                  search: { instanceId },
+                });
+              }}
+              onInstanceModelChange={(instanceId, model) =>
+                setModel(pickModelSelection(mixedModel ? null : selection, instanceId, model))
+              }
+            />
+            {!mixedModel && !presentation.providerNote && !effortDisabledReason && activeEntry ? (
+              <TraitsPicker
+                provider={activeEntry.driverKind}
+                models={activeEntry.models}
+                model={selection.model}
+                modelOptions={selection.options ?? []}
+                allowPromptInjectedEffort={false}
+                triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                onModelOptionsChange={(options) =>
+                  setModel(createModelSelection(selection.instanceId, selection.model, options))
+                }
+              />
+            ) : null}
+          </div>
+        ) : (
+          <span className="text-sm text-muted-foreground">
+            {mixedModel
+              ? gt("Mixed", { $context: "values differ across targets" })
+              : gt("No providers available")}
+          </span>
+        )
+      }
+    />
+  );
+  const fallbackRow = !isProjectScope ? (
+    <SettingsRow
+      serverScoped
+      settingKeys={["fallbackModelSelection"]}
+      mixed={mixedFallback}
+      {...searchableSetting("fallback-model")}
+      description={gt("Used for new threads when the default model's provider is out of usage.")}
+      resetAction={
+        mixedFallback || settings.fallbackModelSelection !== null ? (
+          <SettingResetButton
+            ariaLabel={gt("Reset fallback model to default")}
+            onClick={() => updateSettings({ fallbackModelSelection: null })}
+          />
+        ) : null
+      }
+      control={
+        fallbackSelection ? (
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+            <ProviderModelPicker
+              activeInstanceId={fallbackSelection.instanceId}
+              model={fallbackSelection.model}
+              lockedProvider={null}
+              instanceEntries={entries}
+              modelOptionsByInstance={fallbackModelOptions}
+              triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+              triggerAriaLabel={gt("Fallback model")}
+              {...(mixedFallback
+                ? { triggerLabel: gt("Mixed", { $context: "values differ across targets" }) }
+                : settings.fallbackModelSelection === null
+                  ? { triggerLabel: gt("None", { $context: "no fallback model" }) }
+                  : {})}
+              getModelDisabledReason={modelDisabledReason}
+              onInstanceModelChange={(instanceId, model) => {
+                const reason = modelDisabledReason(instanceId, model);
+                if (reason) {
+                  toastManager.add({
+                    type: "error",
+                    title: gt("Fallback model not saved"),
+                    description: reason,
+                  });
+                  return;
+                }
+                updateSettings({
+                  fallbackModelSelection: pickModelSelection(
+                    mixedFallback ? null : settings.fallbackModelSelection,
+                    instanceId,
+                    model,
+                  ),
+                });
+              }}
+            />
+            {settings.fallbackModelSelection !== null && fallbackEntry && !mixedFallback ? (
+              <TraitsPicker
+                provider={fallbackEntry.driverKind}
+                models={fallbackEntry.models}
+                model={fallbackSelection.model}
+                modelOptions={fallbackSelection.options ?? []}
+                allowPromptInjectedEffort={false}
+                triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                onModelOptionsChange={(options) =>
+                  updateSettings({
+                    fallbackModelSelection: createModelSelection(
+                      fallbackSelection.instanceId,
+                      fallbackSelection.model,
+                      options,
+                    ),
+                  })
+                }
+              />
+            ) : null}
+          </div>
+        ) : (
+          <span className="text-sm text-muted-foreground">
+            <T>No providers available</T>
+          </span>
+        )
+      }
+    />
+  ) : null;
+  return (
+    <SettingsSection
+      id={category === "source-control" ? "source-control-defaults" : "project-defaults"}
+      title={category === "source-control" ? gt("Repositories") : gt("New threads")}
+    >
+      {category === "project" ? (
+        <>
+          {modelRow}
+          {fallbackRow}
+        </>
+      ) : category === "general" ? (
+        <>
+          {modelRow}
+          {fallbackRow}
+          <SettingsRow
+            serverScoped
+            settingKeys={["defaultRuntimeMode"]}
+            mixed={mixedPermissions}
+            {...searchableSetting("default-permissions")}
+            description={
+              isProjectScope
+                ? gt("Permissions for new threads in this project.")
+                : gt("Default permissions for new threads. Projects can override them.")
+            }
+            resetAction={
+              settings.defaultRuntimeMode !== DEFAULT_SERVER_SETTINGS.defaultRuntimeMode ? (
+                <SettingResetButton
+                  ariaLabel={gt("Reset default permissions to default")}
+                  onClick={() =>
+                    updateSettings({
+                      defaultRuntimeMode: DEFAULT_SERVER_SETTINGS.defaultRuntimeMode,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Select
+                value={mixedPermissions ? null : settings.defaultRuntimeMode}
+                onValueChange={(value) => {
+                  if (value) updateSettings({ defaultRuntimeMode: value });
+                }}
+              >
+                <SelectTrigger size="sm" aria-label={gt("Default permissions")}>
+                  {!mixedPermissions && (
+                    <PermissionIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                  )}
+                  <SelectValue>
+                    {mixedPermissions
+                      ? gt("Mixed", { $context: "values differ across targets" })
+                      : m(runtimeModeConfig[settings.defaultRuntimeMode].label)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  {runtimeModeOptions.map((mode) => {
+                    const option = runtimeModeConfig[mode];
+                    const Icon = option.icon;
+                    const managedReason = managedRuntimeModeDenial(policy, mode, m);
+                    return (
+                      <SelectItem
+                        key={mode}
+                        value={mode}
+                        disabled={managedReason !== undefined}
+                        className="min-w-64"
+                      >
+                        <div className="grid gap-0.5">
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                            {m(option.label)}
+                          </span>
+                          <span className="text-xs leading-4 text-muted-foreground">
+                            {managedReason ?? m(option.description)}
+                          </span>
+                        </div>
+                      </SelectItem>
+                    );
+                  })}
+                </SelectPopup>
+              </Select>
+            }
+          />
+        </>
+      ) : null}
+    </SettingsSection>
+  );
+}
+export function WorktreeSubmodulesRow() {
+  return null;
+}

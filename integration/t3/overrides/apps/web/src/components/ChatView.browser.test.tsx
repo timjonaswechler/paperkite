@@ -1,0 +1,1272 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { projectRef, threadRef } from "@t3tools/client-runtime/single-server/references";
+import type { CDPSession } from "vite-plus/test/browser-playwright";
+import * as Schema from "effect/Schema";
+import {
+  ComposerContextId,
+  CheckpointId,
+  CheckpointScopeId,
+  CheckpointRef,
+  NodeId,
+  ProviderThreadId,
+  ProviderSessionId,
+  ProviderInstanceId,
+  ProviderDriverKind,
+  OrchestrationV2ThreadLaunchError,
+  type ThreadContextRecord,
+  OrchestrationV2ThreadShell,
+  ORCHESTRATION_V2_WS_METHODS,
+  RunId,
+  ThreadId,
+  WS_METHODS,
+} from "@t3tools/contracts/single-server";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import {
+  compileResolvedKeybindingsConfig,
+  mergeWithDefaultKeybindings,
+} from "@t3tools/shared/keybindings";
+import * as Effect from "effect/Effect";
+import { expect, it, vi } from "vite-plus/test";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
+
+import { AppRoot } from "~/AppRoot";
+// The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
+// takes 6-11s; importing it here keeps that out of the test's timeout.
+import "~/components/ChatView";
+import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import stylesheet from "~/index.css?inline";
+import { COMPOSER_CONTEXT_CLIPBOARD_MIME } from "@t3tools/shared/single-server/composerContextClipboard";
+import { startWorkspaceFocus } from "~/lib/workspaceFocus";
+import { usePromptStashStore } from "~/promptStashStore";
+import { selectSelectedRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
+import { getRouter } from "~/router";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { threadDetails } from "~/state/threads";
+import {
+  PROJECT_ID,
+  answerAssetUrls,
+  answerRpc,
+  assistantItem,
+  dispatchedCommands,
+  emitThreadEvent,
+  hasPendingAssetUrl,
+  installFakeServer,
+  shellOf,
+  type FakeThread,
+  type RpcHandler,
+  rejectPendingCommand,
+  threadWithHistory,
+  threadWithQuestion,
+} from "../../test/fakeServer";
+import { act, fakeTimers } from "../../test/render";
+import { renderWithNetwork as render } from "../../test/w02NetworkRender";
+
+const decodeThreadShell = Schema.decodeUnknownSync(OrchestrationV2ThreadShell);
+
+async function installStyles(): Promise<Disposable> {
+  await page.viewport(1400, 900);
+  usePromptStashStore.setState({ entries: [] });
+  const style = document.createElement("style");
+  style.textContent = stylesheet;
+  document.head.append(style);
+  return { [Symbol.dispose]: () => style.remove() };
+}
+
+const PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  ),
+  (char) => char.charCodeAt(0),
+);
+
+/** Accepts every attachment upload without sending its bytes, until disposed. */
+function acceptAttachmentUploads(): Disposable {
+  const mint = answerRpc(WS_METHODS.attachmentsCreateUploadUrl, () =>
+    Effect.succeed({ attachmentId: "upload-1", relativeUrl: "/upload", expiresAt: 0 }),
+  );
+  // Sending verifies each ready upload still exists on the server.
+  const verify = answerRpc(WS_METHODS.assetsCreateUrl, () =>
+    Effect.succeed({ relativeUrl: "/upload-1", expiresAt: 0 }),
+  );
+  const status = vi.spyOn(XMLHttpRequest.prototype, "status", "get").mockReturnValue(200);
+  const send = vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (
+    this: XMLHttpRequest,
+  ) {
+    queueMicrotask(() => this.dispatchEvent(new ProgressEvent("load")));
+  });
+  return {
+    [Symbol.dispose]: () => {
+      send.mockRestore();
+      status.mockRestore();
+      mint[Symbol.dispose]();
+      verify[Symbol.dispose]();
+    },
+  };
+}
+
+// One input event, where typing a key at a time takes seconds on a loaded CI runner.
+const browserCdp = (): CDPSession => cdp();
+const insertText = (text: string) => browserCdp().send("Input.insertText", { text });
+
+/** Holds a genuine launch request until released, then supplies its declared outcome. */
+type Launch = RpcHandler<typeof ORCHESTRATION_V2_WS_METHODS.launchThread>;
+function holdLaunch(end: Launch) {
+  const held = Promise.withResolvers<void>();
+  const calls: Array<Parameters<Launch>[0]> = [];
+  const answer = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, (input) => {
+    calls.push(input);
+    return Effect.promise(() => held.promise).pipe(Effect.andThen(end(input)));
+  });
+  return {
+    calls,
+    release: () => held.resolve(),
+    [Symbol.dispose]: () => {
+      held.resolve();
+      answer[Symbol.dispose]();
+    },
+  };
+}
+
+vi.mock(import("~/lib/runtime"), async (original) => {
+  const actual = await original();
+  const Layer = await import("effect/Layer");
+  const { FetchHttpClient } = await import("effect/http");
+  return {
+    ...actual,
+    layer: Layer.merge(
+      actual.layer,
+      Layer.succeed(FetchHttpClient.Fetch, (input, init) => globalThis.fetch(input, init)),
+    ),
+  };
+});
+
+// The product connection, authorization and state machinery stay real above this session boundary.
+vi.mock(import("@t3tools/client-runtime/single-server/session"), async (original) => {
+  const [actual, { fakeSessionFactory }, Layer] = await Promise.all([
+    original(),
+    import("../../test/fakeServer"),
+    import("effect/Layer"),
+  ]);
+  return {
+    ...actual,
+    sessionLayer: () => Layer.succeed(actual.RpcSessionFactory, fakeSessionFactory),
+  };
+});
+
+// Null runs the real compression; a test sets it to hold an image in preparation.
+const compression = vi.hoisted(() => ({ gate: null as Promise<void> | null }));
+vi.mock(import("~/lib/imageCompression"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    prepareImageForAttachment: async (...args) => {
+      await compression.gate;
+      return actual.prepareImageForAttachment(...args);
+    },
+  };
+});
+
+vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
+  ...(await original()),
+  trackRpcRequestSent: () => {},
+}));
+
+it("disabled issue integration does not expose inactive or grouped issue actions", async () => {
+  const first = threadWithHistory("issue-first", 1);
+  const linked = threadWithHistory("issue-linked", 1);
+  const grouped = threadWithHistory("issue-grouped", 1);
+  const issue = {
+    projectId: PROJECT_ID,
+    tracker: "linear",
+    host: "linear.app",
+    scope: "WEB",
+    key: "WEB-123",
+    displayKey: "WEB-123",
+    title: "Add keyboard support",
+    url: "https://linear.app/example/issue/WEB-123/add-keyboard-support",
+    source: "manual",
+    linkedAt: "2026-01-01T00:00:00.000Z",
+  };
+  const completed = { ...issue, key: "WEB-124", displayKey: "WEB-124", title: "Keep tabs visible" };
+  using _style = await installStyles();
+  const linkedShell = decodeThreadShell({
+    ...shellOf(linked),
+    issues: [issue],
+  });
+  const groupedShell = decodeThreadShell({
+    ...shellOf(grouped),
+    issues: [completed, issue],
+  });
+  await using server = installFakeServer([
+    first,
+    { ...linked, issues: linkedShell.issues },
+    { ...grouped, issues: groupedShell.issues },
+  ]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${first.id}`] }));
+  await router.load();
+  // AppRoot supplies its own router.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText("Answer 0 for issue-first.")).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: `Issue ${issue.displayKey}: ${issue.title}, Open` }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "2 linked issues" }))
+    .not.toBeInTheDocument();
+  await router.navigate({ to: "/threads/$threadId", params: { threadId: linked.id } });
+  await expect.element(page.getByText("Answer 0 for issue-linked.")).toBeVisible();
+  await expect.element(page.getByRole("region", { name: "Linked issues" })).not.toBeInTheDocument();
+  expect(server.unansweredRequests.filter((method) => method.startsWith("issues."))).toEqual([]);
+});
+
+it("a thread context stashed in a draft restores only into the explicitly chosen thread", async () => {
+  const other = threadWithHistory("thread-stash-restore", 1);
+  const asking = threadWithQuestion("thread-stash-question", "Which file should change?");
+  using _style = await installStyles();
+  await using _server = installFakeServer([other, asking]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make("draft-stash-context");
+  const context = {
+    version: 1,
+    kind: "thread",
+    contextId: ComposerContextId.make("thread-stash-reference"),
+    label: other.title,
+    title: other.title,
+    threadId: other.id,
+  } satisfies ThreadContextRecord;
+  const drafts = useComposerDraftStore.getState();
+  drafts.setProjectDraftThreadId(projectRef(PROJECT_ID), draftId, {
+    threadId: ThreadId.make("thread-stash-context"),
+  });
+  drafts.setPrompt(draftId, "Review ");
+  drafts.addThreadContexts(draftId, [context]);
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  // AppRoot supplies its own router.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  const pressStashShortcut = async () => {
+    await userEvent.click(editor);
+    await userEvent.keyboard("{ControlOrMeta>}s{/ControlOrMeta}");
+  };
+  await vi.waitFor(() => expect(editor.element().textContent).toContain("Review"));
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+  await pressStashShortcut();
+  await vi.waitFor(() => expect(usePromptStashStore.getState().entries).toHaveLength(1));
+  await router.navigate({ to: "/threads/$threadId", params: { threadId: asking.id } });
+  await expect.element(page.getByText("Which file should change?")).toBeVisible();
+  expect(usePromptStashStore.getState().entries).toHaveLength(1);
+  expect(
+    useComposerDraftStore.getState().getComposerDraft(threadRef(asking.id))?.threadContexts ?? [],
+  ).toEqual([]);
+  await router.navigate({ to: "/threads/$threadId", params: { threadId: other.id } });
+  await expect.element(page.getByText("Answer 0 for thread-stash-restore.")).toBeVisible();
+  await pressStashShortcut();
+  await vi.waitFor(() => expect(editor.element().textContent).toContain("Review"));
+  expect(
+    useComposerDraftStore.getState().getComposerDraft(threadRef(other.id))?.threadContexts,
+  ).toEqual([context]);
+  expect(useComposerDraftStore.getState().getComposerDraft(draftId)?.threadContexts ?? []).toEqual(
+    [],
+  );
+  const before = useComposerDraftStore.getState().getComposerDraft(threadRef(other.id));
+  const clipboardData = new DataTransfer();
+  clipboardData.setData(
+    COMPOSER_CONTEXT_CLIPBOARD_MIME,
+    JSON.stringify({
+      version: 2,
+      source: {},
+      records: [
+        {
+          version: 1,
+          kind: "environment",
+          contextId: "environment-build",
+          label: "Build box",
+          environmentId: "retired-machine",
+        },
+      ],
+    }),
+  );
+  editor
+    .element()
+    .dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  expect(useComposerDraftStore.getState().getComposerDraft(threadRef(other.id))).toEqual(before);
+});
+
+it("a question and navigation during file validation leave the stash for an explicit restore", async () => {
+  const thread = threadWithHistory("thread-stash-late-question", 1);
+  const asking = threadWithQuestion("thread-stash-late-question", "Which file should change?");
+  const other = threadWithHistory("thread-stash-other", 1);
+  const [request] = asking.runtimeRequests ?? [];
+  const question = asking.items.at(-1);
+  if (!request || !question) throw new Error("Question fixture is incomplete");
+  using _style = await installStyles();
+  await using _server = installFakeServer([thread, other]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  useComposerDraftStore.getState().setPrompt(threadRef(other.id), "Next draft");
+  usePromptStashStore.getState().stashEntry({
+    id: "stash-late-question",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    prompt: "Review notes",
+    attachments: [],
+    files: [
+      {
+        id: "file-notes",
+        name: "notes.txt",
+        mimeType: "text/plain",
+        sizeBytes: 5,
+        attachmentId: "attachment-notes",
+      },
+    ],
+    droppedImageNames: [],
+    records: [],
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${thread.id}`] }));
+  await router.load();
+  // AppRoot supplies its own router.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText("Answer 0 for thread-stash-late-question.")).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: /^Stashed prompts/ }));
+  await userEvent.click(page.getByRole("button", { name: /^Restore stashed prompt/ }));
+  await vi.waitFor(() => expect(hasPendingAssetUrl()).toBe(true));
+  await emitThreadEvent(thread.id, { type: "turn-item.updated", payload: question });
+  await emitThreadEvent(thread.id, { type: "runtime-request.updated", payload: request });
+  await expect.element(page.getByText("Which file should change?")).toBeVisible();
+  await router.navigate({ to: "/threads/$threadId", params: { threadId: other.id } });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toHaveTextContent("Next draft");
+  await act(() => answerAssetUrls());
+  await userEvent.click(page.getByRole("button", { name: /^Stashed prompts/ }));
+  await userEvent.click(page.getByRole("button", { name: /^Restore stashed prompt/ }));
+  await vi.waitFor(() => expect(hasPendingAssetUrl()).toBe(true));
+  await act(() => answerAssetUrls());
+  await vi.waitFor(() => expect(editor.element().textContent).toContain("Review notes"));
+  expect(editor.element().textContent).toContain("Next draft");
+  expect(usePromptStashStore.getState().entries).toEqual([]);
+  expect(
+    useComposerDraftStore.getState().getComposerDraft(threadRef(thread.id))?.prompt ?? "",
+  ).toBe("");
+  expect(
+    useComposerDraftStore.getState().getComposerDraft(threadRef(other.id))?.files,
+  ).toMatchObject([{ name: "notes.txt", uploadedAttachmentId: "attachment-notes" }]);
+});
+
+it("a new draft does not load its reserved thread before the server lists it", async () => {
+  using _style = await installStyles();
+  await using _server = installFakeServer([]);
+  using fetchSpy = vi.spyOn(globalThis, "fetch");
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make("draft-27443");
+  const threadId = ThreadId.make("thread-27443");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(projectRef(PROJECT_ID), draftId, { threadId });
+
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+  // The shell snapshot has arrived once the sidebar lists the project, so the connection is up.
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+
+  const threadRequests = fetchSpy.mock.calls
+    .map(([input]) => String(input instanceof Request ? input.url : input))
+    .filter((url) => url.includes(`/api/orchestration/threads/${threadId}/`));
+  // A 404 here marks the thread deleted, and the view never loads it once the send creates it.
+  expect(threadRequests).toEqual([]);
+});
+
+it("a failed image-only first send of a new thread keeps the new draft", async () => {
+  using _style = await installStyles();
+  await using _server = installFakeServer([]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make("draft-image-only-interrupted");
+  useComposerDraftStore.getState().setProjectDraftThreadId(projectRef(PROJECT_ID), draftId, {
+    threadId: ThreadId.make("thread-image-only-interrupted"),
+  });
+  // A refusal fails at once; an interrupted launch would wait for a reconnect and be resent.
+  using launch = holdLaunch((input) =>
+    Effect.fail(
+      new OrchestrationV2ThreadLaunchError({
+        commandId: input.commandId,
+        projectId: input.projectId,
+        message: "Launch refused.",
+      }),
+    ),
+  );
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  using _uploads = acceptAttachmentUploads();
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  // The send needs the project, which arrives with the shell snapshot.
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+
+  await userEvent.click(editor);
+  const clipboardData = new DataTransfer();
+  clipboardData.items.add(new File([PNG], "shot.png", { type: "image/png" }));
+  editor
+    .element()
+    .dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  await expect.element(page.getByRole("img", { name: "shot.png" })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(launch.calls).toHaveLength(1));
+  await userEvent.keyboard("next draft");
+  await expect.element(editor).toHaveTextContent("next draft");
+  launch.release();
+
+  await expect.element(page.getByText("Message not sent")).toBeVisible();
+  await expect.element(editor).toHaveTextContent("next draft");
+  // With no text there is nothing to copy.
+  expect(page.getByText("Copy message", { exact: true }).query()).toBeNull();
+});
+
+it.each(["new", "existing"] as const)(
+  "Enter while an image compresses shows a cancellable banner, cancels on edit or Esc, and still sends after leaving a %s thread",
+  async (kind) => {
+    const thread = threadWithHistory(`upload-wait-${kind}`, 1);
+    const other = threadWithHistory(`upload-wait-other-${kind}`, 1);
+    using _style = await installStyles();
+    await using _server = installFakeServer(kind === "existing" ? [thread, other] : [other], {
+      acceptCommands: true,
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const draftId = DraftId.make(`draft-upload-wait-${kind}`);
+    if (kind === "new") {
+      useComposerDraftStore.getState().setProjectDraftThreadId(projectRef(PROJECT_ID), draftId, {
+        threadId: thread.id,
+      });
+    }
+    using launch = holdLaunch(() => Effect.interrupt);
+    const router = getRouter(
+      createMemoryHistory({
+        initialEntries: [kind === "new" ? `/draft/${draftId}` : `/threads/${thread.id}`],
+      }),
+    );
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, {
+      // AppRoot brings its own router.
+      router: false,
+    });
+    const compressed = Promise.withResolvers<void>();
+    compression.gate = compressed.promise;
+    using _compression = { [Symbol.dispose]: () => (compression.gate = null) };
+    using _uploads = acceptAttachmentUploads();
+    const editor = page.getByTestId("composer-editor");
+    await expect.element(editor).toBeVisible();
+    await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+
+    await userEvent.click(editor);
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([PNG], "shot.png", { type: "image/png" }));
+    editor
+      .element()
+      .dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+      );
+
+    // Enter arms the send and shows the banner plus a disabled spinner button.
+    await userEvent.keyboard("check image{Enter}");
+    await expect.element(page.getByText("Sending once image is ready")).toBeVisible();
+    const waitingButton = page.getByRole("button", { name: "Sending when ready", exact: true });
+    await expect.element(waitingButton).toBeDisabled();
+    await expect.element(waitingButton).toHaveAttribute("aria-busy", "true");
+
+    // Typing disarms the queued send and keeps the edit.
+    await userEvent.keyboard(" now");
+    await expect.element(page.getByText("Sending once image is ready")).not.toBeInTheDocument();
+    await expect.element(editor).toHaveTextContent("check image now");
+
+    // Enter arms again; Esc cancels cleanly.
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByText("Sending once image is ready")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByText("Sending once image is ready")).not.toBeInTheDocument();
+
+    // Enter arms again; leaving the thread still sends once the image is ready.
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByText("Sending once image is ready")).toBeVisible();
+    await router.navigate({ to: `/threads/${other.id}` });
+    await expect.element(page.getByText(`Answer 0 for upload-wait-other-${kind}.`)).toBeVisible();
+
+    compressed.resolve();
+    await vi.waitFor(() => {
+      if (kind === "new") {
+        expect(launch.calls).toHaveLength(1);
+      } else {
+        expect(dispatchedCommands()).toContainEqual(
+          expect.objectContaining({
+            type: "message.dispatch",
+            threadId: thread.id,
+            attachments: [expect.objectContaining({ type: "image", id: "upload-1" })],
+          }),
+        );
+      }
+    });
+    launch.release();
+  },
+);
+
+it("a file picked after the phone composer collapses still attaches", async () => {
+  const thread = threadWithHistory("thread-40993", 1);
+  using _style = await installStyles();
+  await using _server = installFakeServer([thread]);
+  await page.viewport(390, 844);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${thread.id}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  using _uploads = acceptAttachmentUploads();
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "Expand composer", exact: true }));
+  await expect.element(editor).toBeVisible();
+  await userEvent.click(editor);
+  await expect.element(page.getByRole("button", { name: "Attach files" })).toBeVisible();
+  const input = editor
+    .element()
+    .closest("form[data-chat-composer-form]")
+    ?.querySelector<HTMLInputElement>('input[type="file"]');
+  expect(input).not.toBeNull();
+
+  // Opening the native picker blurs the editor, which collapses the phone composer.
+  (editor.element() as HTMLElement).blur();
+  await expect.element(page.getByRole("button", { name: "Attach files" })).not.toBeInTheDocument();
+  expect(input!.isConnected).toBe(true);
+  const files = new DataTransfer();
+  files.items.add(new File([PNG], "picked.png", { type: "image/png" }));
+  input!.files = files.files;
+  input!.dispatchEvent(new Event("change", { bubbles: true }));
+
+  await expect
+    .element(page.getByRole("button", { name: "Preview picked.png", exact: true }))
+    .toBeVisible();
+  expect(
+    useComposerDraftStore.getState().getComposerDraft(threadRef(thread.id))?.images,
+  ).toMatchObject([{ name: "picked.png" }]);
+});
+
+it("opens the thread actions menu for an older settled thread the shell leaves out", async () => {
+  const thread = { ...threadWithHistory("older-settled", 1), olderSettled: true as const };
+  using _style = await installStyles();
+  await using _server = installFakeServer([thread]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${thread.id}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByText("older-settled: question 0")).toBeVisible();
+
+  await page.getByRole("button", { name: `Thread actions for ${thread.title}` }).click();
+  // Without a bound the poll runs to the test deadline and reports a bare timeout.
+  await expect
+    .element(page.getByRole("menuitem", { name: "Rename thread" }), { timeout: 5_000 })
+    .toBeVisible();
+});
+
+it("keeps each thread's selected file across navigation and Settings without Git controls", async () => {
+  const a = threadWithHistory("file-selection-a", 1);
+  const b = threadWithHistory("file-selection-b", 1);
+  using _style = await installStyles();
+  await using server = installFakeServer([a, b]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const aRef = threadRef(a.id);
+  const bRef = threadRef(b.id);
+  useRightPanelStore.getState().openFile(aRef, "src/a.ts");
+  useRightPanelStore.getState().openFile(bRef, "docs/b.md");
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${a.id}`] }));
+  await router.load();
+  // AppRoot supplies its own router.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText(`Answer 0 for ${a.id}.`)).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Changes", exact: true }))
+    .not.toBeInTheDocument();
+  const selected = (ref: Parameters<typeof selectSelectedRightPanelSurface>[1]) =>
+    selectSelectedRightPanelSurface(useRightPanelStore.getState().byThreadKey, ref);
+  expect(selected(aRef)).toMatchObject({ kind: "file", relativePath: "src/a.ts" });
+  await act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: b.id } }));
+  await expect.element(page.getByText(`Answer 0 for ${b.id}.`)).toBeVisible();
+  expect(selected(bRef)).toMatchObject({ kind: "file", relativePath: "docs/b.md" });
+  await act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: a.id } }));
+  await expect.element(page.getByText(`Answer 0 for ${a.id}.`)).toBeVisible();
+  expect(selected(aRef)).toMatchObject({ kind: "file", relativePath: "src/a.ts" });
+  await act(() => useRightPanelStore.getState().openFile(aRef, "src/after.ts"));
+  await act(() => router.navigate({ to: "/settings/general" }));
+  await expect
+    .element(page.getByRole("heading", { name: "Time format", exact: true }))
+    .toBeVisible();
+  await act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: a.id } }));
+  await expect.element(page.getByText(`Answer 0 for ${a.id}.`)).toBeVisible();
+  expect(selected(aRef)).toMatchObject({ kind: "file", relativePath: "src/after.ts" });
+  expect(selected(bRef)).toMatchObject({ kind: "file", relativePath: "docs/b.md" });
+  expect(
+    server.unansweredRequests.filter(
+      (method) => method.startsWith("git.") || method.startsWith("vcs."),
+    ),
+  ).toEqual([]);
+});
+
+it("a stashed prompt ending in a file chip restores with the chip", async () => {
+  using _style = await installStyles();
+  await using _server = installFakeServer([]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make("draft-28338");
+  const drafts = useComposerDraftStore.getState();
+  drafts.setProjectDraftThreadId(projectRef(PROJECT_ID), draftId, {
+    threadId: ThreadId.make("thread-28338"),
+  });
+  drafts.setPrompt(draftId, "Check [package.json](package.json) ");
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const chip = page.getByRole("button", { name: "Preview package.json" });
+  await expect.element(chip).toBeVisible();
+  // The stash shortcut is a no-op until the shell snapshot lists the project.
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+
+  const editor = page.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await userEvent.keyboard("{ControlOrMeta>}s{/ControlOrMeta}");
+  await expect.element(chip).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(usePromptStashStore.getState().entries).toHaveLength(1));
+  await expect.element(page.getByRole("button", { name: /^Stashed prompts/ })).toBeVisible();
+  await userEvent.keyboard("{ControlOrMeta>}s{/ControlOrMeta}");
+
+  await vi.waitFor(() => expect(editor.element().textContent).toContain("Check"));
+  expect(editor.element().textContent).not.toContain("[package.json](package.json)");
+  await expect.element(chip).toBeVisible();
+});
+
+it("a rejected send leaves the timeline when a new draft was typed meanwhile", async () => {
+  const thread = threadWithHistory("rejected-send", 1);
+  using _style = await installStyles();
+  await using _server = installFakeServer([thread], {
+    acceptCommands: true,
+    holdCommand: (command) => command.type === "message.dispatch",
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${thread.id}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+
+  const editor = page.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await userEvent.keyboard("Failed prompt{Enter}");
+  await vi.waitFor(() =>
+    expect(dispatchedCommands().map((command) => command.type)).toContain("message.dispatch"),
+  );
+  await expect.element(page.getByText("Failed prompt")).toBeVisible();
+  await userEvent.keyboard("Next draft");
+
+  await rejectPendingCommand("Attachment 'sample.png' cannot be sent.");
+
+  await expect.element(page.getByText("Attachment 'sample.png' cannot be sent.")).toBeVisible();
+  await expect.element(page.getByText("Failed prompt")).not.toBeInTheDocument();
+  expect(editor.element().textContent).toContain("Next draft");
+});
+
+it("Enter on an empty prompt resumes an interrupted thread", async () => {
+  const history = threadWithHistory("interrupted", 1);
+  const interruptedRun = { ...history.runs[0]!, status: "interrupted" as const };
+  const thread = { ...history, runs: [interruptedRun] };
+  using _style = await installStyles();
+  await using server = installFakeServer([thread], { acceptCommands: true });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${thread.id}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByRole("button", { name: "Resume thread" })).toBeVisible();
+
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("{Enter}");
+
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ manualContinuationOfRunId: interruptedRun.id }),
+    ),
+  );
+  expect(server.targets).toEqual([expect.objectContaining({ httpUrl: window.location.origin })]);
+  expect(server.httpRequests).toContain("/.well-known/t3/environment");
+  expect(server.httpRequests).not.toContain("/api/auth/session");
+  expect(server.configSubscribers.size).toBeGreaterThan(0);
+  expect(server.threadSubscribers.get(thread.id)?.size).toBeGreaterThan(0);
+  await _app.unmount();
+  await server[Symbol.asyncDispose]();
+  expect(server.closed.size).toBe(0);
+  expect(server.configSubscribers.size).toBe(0);
+  expect(server.shellSubscribers.size).toBe(0);
+  expect([...server.threadSubscribers.values()].flatMap((queues) => [...queues])).toEqual([]);
+  expect(globalThis.fetch).toBe(server.originalFetch);
+});
+
+it("opening a thread or returning to the window on a touch tablet does not focus the composer", async () => {
+  const realMatchMedia = window.matchMedia.bind(window);
+  using _touch = vi
+    .spyOn(window, "matchMedia")
+    .mockImplementation((query) => realMatchMedia(query === "(pointer: coarse)" ? "all" : query));
+  const first = threadWithHistory("thread-29469-a", 1);
+  const second = threadWithHistory("thread-29469-b", 1);
+  using _style = await installStyles();
+  await using _server = installFakeServer([first, second]);
+  // iPad Pro 11 in landscape: the desktop layout, above max-sm.
+  await page.viewport(1194, 834);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${first.id}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const composer = page.getByTestId("composer-editor");
+  await expect.element(page.getByText(`Answer 0 for ${first.id}.`)).toBeVisible();
+
+  // Fake frames hold the next thread entry's focus frame until the test advances it.
+  using _timers = fakeTimers();
+  await act(() =>
+    router.navigate({
+      to: "/threads/$threadId",
+      params: { threadId: second.id },
+    }),
+  );
+  await expect.element(page.getByText(`Answer 0 for ${second.id}.`)).toBeVisible();
+  vi.advanceTimersToNextFrame();
+  // Focusing the editor raises the on-screen keyboard, which shrinks the page on iPadOS.
+  expect(document.activeElement).not.toBe(composer.element());
+
+  // ChatView waits two frames after window focus before refocusing the composer.
+  window.dispatchEvent(new FocusEvent("focus"));
+  vi.advanceTimersToNextFrame();
+  vi.advanceTimersToNextFrame();
+  expect(document.activeElement).not.toBe(composer.element());
+});
+
+it("a mounted thread view lets go of the thread structures it has replaced", async () => {
+  // Items are shared with the fixture, so a reopen's snapshot also carries the earlier updates.
+  const history = threadWithHistory("updated", 3);
+  const items = [...history.items];
+  const updated = { ...history, items };
+  const other = threadWithHistory("other", 3);
+  using _style = await installStyles();
+  await using _server = installFakeServer([updated, other]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const open = async (threadId: ThreadId, text: string) => {
+    await act(() =>
+      router.navigate({
+        to: "/threads/$threadId",
+        params: { threadId },
+      }),
+    );
+    await expect.element(page.getByText(text).first()).toBeVisible();
+  };
+  const structureAtom = threadDetails.quietThreadAtom(threadRef(updated.id));
+
+  // Each round, a new answer arrives while the thread is shown, then the user switches away.
+  const shown: Array<WeakRef<object>> = [];
+  await open(other.id, "Answer 2 for other.");
+  for (let round = 0; round < 6; round++) {
+    await open(updated.id, round === 0 ? "Answer 2 for updated." : `Update ${round - 1}.`);
+    const update = assistantItem(
+      updated.id,
+      RunId.make("updated-run-2"),
+      `updated-update-${round}`,
+      6 + round,
+      `Update ${round}.`,
+    );
+    items.push(update);
+    await act(() => emitThreadEvent(updated.id, { type: "turn-item.updated", payload: update }));
+    await expect.element(page.getByText(`Update ${round}.`)).toBeVisible();
+    shown.push(new WeakRef(appAtomRegistry.get(structureAtom)!.projection));
+    await open(other.id, "Answer 2 for other.");
+  }
+  await browserCdp().send("HeapProfiler.collectGarbage");
+
+  // The thread keeps its latest structure, and the timeline may remember the one before it.
+  const kept = shown.slice(0, -2).flatMap((structure, round) => (structure.deref() ? [round] : []));
+
+  expect(kept).toEqual([]);
+});
+
+it("a shortcut conditioned on rightPanelOpen sees the thread's open right panel", async () => {
+  await page.viewport(1280, 800);
+  const thread = threadWithHistory("thread-panel-shortcut", 1);
+  using _style = await installStyles();
+  await using _server = installFakeServer([thread], {
+    keybindings: mergeWithDefaultKeybindings(
+      compileResolvedKeybindingsConfig([
+        { key: "ctrl+t", command: "rightPanel.new", when: "rightPanelOpen && !terminalFocus" },
+        { key: "ctrl+t", command: "rightPanel.toggle", when: "!rightPanelOpen" },
+      ]),
+    ),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${thread.id}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const composer = page.getByTestId("composer-editor");
+  const toggle = page.getByRole("button", { name: "Toggle right panel", exact: true });
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await page.getByRole("button", { name: /^Files/ }).click();
+  await composer.click();
+  await userEvent.keyboard("{Control>}t{/Control}");
+  await expect.element(page.getByRole("menuitem", { name: /Files/ })).toBeVisible();
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+});
+
+it("selecting a side-chat tab focuses that side chat's composer", async () => {
+  const parent = threadWithHistory("focus-parent", 1);
+  // The shell loaded by the file's first test stays; a family read serves side chats added later.
+  const sideChat = (name: string) => ({
+    ...threadWithHistory(name, 1),
+    sideChatOf: parent.id,
+    olderSettled: true as const,
+  });
+  const side = sideChat("focus-side");
+  const otherSide = sideChat("focus-other-side");
+  await page.viewport(1400, 900);
+  using _style = await installStyles();
+  await using _server = installFakeServer([parent, side, otherSide]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const parentRef = threadRef(parent.id);
+  useRightPanelStore.getState().openThread(parentRef, otherSide.id);
+  useRightPanelStore.getState().openThread(parentRef, side.id);
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${parent.id}`] }));
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  using _focus = { [Symbol.dispose]: startWorkspaceFocus(router) };
+  const mainEditor = screen.getByRole("textbox", { name: `Message ${parent.title}`, exact: true });
+  const sideEditor = screen.getByRole("textbox", { name: `Message ${side.title}`, exact: true });
+  await expect.element(sideEditor).toBeVisible();
+  await userEvent.click(mainEditor);
+  await userEvent.keyboard("main draft");
+
+  await userEvent.click(screen.getByRole("button", { name: otherSide.title, exact: true }));
+  const otherEditor = screen.getByRole("textbox", {
+    name: `Message ${otherSide.title}`,
+    exact: true,
+  });
+  await expect.element(otherEditor).toHaveFocus();
+  await userEvent.keyboard("other draft");
+  await expect.element(otherEditor).toHaveTextContent("other draft");
+
+  await userEvent.click(screen.getByRole("button", { name: side.title, exact: true }));
+  await expect.element(sideEditor).toHaveFocus();
+  await expect.element(mainEditor).toHaveTextContent("main draft");
+});
+
+it("a subagent tab shows its read-only bar under no header of its own", async () => {
+  const parent = threadWithHistory("subagent-parent", 1);
+  const subagent = {
+    ...threadWithHistory("subagent-child", 1),
+    providerSubagentOf: parent.id,
+    olderSettled: true as const,
+  };
+  await page.viewport(1400, 900);
+  using _style = await installStyles();
+  await using _server = installFakeServer([parent, subagent]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const parentRef = threadRef(parent.id);
+  useRightPanelStore.getState().openThread(parentRef, subagent.id);
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${parent.id}`] }));
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const pane = screen.getByTestId("side-thread-pane");
+  // No header of its own: the tab names it, and only a side chat has actions to put in one.
+  await expect.element(pane.getByRole("heading", { name: subagent.title })).not.toBeInTheDocument();
+  await expect.element(pane.getByText("Runs on its own")).toBeVisible();
+  await expect.element(pane.getByRole("button", { name: "Add to chat" })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("textbox", { name: `Message ${subagent.title}`, exact: true }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("textbox", { name: `Message ${parent.title}`, exact: true }))
+    .toBeVisible();
+});
+
+it("/side sends the draft's attachments and context, and keeps them when it does not start", async () => {
+  await page.viewport(1400, 900);
+  const thread = threadWithHistory("side-attachments", 1);
+  let holdFork = false;
+  using _style = await installStyles();
+  await using _server = installFakeServer([thread], {
+    acceptCommands: true,
+    holdCommand: (command) => holdFork && command.type === "thread.fork",
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${thread.id}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  using _uploads = acceptAttachmentUploads();
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+
+  const editor = page.getByRole("textbox", { name: `Message ${thread.title}`, exact: true });
+  const image = page.getByRole("img", { name: "shot.png" });
+  const sendImageToSideChat = async () => {
+    await userEvent.click(editor);
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([PNG], "shot.png", { type: "image/png" }));
+    editor
+      .element()
+      .dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+      );
+    await expect.element(image).toBeVisible();
+    await insertText("/side what is this?");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(image).not.toBeInTheDocument();
+  };
+  // The tab opens once the start finished; until then `/side` refuses another side chat.
+  const sideChatTabs = page.getByRole("button", { name: "Side chat", exact: true });
+  const sentMessage = async (fields: Record<string, unknown>, openTabs: number) => {
+    await vi.waitFor(() =>
+      expect(dispatchedCommands()).toContainEqual(
+        expect.objectContaining({ type: "message.dispatch", ...fields }),
+      ),
+    );
+    await expect.element(sideChatTabs).toHaveLength(openTabs);
+  };
+
+  await sendImageToSideChat();
+  await sentMessage(
+    {
+      text: "what is this?",
+      attachments: [expect.objectContaining({ type: "image", id: "upload-1" })],
+      context: {
+        version: 1,
+        records: [expect.objectContaining({ kind: "image", attachmentId: "upload-1" })],
+      },
+    },
+    1,
+  );
+
+  // A reply alone is enough to send.
+  await page.getByRole("button", { name: "Reply to this response" }).first().click();
+  await userEvent.click(editor);
+  await insertText("/side ");
+  await userEvent.keyboard("{Enter}");
+  await sentMessage(
+    {
+      context: expect.objectContaining({
+        records: [expect.objectContaining({ kind: "response" })],
+      }),
+    },
+    2,
+  );
+
+  // A failed start puts the message back after the draft typed meanwhile.
+  holdFork = true;
+  await sendImageToSideChat();
+  await insertText("next draft");
+  await vi.waitFor(() =>
+    expect(dispatchedCommands().filter((command) => command.type === "thread.fork")).toHaveLength(
+      3,
+    ),
+  );
+  await rejectPendingCommand("Side chats are paused.");
+  await expect.element(image).toBeVisible();
+  await vi.waitFor(() =>
+    expect((editor.element() as HTMLElement).innerText.split("\n").filter(Boolean)).toEqual([
+      "next draft",
+      "/side what is this?",
+    ]),
+  );
+});
+
+it("offers conversation-only rewind for a missing snapshot and keeps the draft on rejection", async () => {
+  const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+  const base = threadWithHistory("conversation-rewind", 1, modelSelection);
+  const at = base.runs[0]!.requestedAt;
+  const thread: FakeThread = {
+    ...base,
+    providerThreads: [
+      {
+        id: ProviderThreadId.make("conversation-provider"),
+        driver: ProviderDriverKind.make("codex"),
+        providerInstanceId: modelSelection.instanceId,
+        providerSessionId: ProviderSessionId.make("conversation-session"),
+        appThreadId: base.id,
+        ownerNodeId: null,
+        nativeThreadRef: null,
+        nativeConversationHeadRef: null,
+        status: "idle",
+        firstRunOrdinal: 1,
+        lastRunOrdinal: 1,
+        handoffIds: [],
+        forkedFrom: null,
+        createdAt: at,
+        updatedAt: at,
+      },
+    ],
+    checkpoints: [
+      {
+        id: CheckpointId.make("conversation-baseline"),
+        threadId: base.id,
+        scopeId: CheckpointScopeId.make("conversation-scope"),
+        runId: null,
+        nodeId: NodeId.make("conversation-node"),
+        parentCheckpointId: null,
+        ordinalWithinScope: 0,
+        appRunOrdinal: null,
+        ref: CheckpointRef.make("missing-baseline"),
+        status: "missing",
+        files: [],
+        capturedAt: at,
+      },
+    ],
+  };
+  using _style = await installStyles();
+  await using _server = installFakeServer([thread], {
+    acceptCommands: true,
+    holdCommand: (command) => command.type !== "thread.visit",
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const target = threadRef(thread.id);
+  useComposerDraftStore.getState().setPrompt(target, "Keep this draft");
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${thread.id}`] }));
+  await router.load();
+  // AppRoot supplies its own router and the real timeline/confirmation/command hooks.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const edit = page.getByRole("button", { name: "Edit from here", exact: true });
+  await expect.element(edit).toBeVisible();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands().some((command) => command.type === "thread.visit")).toBe(true),
+  );
+  const beforeRewindCommands = [...dispatchedCommands()];
+  await edit.click();
+  await expect.element(page.getByRole("alertdialog")).toMatchTextContent("Files stay unchanged.");
+  expect(page.getByRole("button", { name: /Revert (files|repositories) too/ }).query()).toBeNull();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(dispatchedCommands()).toEqual(beforeRewindCommands);
+  await edit.click();
+  await page.getByRole("button", { name: "Revert and keep changes", exact: true }).click();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toHaveLength(beforeRewindCommands.length + 1),
+  );
+  expect(dispatchedCommands().at(-1)).toMatchObject({
+    type: "checkpoint.rollback",
+    threadId: thread.id,
+    restoreFiles: false,
+    scopeId: "conversation-scope",
+    checkpointId: "conversation-baseline",
+  });
+  await rejectPendingCommand("Synthetic rollback refused.");
+  await expect
+    .element(page.getByText("Synthetic rollback refused.", { exact: true }))
+    .toBeVisible();
+  expect(useComposerDraftStore.getState().getComposerDraft(target)?.prompt).toBe("Keep this draft");
+});
+
+it("sends selected models in order from an ordinary folder and restores failures for retry", async () => {
+  using _style = await installStyles();
+  await using _server = installFakeServer([]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make("draft-shared-folder-fanout");
+  const drafts = useComposerDraftStore.getState();
+  drafts.setProjectDraftThreadId(projectRef(PROJECT_ID), draftId, {
+    threadId: ThreadId.make("fanout-draft"),
+  });
+  drafts.setPrompt(draftId, "Compare the two approaches");
+  const firstReply = Promise.withResolvers<void>();
+  const calls: Parameters<Launch>[0][] = [];
+  using _reply = { [Symbol.dispose]: () => firstReply.resolve() };
+  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, (input) => {
+    calls.push(input);
+    const refused = Effect.fail(
+      new OrchestrationV2ThreadLaunchError({
+        commandId: input.commandId,
+        projectId: input.projectId,
+        message: "Synthetic launch refused.",
+      }),
+    );
+    return calls.length === 1
+      ? Effect.promise(() => firstReply.promise).pipe(Effect.andThen(refused))
+      : refused;
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  // AppRoot supplies its own router and actual composer/send hooks.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toHaveTextContent("Compare the two approaches");
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: /GPT-5\.4/ }).click();
+  await page.getByRole("option", { name: /GPT-5\.5/ }).click({ modifiers: ["Shift"] });
+  await userEvent.keyboard("{Escape}");
+  await editor.click();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(calls).toHaveLength(2));
+  expect(
+    calls.map((call) => [
+      call.modelSelection?.model,
+      call.projectId,
+      call.workspaceStrategy,
+      call.initialMessage?.text,
+    ]),
+  ).toEqual([
+    ["gpt-5.4", PROJECT_ID, { type: "root" }, "Compare the two approaches"],
+    ["gpt-5.5", PROJECT_ID, { type: "root" }, "Compare the two approaches"],
+  ]);
+  expect(new Set(calls.map((call) => call.threadId)).size).toBe(2);
+  firstReply.resolve();
+  await expect.element(editor).toHaveTextContent("Compare the two approaches");
+  const allowRetry = page.getByRole("button", { name: "Allow retry", exact: true });
+  await expect.element(allowRetry).toHaveLength(2);
+  for (const remaining of [1, 0]) {
+    await allowRetry.first().click();
+    await expect
+      .element(page.getByRole("alertdialog"))
+      .toMatchTextContent("Allow another send that could create a duplicate thread?");
+    expect(calls).toHaveLength(2);
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
+    await expect.element(allowRetry).toHaveLength(remaining);
+  }
+  await page.getByRole("button", { name: "Submit message", exact: true }).click();
+  await vi.waitFor(() => expect(calls).toHaveLength(4));
+  expect(calls.slice(2).map((call) => call.modelSelection?.model)).toEqual(["gpt-5.4", "gpt-5.5"]);
+  await expect.element(editor).toHaveTextContent("Compare the two approaches");
+});
+
+it("opening Settings without a page event closes the composer model picker and permissions menu", async () => {
+  using _style = await installStyles();
+  await using _server = installFakeServer([]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make("draft-29219");
+  useComposerDraftStore.getState().setProjectDraftThreadId(projectRef(PROJECT_ID), draftId, {
+    threadId: ThreadId.make("thread-29219"),
+  });
+
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+  const trigger = page.getByRole("button", { name: /GPT-5\.4/ });
+  await expect.element(trigger).toBeVisible();
+  await userEvent.click(trigger);
+  const search = page.getByPlaceholder("Search models...");
+  await expect.element(search).toBeVisible();
+
+  // The desktop menu's open-settings accelerator navigates with no key or pointer event in the page.
+  await act(() => router.navigate({ to: "/settings" }));
+  await expect.element(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await expect.element(search).not.toBeInTheDocument();
+
+  await act(() => router.navigate({ to: "/draft/$draftId", params: { draftId } }));
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("{ControlOrMeta>}{Shift>}a{/Shift}{/ControlOrMeta}");
+  // The modal Settings dialog aria-hides everything outside it, so match text, not role.
+  const permissions = page.getByText("Allow commands and edits without prompts.").last();
+  await expect.element(permissions).toBeVisible();
+  await act(() => router.navigate({ to: "/settings" }));
+  await expect.element(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await expect.element(permissions).not.toBeInTheDocument();
+});

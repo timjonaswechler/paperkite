@@ -1,0 +1,63 @@
+import type { ThreadShell } from "@t3tools/client-runtime/single-server/state/models";
+import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import { CircleAlertIcon } from "lucide-react";
+import { useGT } from "gt-react";
+import type { useProject } from "~/state/entities";
+import { useServerProviders } from "~/state/environments";
+import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
+import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
+import { ProjectFavicon } from "./ProjectFavicon";
+import { ThreadHoverCard } from "./ThreadHoverCard";
+type ChipProject = NonNullable<ReturnType<typeof useProject>>;
+export function ThreadChipHoverCard(props: {
+  title: string;
+  project: ChipProject | null;
+  shell: ThreadShell | null;
+  unreadable: boolean;
+}) {
+  const gt = useGT();
+  const { shell } = props;
+  const providers = useServerProviders();
+  const instanceId = shell
+    ? (shell.runtime?.providerInstanceId ?? shell.modelSelection.instanceId)
+    : null;
+  const provider =
+    shell && instanceId
+      ? (providers.find((entry) => entry.instanceId === instanceId) ?? null)
+      : null;
+  const model = shell
+    ? provider?.models.find((entry) => entry.slug === shell.modelSelection.model)
+    : undefined;
+  const modelLabel = model
+    ? getTriggerDisplayModelName(model, provider?.driver)
+    : shell?.modelSelection.model.trim();
+  return (
+    <ThreadHoverCard title={props.title}>
+      {props.project ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <ProjectFavicon project={props.project} className="size-3 shrink-0" />
+          <div className="min-w-0 truncate text-foreground/75">{props.project.title}</div>
+        </div>
+      ) : null}
+      {provider && modelLabel ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <ProviderInstanceIcon
+            driverKind={provider.driver}
+            displayName={resolveProviderInstanceDisplayName(provider)}
+            acpRegistryIconUrl={provider.iconUrl}
+            iconClassName="size-3 shrink-0 opacity-60"
+          />
+          <div className="min-w-0 truncate text-foreground/75">{modelLabel}</div>
+        </div>
+      ) : null}
+      {props.unreadable ? (
+        <div className="flex min-w-0 items-start gap-2 text-warning">
+          <CircleAlertIcon aria-hidden className="mt-0.5 size-3 shrink-0 stroke-current" />
+          <div className="min-w-0 flex-1 wrap-break-word">
+            {gt("This thread's context cannot be read. Remove it to send.")}
+          </div>
+        </div>
+      ) : null}
+    </ThreadHoverCard>
+  );
+}

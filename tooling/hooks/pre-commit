@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+root=$(git rev-parse --show-toplevel)
+node=$(git config --local --get paperkite.node) || {
+  echo 'Run pnpm hooks:install with the pinned isolated toolchain first.' >&2
+  exit 1
+}
+pnpm=$(git config --local --get paperkite.pnpm) || exit 1
+export PATH="$(dirname -- "$node"):$(dirname -- "$pnpm"):$PATH"
+cd "$root"
+exec "$node" tooling/bootstrap.mjs pre-commit

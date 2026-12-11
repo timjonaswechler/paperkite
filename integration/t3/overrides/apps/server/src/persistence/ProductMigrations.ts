@@ -1,0 +1,10 @@
+import { coreMigrationEntries } from "./CoreMigrationCatalog.ts";
+import { createMigrationRunner } from "./MigrationRunner.ts";
+import Workflows from "./Migrations/SingleServerWorkflows.ts";
+
+// A fresh format catalog: absent peer entries are not executed or recorded as successful.
+const binding = createMigrationRunner(
+  [...coreMigrationEntries, [110, "Workflows", Workflows] as const].toSorted(([a], [b]) => a - b),
+);
+
+export const { migrationManifest, hasPendingMigrations, runMigrations } = binding;
