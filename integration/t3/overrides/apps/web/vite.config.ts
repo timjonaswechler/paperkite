@@ -20,6 +20,7 @@ import {
 
 import { acpIconNetworkCommands } from "./test/acpIconNetworkFixture";
 import { w02NetworkCommands } from "./test/w02NetworkFixture";
+import { browserRpcDiagnostics } from "./test/browserRpcDiagnostics";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
@@ -29,6 +30,9 @@ import { formatAppDisplayName, resolveWebAppStageLabel } from "./src/branding.lo
 
 const repoEnv = loadRepoEnv();
 Object.assign(process.env, repoEnv);
+
+const rpcDiagnostics =
+  process.env.PAPERKITE_BROWSER_RPC_DIAGNOSTICS === "1" ? browserRpcDiagnostics() : undefined;
 
 // Signal single-origin dev explicitly; loadRepoEnv can restore deleted URL keys from .env.
 const isSingleOriginDev = process.env.T3CODE_SINGLE_ORIGIN_DEV === "1";
@@ -141,16 +145,18 @@ const browserTestProject = {
     hookTimeout: 15_000,
     testTimeout: 15_000,
     setupFiles: ["./test/browserSetup.ts"],
+    provide: { paperkiteBrowserRpcDiagnostics: rpcDiagnostics !== undefined },
     api: { host: "127.0.0.1", port: browserTestApiPort, strictPort: true },
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(),
+      provider: rpcDiagnostics?.provider ?? playwright(),
       instances: [{ browser: "chromium" }],
       screenshotFailures: false,
       commands: {
         ...acpIconNetworkCommands,
         ...w02NetworkCommands,
+        noteBrowserRpcFile: (context) => rpcDiagnostics?.noteFile(context),
         // Playwright's mouse outlives each test, so whatever mounts under its last
         // position starts hovered. test/browserSetup.ts parks it off the page before each test.
         resetPointer: async ({ page }) => {
@@ -323,6 +329,7 @@ export default defineConfig(({ command }) => {
     },
     assetsInclude: ["**/*.wasm"],
     plugins: [
+      rpcDiagnostics?.plugin,
       bootstrapTitlePlugin(),
       devCompressionPlugin(),
       chunkCycleGuardPlugin(),

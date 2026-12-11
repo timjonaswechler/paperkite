@@ -2,6 +2,16 @@
   "productLock": "integration/t3/product-lock.yaml",
   "additions": [
     {
+      "source": "integration/t3/overrides/apps/web/test/browserRpcDiagnostics.ts",
+      "target": "apps/web/test/browserRpcDiagnostics.ts",
+      "reason": "Opt-in Web-CI-only observation of native mock resolution and browser shutdown; bounded redacted metadata preserves original values, failures, provider options and test limits."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/browserRpcDiagnostics.test.ts",
+      "target": "apps/web/src/browserRpcDiagnostics.test.ts",
+      "reason": "Verify diagnostic non-interference for synchronous and asynchronous results/errors, pending-close attribution, bounded history and secret/path redaction."
+    },
+    {
       "source": "integration/t3/overrides/apps/server/src/preview/browserTestIsolation.ts",
       "target": "apps/server/src/preview/browserTestIsolation.ts",
       "reason": "Intercept Native browser test launches before provider imports, give Chromium its own fresh canonical environment, and install exact HTTP/WS denial before the first page; unexpected attempts invalidate the test instead of being ignored."
@@ -769,6 +779,13 @@
   ],
   "overrides": [
     {
+      "source": "integration/t3/overrides/apps/web/test/browserSetup.ts",
+      "target": "apps/web/test/browserSetup.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "3cc0cc80d73652efae1029346faaf0bb4b4490665a01449cdc80cc5b80a95de1",
+      "reason": "When CI diagnostics are explicitly enabled, associate each upcoming test module with the native browser command file/session context before imports; preserve pointer reset and i18n initialization."
+    },
+    {
       "source": "integration/t3/overrides/apps/server/src/preview/ServerBrowserPage.test.ts",
       "target": "apps/server/src/preview/ServerBrowserPage.test.ts",
       "upstreamSha256": "0b0ab87eb1dd75146e67d1450b4b2dca8f379c70d145a9e26947a2f6c736ecc1",
@@ -1256,7 +1273,7 @@
       "target": "apps/web/vite.config.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "0789c673616590023b4fd0c04e795c48259950a485f0bab6981021c9bef45a64",
-      "reason": "Register scoped test-only Playwright network commands for synthetic ACP icons and unexpected-request rejection, with loopback strictPort instead of port scanning; preserve native test timing, concurrency, retries and compiler/quality checks. Bind license collection to the actual web/server product and real pinned workspace, retaining coverage of all declared and actually bundled dependencies."
+      "reason": "Register scoped test-only Playwright network commands for synthetic ACP icons and unexpected-request rejection, with loopback strictPort instead of port scanning; preserve native test timing, concurrency, retries and compiler/quality checks. Bind license collection to the actual web/server product and real pinned workspace, retaining coverage of all declared and actually bundled dependencies. Opt-in CI diagnostics decorate only public native Playwright/Vite callbacks and preserve all results, failures, limits and provider defaults."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/AcpRegistrySearchStep.browser.test.tsx",
