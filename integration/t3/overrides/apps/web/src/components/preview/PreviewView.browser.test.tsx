@@ -436,7 +436,9 @@ describe("PreviewView", () => {
     });
     const onSendAnnotation = vi.fn();
     mocks.pickElement.mockResolvedValue({ annotation: picked, submission: "send" });
-    await using _screen = await render(view(onSendAnnotation));
+    await using _screen = await render(
+      <ToastProvider timeout={0}>{view(onSendAnnotation)}</ToastProvider>,
+    );
     await userEvent.click(page.getByRole("button", { name: "Annotate preview" }));
 
     const sent = { ...picked, screenshot: null };
@@ -447,6 +449,12 @@ describe("PreviewView", () => {
       useComposerDraftStore.getState().draftsByThreadKey[TEST_THREAD_REF.threadId]
         ?.previewAnnotations,
     ).toEqual([sent]);
+
+    await expect.element(page.getByText("Could not capture the picked element")).toBeVisible();
+    const warning = page.getByText("The annotation was kept without the screenshot.");
+    await expect.element(warning).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Dismiss notification" }));
+    await expect.element(warning).not.toBeInTheDocument();
   });
 
   it("rechecks the connection after awaiting the synthetic crop bytes before sending", async () => {
@@ -605,6 +613,7 @@ describe("PreviewView", () => {
     await using _screen = await render(<ToastProvider timeout={0}>{view()}</ToastProvider>);
     const card = page.getByRole("button", { name: /localhost:8081/ });
     await expect.element(card).toBeVisible();
+    await userEvent.hover(card);
 
     const rect = card.element().getBoundingClientRect();
     const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);

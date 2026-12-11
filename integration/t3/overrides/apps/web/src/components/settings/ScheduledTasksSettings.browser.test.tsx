@@ -403,7 +403,13 @@ describe("ScheduledTasksSettings", () => {
   it("offers no model choice for a task bound to a thread, whose runs use the thread's model", async () => {
     setupEffortTask();
     state.tasks = [{ ...state.tasks[0]!, threadId: task.threadId }];
-    await using _screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+    const registry = AtomRegistry.make();
+    using _registry = { [Symbol.dispose]: () => registry.dispose() };
+    await using _screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <ScheduledTasksSettings taskId={task.id} />
+      </RegistryContext.Provider>,
+    );
     await expect.element(page.getByRole("dialog").getByText("Fix login bug")).toBeVisible();
     const enabledPicker = document.querySelector(
       '[role="dialog"] [data-chat-provider-model-picker]:not(:disabled)',

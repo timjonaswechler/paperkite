@@ -1,3 +1,4 @@
+import { isOrchestrationV2WorkActive } from "@t3tools/contracts";
 import type {
   OrchestrationV2RuntimeRequest,
   OrchestrationV2Run,
@@ -387,14 +388,44 @@ export function runOrchestratorV2Scenario(
         never
       > =>
         Effect.gen(function* () {
-          const pending = (yield* orchestrator.getThreadShell(threadId))?.pendingBackgroundTasks;
-          if ((pending?.length ?? 0) === 0) {
+          const pending = (
+            (yield* orchestrator.getThreadShell(threadId))?.pendingBackgroundTasks ?? []
+          ).map((task) => task.taskId);
+          // A parent can finish before its native subagent finishes a report turn.
+          // Its shell roster alone does not describe the descendants' remaining work.
+          const toRead = [threadId];
+          const seen = new Set<ThreadId>();
+          while (toRead.length > 0) {
+            const id = toRead.shift()!;
+            if (seen.has(id)) continue;
+            seen.add(id);
+            const projection = yield* orchestrator.getThreadProjection(id);
+            if (id !== threadId) {
+              for (const provider of projection.providerThreads) {
+                pending.push(...(provider.pendingBackgroundTasks ?? []).map((task) => task.taskId));
+              }
+              for (const node of projection.nodes) {
+                if (node.kind === "root_turn" && isOrchestrationV2WorkActive(node.status)) {
+                  pending.push(node.id);
+                }
+              }
+            }
+            for (const subagent of projection.subagents) {
+              if (subagent.origin !== "provider_native" || subagent.childThreadId === null)
+                continue;
+              toRead.push(subagent.childThreadId);
+              if (isOrchestrationV2WorkActive(subagent.status)) {
+                pending.push(subagent.id);
+              }
+            }
+          }
+          if (pending.length === 0) {
             return;
           }
           if (scenarioWaitExhausted(attemptsRemaining, deadlineAt)) {
             return yield* new OrchestratorV2ScenarioStepError({
               scenario: scenario.name,
-              step: `await_no_background_work:${threadId}:pending=${pending?.map((task) => task.taskId).join(",")}`,
+              step: `await_no_background_work:${threadId}:pending=${pending.join(",")}`,
             });
           }
           yield* yieldToRuntime;

@@ -292,6 +292,7 @@ export const createMuseAdapterProtocol = <
   CacheR = McpProviderSessions.McpProviderSessions,
 >(
   protocol: Projection.AdapterProtocol<Protocol, C, CacheR>,
+  integration: { readonly sequenceContinuationsWithEvents?: boolean } = {},
 ) => {
   interface ActiveTurn {
     readonly input: ProviderAdapter.ProviderAdapterV2TurnInput<Projection.Protocol<Protocol>>;
@@ -383,7 +384,7 @@ export const createMuseAdapterProtocol = <
           lastError: null,
         };
         const events = yield* Queue.unbounded<
-          Projection.Event<Protocol>,
+          ProviderAdapter.ProviderAdapterV2StreamEvent<Projection.Event<Protocol>>,
           ProviderAdapter.ProviderAdapterV2Error | Cause.Done
         >();
         type Inbox =
@@ -1514,8 +1515,8 @@ export const createMuseAdapterProtocol = <
               const held = { nativeId: params.turnId, events: [] };
               wake = held;
               const notification = backgroundWorkNotification(finishedBackground.splice(0));
-              if (thread?.appThreadId && options.continuationRequests)
-                yield* options.continuationRequests.offer({
+              if (thread?.appThreadId && options.continuationRequests) {
+                const dispatch = options.continuationRequests.offer({
                   threadId: thread.appThreadId,
                   providerThreadId: thread.id,
                   driver: MUSE_PROVIDER,
@@ -1528,6 +1529,20 @@ export const createMuseAdapterProtocol = <
                       if (wake === held) wake = undefined;
                     }),
                 });
+                if (integration.sequenceContinuationsWithEvents === true) {
+                  yield* Queue.offer(events, {
+                    type: "continuation.requested",
+                    dispatch: Effect.suspend(() => (wake === held ? dispatch : Effect.void)),
+                    discard: eventPermit.withPermits(1)(
+                      Effect.sync(() => {
+                        if (wake === held) wake = undefined;
+                      }),
+                    ),
+                  });
+                } else {
+                  yield* dispatch;
+                }
+              }
             }
           }
           // Muse compacts the latest run, which can be the held wake; its compaction item ends this turn.
@@ -2365,7 +2380,15 @@ export const createMuseAdapterProtocol = <
           driver: MUSE_PROVIDER,
           providerSessionId: input.providerSessionId,
           providerSession: session,
-          events: Stream.fromQueue(events),
+          events: Stream.fromQueue(events).pipe(
+            Stream.filter(
+              (event): event is Projection.Event<Protocol> =>
+                event.type !== "continuation.requested",
+            ),
+          ),
+          ...(integration.sequenceContinuationsWithEvents === true
+            ? { eventsWithControl: Stream.fromQueue(events) }
+            : {}),
           backgroundTasksEndWithProcess: true,
           // A running workflow or a held Muse turn keeps the host: idle release must wait.
           hasPendingBackgroundWork: Effect.sync(

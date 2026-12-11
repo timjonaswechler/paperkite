@@ -222,28 +222,42 @@ function conflictsWithWhen(leftWhen: string, rightWhen: string): boolean {
   return leftWhen.length === 0 || rightWhen.length === 0 || leftWhen === rightWhen;
 }
 
-export function keybindingConflictLabels(
+function keybindingConflictCommands(
   rows: ReadonlyArray<KeybindingRow>,
   input: { readonly rowId: string; readonly key: string; readonly when: string },
   platform = navigator.platform,
-  resolve: MessageResolver = m,
-): ReadonlyArray<string> {
+): ReadonlyArray<KeybindingCommand> {
   if (input.key.trim().length === 0) return [];
   const shortcut = parseKeybindingShortcut(input.key);
   if (!shortcut) return [];
   // Compare resolved chords so mod+k and ctrl+k collide where mod is Ctrl.
   const conflictKey = shortcutConflictKey(shortcut, platform);
-  const conflicts: Array<string> = [];
+  const conflicts: Array<KeybindingCommand> = [];
   for (const candidate of rows) {
     if (
       candidate.id !== input.rowId &&
       shortcutConflictKey(candidate.binding.shortcut, platform) === conflictKey &&
       conflictsWithWhen(candidate.when, input.when)
     ) {
-      conflicts.push(commandLabel(candidate.command, resolve));
+      conflicts.push(candidate.command);
     }
   }
-  return [...new Set(conflicts)].toSorted();
+  return conflicts;
+}
+
+export function keybindingConflictLabels(
+  rows: ReadonlyArray<KeybindingRow>,
+  input: { readonly rowId: string; readonly key: string; readonly when: string },
+  platform = navigator.platform,
+  resolve: MessageResolver = m,
+): ReadonlyArray<string> {
+  return [
+    ...new Set(
+      keybindingConflictCommands(rows, input, platform).map((command) =>
+        commandLabel(command, resolve),
+      ),
+    ),
+  ].toSorted();
 }
 
 export interface KeybindingGroup {
@@ -298,12 +312,17 @@ export function groupKeybindingRows(
   });
 }
 
-export function buildKeybindingRows(
+/** Expensive shortcut/condition comparisons do not depend on translated labels. */
+interface KeybindingRowStructure {
+  readonly row: KeybindingRow;
+  readonly conflictCommands: ReadonlyArray<KeybindingCommand>;
+}
+
+export function buildKeybindingRowStructure(
   allKeybindings: ResolvedKeybindingsConfig,
   platform = navigator.platform,
   sendShortcut: ClientSettings["sendShortcut"] = "enter",
-  resolve: MessageResolver = m,
-): ReadonlyArray<KeybindingRow> {
+): ReadonlyArray<KeybindingRowStructure> {
   const keybindings = allKeybindings.filter((binding) => !isRetiredGitShortcut(binding.command));
   // Multiline sending can use either shortcut; settings have no active composer prompt.
   const modifierModes =
@@ -350,29 +369,41 @@ export function buildKeybindingRows(
   }
   const rows = [...rowsById.values()];
 
-  const rowsWithConflicts = rows.map((row) => {
-    const conflicts = keybindingConflictLabels(
+  const structure = rows.map((row) => ({
+    row,
+    conflictCommands: keybindingConflictCommands(
       rows,
-      {
-        rowId: row.id,
-        key: row.key,
-        when: row.when,
-      },
+      { rowId: row.id, key: row.key, when: row.when },
       platform,
-      resolve,
+    ),
+  }));
+  structure.sort((left, right) => {
+    const commandCompare = compareCommands(
+      left.row.command,
+      right.row.command,
+      (command) => command,
     );
-    return conflicts.length > 0
-      ? Object.assign({}, row, { conflicts: [...new Set(conflicts)].toSorted() })
-      : row;
-  });
-
-  rowsWithConflicts.sort((left, right) => {
-    const commandCompare = compareCommands(left.command, right.command, (command) => command);
     if (commandCompare !== 0) return commandCompare;
-    return left.key.localeCompare(right.key);
+    return left.row.key.localeCompare(right.row.key);
   });
 
-  return rowsWithConflicts;
+  return structure;
+}
+
+export function resolveKeybindingRows(
+  structure: ReadonlyArray<KeybindingRowStructure>,
+  resolve: MessageResolver = m,
+): ReadonlyArray<KeybindingRow> {
+  return structure.map(({ row, conflictCommands }) =>
+    conflictCommands.length === 0
+      ? row
+      : {
+          ...row,
+          conflicts: [
+            ...new Set(conflictCommands.map((command) => commandLabel(command, resolve))),
+          ].toSorted(),
+        },
+  );
 }
 
 export function filterKeybindingRows(

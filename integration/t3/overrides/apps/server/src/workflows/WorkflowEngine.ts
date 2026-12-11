@@ -1113,7 +1113,9 @@ export const layer = (
         ? WorkflowEngine.layerMemory
         : ClusterWorkflowEngine.layer.pipe(
             // Merged so the sweep can prune ended runs' journals from the same storage.
-            Layer.provideMerge(SingleRunner.layer({ runnerStorage: "sql" })),
+            // Runner registration is process-local: one server owns this database.
+            // Durable messages and workflow journals still use SQL across reloads/restarts.
+            Layer.provideMerge(SingleRunner.layer({ runnerStorage: "memory" })),
           ),
     ),
     Layer.provide(Layer.succeed(SqlClient.SafeIntegers, true)),

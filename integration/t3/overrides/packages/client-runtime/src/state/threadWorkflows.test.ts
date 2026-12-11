@@ -38,8 +38,16 @@ const capabilities = (input?: {
     context: { supportsFullThreadHandoff: input?.portableFork ?? false },
   }) as never;
 
+type ComposerSteeringCase = readonly [
+  string,
+  Parameters<typeof capabilities>[0],
+  boolean,
+  boolean,
+  boolean,
+];
+
 describe("thread workflows", () => {
-  it.each([
+  const composerSteeringCases: readonly ComposerSteeringCase[] = [
     ["queue only", { queued: true }, false, false, true],
     ["session still attaching", undefined, false, true, false],
     ["native steering", { steer: true }, false, true, true],
@@ -60,7 +68,9 @@ describe("thread workflows", () => {
       false,
       true,
     ],
-  ] as const)(
+  ];
+
+  it.each(composerSteeringCases)(
     "gates composer steering for %s",
     (_, turns, compactCommandIsActive, expected, detachable) => {
       const projection = {

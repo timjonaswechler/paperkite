@@ -221,7 +221,7 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
 });
 
 it.layer(layerTaskFolderPolicy)("RuntimePolicyV2 in a task folder", (it) => {
-  it.effect("reaches the task folder's worktrees, never the checkouts they were made from", () =>
+  it.effect("does not grant tracked-folder roots from legacy task-worktree metadata", () =>
     Effect.gen(function* () {
       const policy = yield* RuntimePolicy.RuntimePolicyV2;
       const taskFolders = yield* TaskFolderStore.TaskFolderStore;
@@ -242,15 +242,13 @@ it.layer(layerTaskFolderPolicy)("RuntimePolicyV2 in a task folder", (it) => {
         ],
       });
 
-      const { workspace } = yield* policy.resolve({
+      const resolved = yield* policy.resolve({
         thread: makeThread({ now: yield* DateTime.now, worktreePath }),
         modelSelection,
       });
 
-      assert.deepEqual(
-        { folders: workspace?.folders.map((folder) => folder.path), roots: workspace?.extraRoots },
-        { folders: ["/worktrees/task/tracked/api"], roots: ["/worktrees/task/tracked/api"] },
-      );
+      assert.equal(resolved.cwd, worktreePath);
+      assert.notProperty(resolved, "workspace");
     }),
   );
 });

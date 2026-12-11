@@ -33,7 +33,22 @@ vi.mock("@t3tools/client-runtime/single-server/session", async (original) => {
   };
 });
 
+const catalogComputations = vi.hoisted(() => ({ rows: 0 }));
+vi.mock(import("./KeybindingsSettings.logic"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    buildKeybindingRowStructure: (
+      ...args: Parameters<typeof actual.buildKeybindingRowStructure>
+    ) => {
+      catalogComputations.rows += 1;
+      return actual.buildKeybindingRowStructure(...args);
+    },
+  };
+});
+
 async function render(ui: ReactNode) {
+  catalogComputations.rows = 0;
   await using stack = new AsyncDisposableStack();
   const keybindings = compileResolvedKeybindingsConfig([
     { command: "composer.sendBackground", key: "mod+alt+enter", when: "false" },
@@ -216,8 +231,9 @@ it("re-enables Save when a When editor closes on an expression it could not pars
   const expression = screen.getByRole("textbox", { name: "When expression" });
 
   await whenTrigger.click();
-  await userEvent.type(expression, "terminalFocus");
-  await userEvent.type(expression, " &&");
+  await userEvent.fill(expression, "terminalFocus");
+  await expect.element(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  await userEvent.fill(expression, "terminalFocus &&");
   await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 
   await userEvent.keyboard("{Escape}");
@@ -246,11 +262,23 @@ it("keeps shortcut writes inert while the real server connection is disconnected
 
 it("filters actions and allows additional shortcuts for assigned commands", async () => {
   await using screen = await render(<KeybindingsSettingsPanel />);
+  // This fixture-specific row proves the initial server catalog has arrived.
+  await expect
+    .element(
+      screen.getByRole("button", {
+        name: "Edit shortcut for Composer: Start in Background: Unassigned",
+      }),
+    )
+    .toBeVisible();
+  const catalogBeforeOpening = catalogComputations.rows;
+  expect(catalogBeforeOpening).toBeGreaterThan(0);
   await screen.getByRole("button", { name: "Add keybinding" }).click();
   const dialog = page.getByRole("dialog", { name: "Command", exact: true });
   const search = dialog.getByRole("combobox", { name: "Search", exact: true });
   await expect.element(search).toHaveFocus();
-  await userEvent.keyboard("sidebar.toggle");
+  // Opening a draft changes panel state, not shortcut/condition inputs. GT labels stay live.
+  expect(catalogComputations.rows).toBe(catalogBeforeOpening);
+  await search.fill("sidebar.toggle");
   const assigned = page.getByRole("option", { name: /Sidebar: Toggle/ });
   await expect.element(assigned).not.toHaveAttribute("aria-disabled", "true");
   await expect.element(assigned.element().querySelector("kbd")!).toBeVisible();

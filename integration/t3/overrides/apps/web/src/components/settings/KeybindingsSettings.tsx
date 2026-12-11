@@ -78,7 +78,8 @@ import { Toggle } from "../ui/toggle";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   buildKeybindingCommandOptions,
-  buildKeybindingRows,
+  buildKeybindingRowStructure,
+  resolveKeybindingRows,
   buildWhenVariableOptions,
   commandLabel,
   DEFAULT_WHEN_VARIABLE,
@@ -1422,7 +1423,7 @@ function BrowserKeybindingNotice() {
     </Tooltip>
   );
 }
-function keybindingAnchorIds(rows: ReturnType<typeof buildKeybindingRows>) {
+function keybindingAnchorIds(rows: ReadonlyArray<KeybindingRow>) {
   const ids = new Map<string, string>();
   const seen = new Set<KeybindingCommand>();
   for (const row of rows) {
@@ -1433,16 +1434,24 @@ function keybindingAnchorIds(rows: ReturnType<typeof buildKeybindingRows>) {
   return ids;
 }
 // Cache rows in a separate hook so the compiler does not rebuild them per search keystroke.
-function useKeybindingCatalog() {
+function useKeybindingStructure() {
   const sendShortcut = useClientSettings((settings) => settings.sendShortcut);
   const serverKeybindings = useSettingsScope().server?.serverConfig?.keybindings;
   const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
-  const m = useMessages();
   return {
-    commandOptions: buildKeybindingCommandOptions(merged, m),
-    allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m),
+    keybindings: merged,
+    rows: buildKeybindingRowStructure(merged, navigator.platform, sendShortcut),
   };
 }
+function useKeybindingCatalog() {
+  const structure = useKeybindingStructure();
+  const m = useMessages();
+  return {
+    commandOptions: buildKeybindingCommandOptions(structure.keybindings, m),
+    allRows: resolveKeybindingRows(structure.rows, m),
+  };
+}
+
 export function KeybindingsSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();

@@ -112,12 +112,6 @@ it("a model picked for an existing thread reaches the server before any message 
       },
     ],
   });
-  await using _sends = {
-    async [Symbol.asyncDispose]() {
-      await Promise.all(sends.completions);
-      sends.completions.length = 0;
-    },
-  };
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -128,6 +122,12 @@ it("a model picked for an existing thread reaches the server before any message 
     // AppRoot brings its own router.
     router: false,
   });
+  await using _sends = {
+    async [Symbol.asyncDispose]() {
+      await Promise.all(sends.completions);
+      sends.completions.length = 0;
+    },
+  };
   await expect.element(page.getByText("Answer 0 for thread-model-pick.")).toBeVisible();
 
   const modelSets = () =>
@@ -154,8 +154,7 @@ it("a model picked for an existing thread reaches the server before any message 
     }),
   );
   const editor = page.getByTestId("composer-editor");
-  await userEvent.click(editor);
-  await userEvent.type(editor, "first selected model");
+  await userEvent.fill(editor, "first selected model");
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() =>
     expect(dispatchedCommands().filter((command) => command.type === "message.dispatch")).toEqual([
@@ -180,8 +179,7 @@ it("a model picked for an existing thread reaches the server before any message 
     expect(readThreadShell(threadRef(aliasThread.id))?.modelSelection).toEqual(stored),
   );
   await userEvent.keyboard("{Escape}");
-  await userEvent.click(editor);
-  await userEvent.type(editor, "alias selected model");
+  await userEvent.fill(editor, "alias selected model");
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() =>
     expect(dispatchedCommands().filter((command) => command.type === "message.dispatch")).toEqual([

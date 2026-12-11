@@ -177,7 +177,8 @@ it("renders current provider inputs and settled failure in the real result list"
   using _state = setup();
   state.update.mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("Install denied"))));
   await using screen = await render(panel());
-  await screen.getByRole("button", { name: "Updates", exact: true }).click();
+  const trigger = screen.getByRole("button", { name: "Updates", exact: true });
+  await trigger.click();
   const list = page.getByRole("list", { name: "Update results" });
   await expect.element(list.getByText("Work Codex", { exact: true })).toBeVisible();
   await expect.element(list.getByText("1.1.0", { exact: true })).toBeVisible();
@@ -190,6 +191,10 @@ it("renders current provider inputs and settled failure in the real result list"
       instanceId: "codex-work",
     }),
   );
+  await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
   await expect.element(list.getByText("Failed", { exact: true })).toBeVisible();
   await expect.element(list.getByText(/Install denied/)).toBeVisible();
 });

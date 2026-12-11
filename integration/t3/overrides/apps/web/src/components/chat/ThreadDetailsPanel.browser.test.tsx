@@ -12,7 +12,6 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { ServerCacheStore } from "@t3tools/client-runtime/single-server/platform/persistence";
 import { connectionAtomRuntime } from "../../connection/runtime";
@@ -95,16 +94,22 @@ function setup(input: {
   };
 }
 
-const unloadedServerConfig = Effect.fn("test.unloadedServerConfig")(function* () {
+const nativeConnectionLayer = sharedRegistry.get(connectionAtomRuntime.layer);
+const serverConfigFixture = Effect.fn("test.serverConfigFixture")(function* (
+  input: { readonly shared?: boolean; readonly config?: ServerConfig } = {},
+) {
   const runtimeScope = yield* Scope.make();
   const loads = new Set<Fiber.Fiber<unknown, unknown>>();
   const hydrated = yield* Deferred.make<void>();
   let cacheRead: Option.Option<ServerConfig> | undefined;
-  const nativeLayer = sharedRegistry.get(connectionAtomRuntime.layer);
+  const nativeLayer = nativeConnectionLayer;
   const observedLayer = Layer.effectContext(
     Effect.gen(function* () {
       const services = yield* Layer.buildWithScope(nativeLayer, runtimeScope);
       const cache = Context.get(services, ServerCacheStore);
+      if (input.config !== undefined) {
+        yield* cache.saveServerConfig(input.config).pipe(Effect.orDie);
+      }
       return Context.add(services, ServerCacheStore, {
         ...cache,
         loadServerConfig: () =>
@@ -122,11 +127,12 @@ const unloadedServerConfig = Effect.fn("test.unloadedServerConfig")(function* ()
       });
     }),
   );
-  const registry = AtomRegistry.make({
-    initialValues: [[connectionAtomRuntime.layer, observedLayer]],
-  });
+  const registry =
+    input.shared === true
+      ? sharedRegistry
+      : AtomRegistry.make({ initialValues: [[connectionAtomRuntime.layer, observedLayer]] });
   const name = `${Storage.DATABASE_NAME}:thread-details:${SecureRandom.uuidV4Unsafe()}`;
-  const open = indexedDB.open.bind(indexedDB);
+  const open = IDBFactory.prototype.open.bind(indexedDB);
   const opened = new Set<IDBDatabase>();
   const pending: Promise<void>[] = [];
   // Only this frame's product cache uses a fresh database; prior fixture finalizers keep theirs.
@@ -145,9 +151,18 @@ const unloadedServerConfig = Effect.fn("test.unloadedServerConfig")(function* ()
     }
     return request;
   });
+  if (input.shared === true) {
+    registry.reset();
+    registry.ensureNode(connectionAtomRuntime.layer).setInitialValue(observedLayer);
+  }
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
-      registry.dispose();
+      if (input.shared === true) {
+        registry.reset();
+        registry.ensureNode(connectionAtomRuntime.layer).setInitialValue(nativeLayer);
+      } else {
+        registry.dispose();
+      }
       // Atom disposal interrupts the stream but forks scope closure; join both owned lifetimes.
       yield* Fiber.awaitAll(loads);
       yield* Scope.close(runtimeScope, Exit.void);
@@ -281,24 +296,21 @@ it.live("offers no Initialize Git before the server config says where No project
   Effect.scoped(
     Effect.gen(function* () {
       const cached = makeServerConfig();
+      // Hydrate a genuinely different shared cache first, then close that entire runtime.
+      // Equal atom values need not emit again: fixture readiness observes its native cache load.
+      const stale = { ...cached, providers: [] };
       yield* Effect.scoped(
         Effect.gen(function* () {
-          const services = yield* Layer.build(Storage.layer);
-          yield* Context.get(services, ServerCacheStore).saveServerConfig(cached);
+          const previous = yield* serverConfigFixture({ shared: true, config: stale });
+          yield* previous.hydrated;
+          expect(sharedRegistry.get(serverConfigAtom)).toEqual(stale);
         }),
       );
-      sharedRegistry.refresh(server.configAtom);
-      yield* AtomRegistry.toStream(sharedRegistry, server.configProjectionAtom).pipe(
-        Stream.filter((value) => value !== null),
-        Stream.take(1),
-        Stream.runForEach((value) =>
-          Effect.sync(() => {
-            expect(value?.source).toBe("cache");
-            expect(value?.config).toEqual(cached);
-          }),
-        ),
-      );
-      const unloaded = yield* unloadedServerConfig();
+      const warm = yield* serverConfigFixture({ shared: true, config: cached });
+      yield* warm.hydrated;
+      expect(sharedRegistry.get(server.configProjectionAtom)?.source).toBe("cache");
+      expect(sharedRegistry.get(serverConfigAtom)).toEqual(cached);
+      const unloaded = yield* serverConfigFixture();
       const appAtomRegistry = unloaded.registry;
       yield* unloaded.hydrated;
       expect(appAtomRegistry.get(serverConfigAtom)).toBeNull();

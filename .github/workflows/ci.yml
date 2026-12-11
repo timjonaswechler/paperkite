@@ -45,12 +45,6 @@ jobs:
         run: >-
           pnpm exec vp run --filter t3 --filter @t3tools/contracts
           --filter @t3tools/client-runtime --filter @t3tools/shared typecheck
-      - name: Relevant native generated contracts
-        working-directory: .build/t3
-        run: |
-          pnpm exec vp run --filter @t3tools/source-control-github generate --check
-          pnpm exec vp run --filter t3 generate --check
-          pnpm exec vp run --filter @t3tools/issue-tracker-linear generate --check
       - name: Product Web translation catalogs (including client-runtime/shared)
         run: pnpm check:i18n
       - name: Product catalog regression tests

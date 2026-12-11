@@ -23,9 +23,6 @@ const client: McpInvocationContext.McpInvocationScope = {
   issuedAt: 1,
 };
 
-const linksHint =
-  "Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.";
-
 const readBare = (
   existing: ReadonlyArray<OrchestrationV2ThreadShell | ThreadId>,
   scope: McpInvocationContext.McpInvocationScope = client,
@@ -51,19 +48,17 @@ it.effect("points a bare uuid at the mcp: thread it belongs to", () =>
     const error = yield* readBare([ThreadId.make(`mcp:${bareId}`)]);
 
     expect(error.code).toBe("thread_not_found");
-    expect(error.message).toBe(
-      `The thread was not found. Did you mean \`mcp:${bareId}\`? ${linksHint}`,
-    );
+    expect(error.message).toBe(`The thread was not found. Did you mean \`mcp:${bareId}\`?`);
   }),
 );
 
-it.effect("tells a caller with linked environments that the thread may be on one of them", () =>
+it.effect("keeps missing-thread errors local even when legacy link metadata is present", () =>
   Effect.gen(function* () {
     const error = yield* readBare([], { ...client, linkedEnvironments: true });
 
     expect(error.code).toBe("thread_not_found");
-    expect(error.message).toContain("t3_environment_links");
-    expect(error.message).toContain("environmentId");
+    expect(error.message).toBe("The thread was not found.");
+    expect(error.message).not.toMatch(/t3_environment_links|environmentId/);
 
     const linksOff = yield* readBare([], { ...client, linkedEnvironments: false });
     expect(linksOff.message).toBe("The thread was not found.");
@@ -74,7 +69,7 @@ it.effect("tells a caller with linked environments that the thread may be on one
     });
     expect(peerLink.message).toBe("The thread was not found.");
 
-    // A thread a fenced link started may not use this environment's links.
+    // Legacy origin metadata cannot change single-server lookup or grant remote access.
     const fencedThread = ThreadId.make("thread:started-by-fenced-link");
     const fenced = yield* readBare(
       [

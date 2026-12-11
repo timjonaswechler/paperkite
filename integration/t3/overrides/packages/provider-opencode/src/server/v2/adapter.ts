@@ -692,6 +692,7 @@ export const createOpenCode2AdapterProtocol = <
   CacheR = McpProviderSessions.McpProviderSessions,
 >(
   protocol: Projection.AdapterProtocol<Protocol, C, CacheR>,
+  options: { readonly sequenceContinuationsWithEvents?: boolean } = {},
 ) => {
   interface TurnOwner {
     readonly appThread: Projection.AppThread<Protocol>;
@@ -994,7 +995,10 @@ export const createOpenCode2AdapterProtocol = <
         updatedAt: now,
         lastError: null,
       };
-      const events = yield* Queue.unbounded<Projection.Event<Protocol>, Cause.Done>();
+      const events = yield* Queue.unbounded<
+        ProviderAdapter.ProviderAdapterV2StreamEvent<Projection.Event<Protocol>>,
+        Cause.Done
+      >();
       const threads = new Map<string, ThreadState>();
       const childOwners = new Map<string, ThreadState>();
       const announced = new Map<string, EventOf<"session.created">["data"]>();
@@ -2491,7 +2495,7 @@ export const createOpenCode2AdapterProtocol = <
         const route = state.providerThread.appThreadId;
         if (route === null || wake.messageId === undefined) return;
         const notification = backgroundWorkNotification(wake.reports);
-        yield* continuationRequests.offer({
+        const dispatch = continuationRequests.offer({
           threadId: route,
           providerThreadId: state.providerThread.id,
           driver,
@@ -2501,6 +2505,22 @@ export const createOpenCode2AdapterProtocol = <
           dispatchIfCurrent: (dispatch) =>
             wake.dropped ? Effect.succeedNone : Effect.asSome(dispatch),
         });
+        if (options.sequenceContinuationsWithEvents === true) {
+          yield* Queue.offer(events, {
+            type: "continuation.requested",
+            dispatch: Effect.suspend(() => (wake.dropped ? Effect.void : dispatch)),
+            discard: lock.withPermit(
+              Effect.gen(function* () {
+                const index = state.wakes.indexOf(wake);
+                if (index >= 0) state.wakes.splice(index, 1);
+                discardWakes(state, [wake]);
+                yield* syncRosterAncestors(state);
+              }),
+            ),
+          });
+        } else {
+          yield* dispatch;
+        }
       });
 
       const finishTurn = Effect.fnUntraced(function* (
@@ -5004,7 +5024,14 @@ export const createOpenCode2AdapterProtocol = <
         get providerSession() {
           return session;
         },
-        events: Stream.fromQueue(events),
+        events: Stream.fromQueue(events).pipe(
+          Stream.filter(
+            (event): event is Projection.Event<Protocol> => event.type !== "continuation.requested",
+          ),
+        ),
+        ...(options.sequenceContinuationsWithEvents === true
+          ? { eventsWithControl: Stream.fromQueue(events) }
+          : {}),
         // Idle release must wait for background children and held wakes after parent settlement.
         hasPendingBackgroundWork: Effect.sync(() => [...threads.values()].some(owesWork)),
         hasPendingBackgroundWorkForThread: (providerThread) =>

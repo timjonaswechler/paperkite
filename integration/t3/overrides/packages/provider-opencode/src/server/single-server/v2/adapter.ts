@@ -8,5 +8,5 @@ const productProtocol = Native.createOpenCode2AdapterProtocol<
   ProductAdapterProjectionLeaves,
   McpProviderSessionConfig,
   McpProviderSessions.McpProviderSessions
->(productAdapterProtocol);
+>(productAdapterProtocol, { sequenceContinuationsWithEvents: true });
 export const make = productProtocol.make;

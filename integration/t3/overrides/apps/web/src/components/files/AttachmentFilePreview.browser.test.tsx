@@ -515,6 +515,17 @@ describe("bounded binary previews", () => {
   });
 
   it("keeps WhiteIsZero TIFF brightness and alpha with SubIFDs and type-13 ExifIFD pointers and rejects invalid metadata before decoding", async () => {
+    const NativeWorker = Worker;
+    let decoderStarts = 0;
+    using _workers = stubGlobal(
+      "Worker",
+      class extends NativeWorker {
+        constructor(...args: ConstructorParameters<typeof Worker>) {
+          super(...args);
+          decoderStarts += 1;
+        }
+      },
+    );
     let bytes = new ArrayBuffer(0);
     let exifEntry = 0;
     for (const { pixels, expected } of [
@@ -567,6 +578,7 @@ describe("bounded binary previews", () => {
         URL.revokeObjectURL(src);
       }
     }
+    const validDecoderStarts = decoderStarts;
     for (const [mutate, message] of [
       [
         (view: DataView) => view.setUint16(exifEntry + 2, 3, true),
@@ -588,9 +600,36 @@ describe("bounded binary previews", () => {
         await expect(
           decodeImagePreview(invalid, false, new AbortController().signal),
         ).rejects.toThrow(message);
+        expect(decoderStarts).toBe(validDecoderStarts);
       } finally {
         URL.revokeObjectURL(invalid);
       }
+    }
+  });
+  it("cancels TIFF reads without starting a decoder worker", async () => {
+    const NativeWorker = Worker;
+    let decoderStarts = 0;
+    using _workers = stubGlobal(
+      "Worker",
+      class extends NativeWorker {
+        constructor(...args: ConstructorParameters<typeof Worker>) {
+          super(...args);
+          decoderStarts++;
+        }
+      },
+    );
+    const src = URL.createObjectURL(new Blob([new Uint8Array(8)]));
+    try {
+      for (const alreadyAborted of [true, false]) {
+        const controller = new AbortController();
+        if (alreadyAborted) controller.abort();
+        const decoding = decodeImagePreview(src, false, controller.signal);
+        controller.abort();
+        await expect(decoding).rejects.toThrow("Image decoding cancelled.");
+      }
+      expect(decoderStarts).toBe(0);
+    } finally {
+      URL.revokeObjectURL(src);
     }
   });
 });

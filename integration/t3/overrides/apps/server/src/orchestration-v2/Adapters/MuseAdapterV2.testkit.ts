@@ -1,7 +1,3 @@
-import type { McpProviderSessionConfig as ProductMcpProviderSessionConfig } from "@t3tools/provider-core/server/single-server/mcpSession";
-import type * as ProductMcpProviderSessions from "@t3tools/provider-core/server/single-server/McpProviderSessions";
-import type { ProductAdapterProjectionLeaves } from "@t3tools/provider-core/server/single-server/adapterProtocol";
-import { productAdapterProtocol } from "@t3tools/provider-core/server/single-server/adapterProtocol";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Connection, type DuplexTransport } from "@muse-code/sdk";
 import {
@@ -30,7 +26,7 @@ import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.product-cache.ts";
 import { materializeReplayTranscriptWorkspace } from "@t3tools/provider-testing/replayTranscript";
-import { makeMuseAdapterV2 } from "@t3tools/provider-muse/server";
+import { makeMuseAdapterV2 } from "@t3tools/provider-muse/server/single-server";
 
 export const MUSE_PROVIDER_KIND = "muse";
 export const MUSE_MSP_REPLAY_PROTOCOL = "muse.msp-jsonl";
@@ -423,20 +419,13 @@ export function layer(input: {
   return ProviderAdapterRegistry.layerFromAdaptersEffect(
     Effect.gen(function* () {
       return [
-        yield* makeMuseAdapterV2<
-          ProductAdapterProjectionLeaves,
-          ProductMcpProviderSessionConfig,
-          ProductMcpProviderSessions.McpProviderSessions
-        >(
-          {
-            instanceId: ProviderInstanceId.make(MUSE_PROVIDER_KIND),
-            settings: DEFAULT_MUSE_SETTINGS,
-            environment: input.environment ?? {},
-            createHost: input.createHost,
-            continuationRequests: yield* ProviderContinuationRequests.ProviderContinuationRequests,
-          },
-          productAdapterProtocol,
-        ),
+        yield* makeMuseAdapterV2({
+          instanceId: ProviderInstanceId.make(MUSE_PROVIDER_KIND),
+          settings: DEFAULT_MUSE_SETTINGS,
+          environment: input.environment ?? {},
+          createHost: input.createHost,
+          continuationRequests: yield* ProviderContinuationRequests.ProviderContinuationRequests,
+        }),
       ];
     }),
   ).pipe(

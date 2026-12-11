@@ -8,6 +8,6 @@ const productProtocol = Native.createMuseAdapterProtocol<
   ProductAdapterProjectionLeaves,
   McpProviderSessionConfig,
   McpProviderSessions.McpProviderSessions
->(productAdapterProtocol);
+>(productAdapterProtocol, { sequenceContinuationsWithEvents: true });
 export const makeMuseAdapterV2 = productProtocol.makeMuseAdapterV2;
 export type { MuseAdapterV2Options } from "../adapter.ts";

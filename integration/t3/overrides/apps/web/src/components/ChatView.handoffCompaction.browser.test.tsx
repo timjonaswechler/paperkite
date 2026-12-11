@@ -122,12 +122,6 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
     acceptCommands: true,
     providers: [CLAUDE_PROVIDER, CODEX_PROVIDER],
   });
-  await using _sends = {
-    async [Symbol.asyncDispose]() {
-      await Promise.all(sends.completions);
-      sends.completions.length = 0;
-    },
-  };
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -138,13 +132,19 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
     // AppRoot brings its own router.
     router: false,
   });
+  await using _sends = {
+    async [Symbol.asyncDispose]() {
+      await Promise.all(sends.completions);
+      sends.completions.length = 0;
+    },
+  };
   await expect.element(page.getByText(`Answer 2 for ${thread.id}.`)).toBeVisible();
   const compactAndSend = page.getByRole("button", { name: "Compact and send" });
   await expect.element(compactAndSend).toBeVisible();
 
   await page.getByRole("button", { name: "Claude Opus 4.6", exact: true }).click();
   // The picker lists only the active provider's models until you search.
-  await userEvent.type(page.getByPlaceholder("Search models..."), "GPT-5.4");
+  await userEvent.fill(page.getByPlaceholder("Search models..."), "GPT-5.4");
   await page.getByRole("option", { name: "GPT-5.4", exact: false }).click();
   await expect.element(page.getByRole("button", { name: "GPT-5.4", exact: true })).toBeVisible();
   await expect.element(compactAndSend).not.toBeInTheDocument();
@@ -153,7 +153,7 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
 
   const editor = page.getByTestId("composer-editor");
   await userEvent.click(editor);
-  await userEvent.type(editor, "keep going");
+  await userEvent.fill(editor, "keep going");
   await userEvent.keyboard("{Enter}");
 
   const messages = () =>
@@ -191,12 +191,6 @@ it("drops the compact offer on a cold Claude thread while /clear is armed", asyn
     providers: [CLAUDE_PROVIDER],
     acceptCommands: true,
   });
-  await using _sends = {
-    async [Symbol.asyncDispose]() {
-      await Promise.all(sends.completions);
-      sends.completions.length = 0;
-    },
-  };
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -207,6 +201,12 @@ it("drops the compact offer on a cold Claude thread while /clear is armed", asyn
     // AppRoot brings its own router.
     router: false,
   });
+  await using _sends = {
+    async [Symbol.asyncDispose]() {
+      await Promise.all(sends.completions);
+      sends.completions.length = 0;
+    },
+  };
   await expect.element(page.getByText(`Answer 2 for ${thread.id}.`)).toBeVisible();
   const chip = page.getByRole("button", { name: "Compact 250k tokens of history before sending" });
   const compactAndSend = page.getByRole("button", { name: "Compact and send" });
@@ -215,7 +215,7 @@ it("drops the compact offer on a cold Claude thread while /clear is armed", asyn
 
   const editor = page.getByTestId("composer-editor");
   await userEvent.click(editor);
-  await userEvent.type(editor, "/clear");
+  await userEvent.fill(editor, "/clear");
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByText("Your next message starts a fresh session")).toBeVisible();
   await expect.element(chip).not.toBeInTheDocument();
@@ -226,10 +226,10 @@ it("drops the compact offer on a cold Claude thread while /clear is armed", asyn
   await expect.element(chip).toBeVisible();
   await expect.element(compactAndSend).toBeVisible();
   await userEvent.click(editor);
-  await userEvent.type(editor, "/clear");
+  await userEvent.fill(editor, "/clear");
   await userEvent.keyboard("{Enter}");
   await expect.element(chip).not.toBeInTheDocument();
-  await userEvent.type(editor, "fresh context");
+  await userEvent.fill(editor, "fresh context");
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() =>
     expect(dispatchedCommands().filter((command) => command.type === "message.dispatch")).toEqual([

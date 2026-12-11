@@ -53,7 +53,7 @@ export function assertOpenCode2NestedBackgroundOutput(
       event.payload.id === grandchild.id &&
       event.payload.status === "completed",
   );
-  // The run completes at turn end; its checkpoint capture settles after the grandchild.
+  // Ordinary-folder runs keep checkpoint links without waiting for a file snapshot.
   const runCaptured = indexOf(
     (event) =>
       event.type === "run.updated" &&
@@ -62,7 +62,15 @@ export function assertOpenCode2NestedBackgroundOutput(
   );
   assert.isAtLeast(rootTurnEnded, 0);
   assert.isAbove(grandchildDone, rootTurnEnded, "the thread's turn ends before the grandchild");
-  assert.isAbove(runCaptured, grandchildDone, "the run's capture waits for the grandchild");
+  assert.isAbove(runCaptured, rootTurnEnded, "checkpoint metadata follows the completed root turn");
+  const checkpoint = projection.checkpoints.find(
+    (candidate) => candidate.id === projection.runs[0]?.checkpointId,
+  );
+  assert.isDefined(checkpoint);
+  assert.equal(checkpoint.runId, projection.runs[0]?.id);
+  assert.equal(checkpoint.status, "missing");
+  assert.deepEqual(checkpoint.files, []);
+  assert.match(checkpoint.ref, /^paperkite:no-snapshot:/);
 
   const shell = result.shellSnapshot.threads.find((thread) => thread.id === projection.thread.id);
   assert.deepEqual(shell?.pendingBackgroundTasks ?? [], []);

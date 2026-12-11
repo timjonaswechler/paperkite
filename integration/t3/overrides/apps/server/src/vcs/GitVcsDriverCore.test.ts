@@ -1060,7 +1060,8 @@ it.effect("keeps a branch's base cached while only other refs' commits move", ()
       yield* git(cwd, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop"]);
       yield* driver.statusDetailsLocal(cwd);
       assert.equal(lookups(), 1);
-      yield* git(cwd, ["branch", "master"]);
+      const additionalBaseCandidate = initialBranch === "master" ? "main" : "master";
+      yield* git(cwd, ["branch", additionalBaseCandidate]);
       yield* driver.statusDetailsLocal(cwd);
       assert.equal(lookups(), 1);
       // Deleting a packed ref rewrites packed-refs without touching a loose file.
@@ -4561,6 +4562,9 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
         const { initialBranch } = yield* initRepoWithCommit(cwd);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const platform = yield* HostProcess.Platform;
         const driver = yield* GitVcsDriver.GitVcsDriver;
         yield* writeTextFile(cwd, "mode-only.sh", "echo unchanged\n");
         yield* writeTextFile(cwd, "removed.txt", "removed\n");
@@ -4573,11 +4577,15 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         yield* writeTextFile(cwd, " leading.txt", "whitespace path\n");
         yield* writeTextFile(cwd, "l.txt", "other\n");
         yield* writeTextFile(cwd, "binary.dat", "binary\0data");
-        if ((yield* HostProcess.Platform) !== "win32") {
+        if (platform !== "win32") {
           yield* writeTextFile(cwd, "tab\tand\nnewline.txt", "unusual path\n");
         }
         yield* git(cwd, ["add", "."]);
         yield* git(cwd, ["update-index", "--chmod=+x", "mode-only.sh"]);
+        if (platform !== "win32") {
+          // Git index mode changes do not set the working-tree executable bit.
+          yield* fileSystem.chmod(pathService.join(cwd, "mode-only.sh"), 0o755);
+        }
         yield* git(cwd, ["commit", "-m", "rename and add files"]);
         const preview = yield* driver.getReviewDiffPreview({
           cwd,
@@ -4634,7 +4642,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           additions: 0,
           deletions: 0,
         });
-        if ((yield* HostProcess.Platform) !== "win32") {
+        if (platform !== "win32") {
           assert.deepInclude(branch.files ?? [], {
             path: "tab\tand\nnewline.txt",
             previousPath: null,

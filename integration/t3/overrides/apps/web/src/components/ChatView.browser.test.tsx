@@ -1223,8 +1223,7 @@ it("sends selected models in order from an ordinary folder and restores failures
     await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
     await expect.element(allowRetry).toHaveLength(remaining);
   }
-  await editor.click();
-  await userEvent.keyboard("{Enter}");
+  await page.getByRole("button", { name: "Submit message", exact: true }).click();
   await vi.waitFor(() => expect(calls).toHaveLength(4));
   expect(calls.slice(2).map((call) => call.modelSelection?.model)).toEqual(["gpt-5.4", "gpt-5.5"]);
   await expect.element(editor).toHaveTextContent("Compare the two approaches");

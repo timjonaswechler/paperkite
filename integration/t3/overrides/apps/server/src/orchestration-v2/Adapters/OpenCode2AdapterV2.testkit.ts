@@ -32,18 +32,8 @@ import {
   OpenCodeReplayTranscriptDecodeError,
 } from "./OpenCodeAdapterV2.testkit.ts";
 import * as OpenCode2Adapter from "@t3tools/provider-opencode/server/v2/adapter";
-import type * as McpProviderSession from "@t3tools/provider-core/server/single-server/mcpSession";
 import type * as McpProviderSessions from "@t3tools/provider-core/server/single-server/McpProviderSessions";
-import {
-  productAdapterProtocol,
-  type ProductAdapterProjectionLeaves,
-} from "@t3tools/provider-core/server/single-server/adapterProtocol";
-
-const productOpenCode2Protocol = OpenCode2Adapter.createOpenCode2AdapterProtocol<
-  ProductAdapterProjectionLeaves,
-  McpProviderSession.McpProviderSessionConfig,
-  McpProviderSessions.McpProviderSessions
->(productAdapterProtocol);
+import { makeOpenCode2Adapter } from "@t3tools/provider-opencode/server/single-server";
 
 export const OPENCODE2_HTTP_PROTOCOL = "opencode2-http.sse" as const;
 const BASE_URL = "http://opencode2.replay";
@@ -333,7 +323,7 @@ function layerRegistry(
   options?: { readonly replayGate?: ProviderReplayGate },
 ) {
   return Layer.unwrap(
-    makeReplayAdapter(productOpenCode2Protocol.make, transcript, {
+    makeReplayAdapter(makeOpenCode2Adapter, transcript, {
       external: true,
       ...options,
     }).pipe(Effect.map((adapter) => ProviderAdapterRegistry.layerFromAdapters([adapter]))),

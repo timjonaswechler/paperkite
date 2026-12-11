@@ -269,7 +269,7 @@
     {
       "source": "integration/t3/overrides/packages/provider-muse/src/server/single-server/adapter.ts",
       "target": "packages/provider-muse/src/server/single-server/adapter.ts",
-      "reason": "Bind the complete Product Config and real Product cache requirement through the shared provider factory, preserving all provider algorithms and genuine Native defaults."
+      "reason": "Bind single-server projection and acknowledged continuation/event ordering while retaining native Muse defaults."
     },
     {
       "source": "integration/t3/overrides/packages/provider-muse/src/server/single-server/driver.ts",
@@ -279,7 +279,7 @@
     {
       "source": "integration/t3/overrides/packages/provider-muse/src/server/single-server.ts",
       "target": "packages/provider-muse/src/server/single-server.ts",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Expose the existing single-server driver and its actual adapter factory to owned integration tests through the already installed product entrypoint. No manifest, dependency or Native entrypoint/default change."
     },
     {
       "source": "integration/t3/overrides/packages/provider-opencode/src/server/single-server/adapter.ts",
@@ -294,12 +294,12 @@
     {
       "source": "integration/t3/overrides/packages/provider-opencode/src/server/single-server/v2/adapter.ts",
       "target": "packages/provider-opencode/src/server/single-server/v2/adapter.ts",
-      "reason": "Bind the complete Product Config and real Product cache requirement through the shared provider factory, preserving all provider algorithms and genuine Native defaults."
+      "reason": "Bind the ordinary single-server projection and opt into acknowledged continuation/event ordering; native OpenCode factory defaults remain unchanged."
     },
     {
       "source": "integration/t3/overrides/packages/provider-opencode/src/server/single-server.ts",
       "target": "packages/provider-opencode/src/server/single-server.ts",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Expose the existing single-server driver and its actual adapter factory to owned integration tests through the already installed product entrypoint. No manifest, dependency or Native entrypoint/default change."
     },
     {
       "source": "integration/t3/overrides/packages/provider-pi/src/server/single-server/adapter.ts",
@@ -693,12 +693,30 @@
       "source": "integration/t3/overrides/apps/web/test/acpIconNetworkFixture.ts",
       "target": "apps/web/test/acpIconNetworkFixture.ts"
     },
-    { "source": "apps/web/src", "target": "apps/web/src" },
-    { "source": "apps/web/tsr.config.json", "target": "apps/web/tsr.config.json" },
-    { "source": "apps/server/src/paperkite", "target": "apps/server/src/paperkite" },
-    { "source": "packages", "target": "packages" },
-    { "source": "integration/t3/server", "target": "apps/server/src/paperkite/integration" },
-    { "source": "integration/t3/scripts", "target": "scripts/paperkite" },
+    {
+      "source": "apps/web/src",
+      "target": "apps/web/src"
+    },
+    {
+      "source": "apps/web/tsr.config.json",
+      "target": "apps/web/tsr.config.json"
+    },
+    {
+      "source": "apps/server/src/paperkite",
+      "target": "apps/server/src/paperkite"
+    },
+    {
+      "source": "packages",
+      "target": "packages"
+    },
+    {
+      "source": "integration/t3/server",
+      "target": "apps/server/src/paperkite/integration"
+    },
+    {
+      "source": "integration/t3/scripts",
+      "target": "scripts/paperkite"
+    },
     {
       "source": "integration/t3/patches/claude-agent-sdk@0.3.321.patch",
       "target": "patches/paperkite-claude-agent-sdk@0.3.321.patch"
@@ -707,11 +725,26 @@
       "source": "integration/t3/upstream.json",
       "target": "apps/server/src/paperkite/integration/upstream.json"
     },
-    { "source": "tooling", "target": "paperkite/tooling" },
-    { "source": "docs", "target": "paperkite/docs" },
-    { "source": "README.md", "target": "paperkite/README.md" },
-    { "source": "LICENSE", "target": "paperkite/LICENSE" },
-    { "source": "AGENTS.md", "target": "paperkite/AGENTS.md" },
+    {
+      "source": "tooling",
+      "target": "paperkite/tooling"
+    },
+    {
+      "source": "docs",
+      "target": "paperkite/docs"
+    },
+    {
+      "source": "README.md",
+      "target": "paperkite/README.md"
+    },
+    {
+      "source": "LICENSE",
+      "target": "paperkite/LICENSE"
+    },
+    {
+      "source": "AGENTS.md",
+      "target": "paperkite/AGENTS.md"
+    },
     {
       "source": "integration/t3/composition.json",
       "target": "paperkite/integration/t3/composition.json"
@@ -720,8 +753,19 @@
       "source": "integration/t3/upstream.json",
       "target": "paperkite/integration/t3/upstream.json"
     },
-    { "source": ".github/workflows", "target": "paperkite/workflows" },
-    { "source": "package.json", "target": "paperkite/package.json" }
+    {
+      "source": ".github/workflows",
+      "target": "paperkite/workflows"
+    },
+    {
+      "source": "package.json",
+      "target": "paperkite/package.json"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/files/tiffMetadata.ts",
+      "target": "apps/web/src/components/files/tiffMetadata.ts",
+      "reason": "Share the existing bounded TIFF metadata validation between window admission and the real decoder worker, rejecting malformed files before decoder startup."
+    }
   ],
   "overrides": [
     {
@@ -762,7 +806,7 @@
     {
       "source": "integration/t3/overrides/apps/web/src/components/preview/PreviewView.browser.test.tsx",
       "target": "apps/web/src/components/preview/PreviewView.browser.test.tsx",
-      "reason": "Bind retained preview/IME/annotation/crop/viewport/focus contracts to actual single-server connection and registry fixtures; preserve local annotation commits and recheck disconnect after awaited synthetic crop bytes without a device or OS capture.",
+      "reason": "Bind retained preview/IME/annotation/crop/viewport/focus contracts to actual single-server connection and registry fixtures; preserve local annotation commits and recheck disconnect after awaited synthetic crop bytes without a device or OS capture. Drive the real native pointer to the visible local-server card before the unchanged center hit-test, using normal actionability and stability rather than a single visible-element snapshot; persistent idle-frame interception must still fail, without forcing input or changing limits. The malformed-crop fixture mounts the real toast provider and asserts then dismisses its warning before disposal, so the buffered global manager cannot deliver that notification into the later pointer-card case.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "89bb1cfb0b2ac7cfa8058a2af961ca65a08e67f0c831889545950c0194d7e76a"
     },
@@ -776,7 +820,7 @@
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/KeybindingsSettings.browser.test.tsx",
       "target": "apps/web/src/components/settings/KeybindingsSettings.browser.test.tsx",
-      "reason": "Use genuine single-server SettingsScopeProvider, AppAtomRegistry and typed keybinding RPC boundary for original Escape/recorder/When/Save/editing guarantees, preserving inert and disconnected protection rather than forcing pointer input.",
+      "reason": "Use genuine single-server SettingsScopeProvider, AppAtomRegistry and typed keybinding RPC boundary for original Escape/recorder/When/Save/editing guarantees, preserving inert and disconnected protection rather than forcing pointer input. Require fixture-specific initial catalog readiness and prove opening a draft reuses actual structural catalog calculations on unchanged inputs through a call-through observation; fill search text natively while preserving focus, shortcut recording, filters, assignment, cancellation and authorization assertions. Fill complete valid and invalid When expressions natively and establish the valid Save-enabled checkpoint before invalid input; retain invalid Save denial, Escape, reopen, restored expression and enabled Save assertions.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "1bc25cf1b74c684a426971c258fb88ee533f0663f6729e051cd9292ced6d6bb0"
     },
@@ -1268,7 +1312,7 @@
       "target": "apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "5f88933c2ad285e4f2a2571bb64a9cd7d4e16ebad6985d8d073a806cfa0161d0",
-      "reason": "W01: Bind retained settings and update protections to the current ID-free single-server contract; retire obsolete multi-server assumptions without restoring removed product features."
+      "reason": "W01: Bind retained settings and update protections to the current ID-free single-server contract; retire obsolete multi-server assumptions without restoring removed product features. The bound-thread model fixture owns a fresh AtomRegistry, disposed after unmount, so a preceding test's cached empty provider snapshot cannot replace the current model's display name."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/StorageSettings.browser.test.tsx",
@@ -1296,7 +1340,7 @@
       "target": "apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "3fe3cd9805ae61cc7523dea5c35e7226075fe73ebbfc950def50ca33ea2df9ab",
-      "reason": "W01: Bind retained settings and update protections to the current ID-free single-server contract; retire obsolete multi-server assumptions without restoring removed product features."
+      "reason": "W01: Bind retained settings and update protections to the current ID-free single-server contract; retire obsolete multi-server assumptions without restoring removed product features. Inspect the retained provider failure after explicitly closing and reopening the ordinary results popover, independently of pointer-confirmation focus dismissal. Preserve exact provider input, confirmation fencing, real result list, failure status and error-detail assertions."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/hooks/useSettings.favorites.browser.test.tsx",
@@ -1513,7 +1557,7 @@
       "target": "apps/web/src/components/settings/TelemetryExportSettings.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "d97e3dc2f7b078b0a34ff9722f1d12b082400602e18420645df8c499dbcdfb5f",
-      "reason": "Parent-approved narrow original4-case two-file client integration port. Actual server SettingsScopeProvider/settings/permission/command hooks over frozen real public transport plus AppAtomRegistryProvider. Exact original3 cases retained: restored trace draft vs concurrent config producer/sparse metric-only RPC patch; genuine OS environment-variable override (NOT removed routing identity), empty persisted field/actual repeated checks12ms; controlled actual typed RPC replies and arrival milestones first/corrected/reused URL22/11/33ms with latest33 assertion. Initialize actual connection/config BEFORE form construction to preserve original ready-saved-settings starting premise, failure-safe AsyncDisposableStack render helper. Live config/accepted queue guards. No actual collector/telemetry export or host persistence. No forged generic hooks/local SDK facade/AtomCommandResult Success, casts/unknown decode, fake AuthSession/grants/namespaces, manual Effect runtime, sleeps/clock/cache/reset changes, helper/production/default/export/config edit, extra retirement or real external/provider/model/credential/account data work. Scoped runtime/type acceptance PENDING parent canonical copy/lint and lane release."
+      "reason": "Parent-approved narrow original4-case two-file client integration port. Actual server SettingsScopeProvider/settings/permission/command hooks over frozen real public transport plus AppAtomRegistryProvider. Exact original3 cases retained: restored trace draft vs concurrent config producer/sparse metric-only RPC patch; genuine OS environment-variable override (NOT removed routing identity), empty persisted field/actual repeated checks12ms; controlled actual typed RPC replies and arrival milestones first/corrected/reused URL22/11/33ms with latest33 assertion. Initialize actual connection/config BEFORE form construction to preserve original ready-saved-settings starting premise, failure-safe AsyncDisposableStack render helper. Live config/accepted queue guards. No actual collector/telemetry export or host persistence. No forged generic hooks/local SDK facade/AtomCommandResult Success, casts/unknown decode, fake AuthSession/grants/namespaces, manual Effect runtime, sleeps/clock/cache/reset changes, helper/production/default/export/config edit, extra retirement or real external/provider/model/credential/account data work. Scoped runtime/type acceptance PENDING parent canonical copy/lint and lane release. Set complete endpoint draft values with native browser fill while retaining draft restoration, concurrent config delivery, the exact sparse metrics-only write and saved-result assertions."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/ProviderSetupSection.browser.test.tsx",
@@ -1660,7 +1704,7 @@
       "target": "apps/server/src/provider/agentContextBudget.json",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "558da7a33fc4e95fbf2b281086e2e256d9ec0cb9c4e0e793e091f2b2c07f4216",
-      "reason": "Record independently measured single-server product context/tool bytes after agreed worktree/remote-target instruction and Git/PR/issue tool removal. Preserve exact budget equality with lower product values; no prompt text, measurement, tolerance or Native vendor baseline change."
+      "reason": "Record the independently measured final single-server MCP advertised-tool JSON size (41665 bytes) from the full native AgentContextBudget test. Exact equality and unchanged 5625/7019-byte prompt budgets remain; no text cuts, tolerance or tool restoration."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/OpenCode2OrchestratorV2.integration.test.ts",
@@ -1681,14 +1725,14 @@
       "target": "apps/server/src/workflows/Workflows.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "2c4fbf218cfdbb80b2c2dfb23dbc36a44870a5af47d9ea2ea131d50df6c50c4f",
-      "reason": "Actual product fake external agent emits only server-local thread/turn result; bound questions require exact raw branded ThreadRef without null environment metadata. Retain all cases/assertions including unapproved remote-environment cases (still diagnostic blockers). Adapt one existing mixed case to the agreed local-thread/remaining-card contracts while preserving continuation/cancellation or secret/feedback/unread-steer guarantees; no new cases or mocks. Existing shared-engine unit fixture advertises only its already implemented issue-polling IO; actual Product forge availability remains disabled. C10: Retire obsolete Issue/PR workflow cases and fake forge success fixture; remove only the Issue prerequisite from the mixed agent case, retain local questions/schema/cancellation and real unavailable-port plus schedule controls."
+      "reason": "Actual product fake external agent emits only server-local thread/turn result; bound questions require exact raw branded ThreadRef without null environment metadata. Retain all cases/assertions including unapproved remote-environment cases (still diagnostic blockers). Adapt one existing mixed case to the agreed local-thread/remaining-card contracts while preserving continuation/cancellation or secret/feedback/unread-steer guarantees; no new cases or mocks. Existing shared-engine unit fixture advertises only its already implemented issue-polling IO; actual Product forge availability remains disabled. C10: Retire obsolete Issue/PR workflow cases and fake forge success fixture; remove only the Issue prerequisite from the mixed agent case, retain local questions/schema/cancellation and real unavailable-port plus schedule controls. Model elapsed time between the journal-pruning boot and a fresh server's Snowflake generator: TestClock must not restart at the exact persisted scheduled-message millisecond. Retain all original pause/resume/idempotency/pruning/step.try assertions and require the new run's own durable journal before completion."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx",
       "target": "apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "b2821f412019bb24cb605695320297abe0ef5cce134fa23bb4984565569899d3",
-      "reason": "Port all 36 existing native browser cases to actual single-argument product asset-refresh mock and raw asset/thread references; remove 13 obsolete object identity properties and 5 obsolete JSX attrs, preserve real resource identity/refresh callback/revision/retry behavior and every case/assertion. Browser validation only after parent canonical copy."
+      "reason": "Retain all attachment preview contracts and real WhiteIsZero TIFF pixel/alpha, SubIFD, Exif type-13 and invalid-metadata checks; additionally prove malformed TIFFs and cancelled reads never start decoder workers."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/textGeneration/CodexTextGeneration.test.ts",
@@ -1779,7 +1823,7 @@
       "target": "apps/server/src/orchestration-v2/Adapters/MuseAdapterV2.testkit.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "a30dcd8444410235ba49e36e0e59155835a9926b2b9d770cf2ceb18215faf626",
-      "reason": "Bind retained replay integration to actual public product protocol factory/driver, preserving genuine Native defaults and assertions."
+      "reason": "Use the actual product Muse adapter factory in orchestration replays instead of rebuilding a generic adapter with native ordering defaults. Preserve recorded SDK transport, fake process/host and all terminal workflow/subagent/continuation assertions."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/Adapters/OpenCodeAdapterV2.testkit.ts",
@@ -1800,7 +1844,7 @@
       "target": "apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.testkit.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "541d193ae1df24a22a076ffc9474d45bc1b5720d945bbbcefb42dda862930c6c",
-      "reason": "Use already public neutral OpenCode2 protocol core for product orchestration replay, keeping actual one-argument Native factory for direct Native SDK tests; neutral test-only raw transport setup shares no DTO conversion or aliases."
+      "reason": "Run orchestrator replays through the actual single-server OpenCode adapter binding, including acknowledged continuation ordering. Keep the separate native openCode2ReplayRuntime on native default make for SDK tests; all recorded transport frames and original replay assertions unchanged."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx",
@@ -2024,7 +2068,7 @@
       "target": "apps/server/src/orchestration-v2/testkit/fixtures/shared.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "b34d04606339324787c9f4f34c53ba60d088620a9ada7f019bd118d8b87aa5ba",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Expose the existing scenario await_no_background_work step through the typed replay fixture materializer so nested fixtures can explicitly await provider-native descendants after the root completes. Preserve native scenario deadlines and all terminal/output assertions; no implicit global replay wait or test timing changes."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/testkit/fixtures/claude_compact_after_peer_turn/output.ts",
@@ -2045,7 +2089,7 @@
       "target": "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_nested_background/output.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "44c78fe1a0db6cf4ebef43c933b87896d66364974d0a8d86d35474b8ebd5d408",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Apply the agreed ordinary-folder checkpoint contract: assert missing/empty-files/no-snapshot metadata and exact run/checkpoint links after root turn completion instead of relying on the latency of removed Git file capture to wait for a grandchild. Preserve root-before-grandchild ordering, complete nested report turns, all output/semantic integrity and empty background roster assertions."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only_on_request/output.ts",
@@ -2192,7 +2236,7 @@
       "target": "apps/server/src/mcp/threadAccess.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "22e1ff436519b085a5c01b01e75e69af8568de515591540d52fa685ba738939d",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Assert single-server not-found messages and encoded-id hints, including inert legacy link metadata. Retain all target/owner/runtime-ceiling cases; no remote-environment hint or product restored."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/mcp/TaskCancelUsageLimit.integration.test.ts",
@@ -2220,7 +2264,7 @@
       "target": "apps/server/src/telemetry/FeatureUsage.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "52cfc1a74a3aa3d7504d6b99d0fcf954451f73baba5466361dd227966b73bfd4",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Assert the product schema rejects retired guest commands and guest payload fields, and guest RPCs emit no telemetry. Keep retained event variants and private-payload exclusion checks; no guest/share product restored."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/secrets/SecretCheck.test.ts",
@@ -2423,7 +2467,7 @@
       "target": "apps/server/src/orchestration-v2/testkit/OrchestratorScenario.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "1d3820e4fd78056e321b364d36393d97a018d5c268a1d2e9e92484c9a3baf18b",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed. C03: Remove obsolete Guest create/send/intake/telemetry and scenario support; retain client-attribution rejection, ordinary upload ownership, local no-op receipt race and passive record cleanup without any Guest backend."
+      "reason": "Preserve native replay await_no_background_work semantics through provider-native descendants: a completed parent and empty parent roster do not prove a nested child report turn has ended. Wait on existing projected child roots/subagents/rosters with the unchanged scenario deadline; no added sleeps, assertion or timeout relaxation."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/testkit/OrchestratorReplayRecovery.integration.test.ts",
@@ -2451,7 +2495,7 @@
       "target": "apps/server/src/orchestration-v2/testkit/OpenCode2PendingSnapshots.evidence.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "6d098a5c2953da465a19a8769d6596a100e2e062d761bb81f08d0311bf7946fd",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Observe the actual acknowledged event stream when the product adapter exposes one, while forwarding control acknowledgements unchanged and recording only domain adapter events. Preserve all pending=true/final-false snapshot evidence assertions; ordinary events remain the native fallback. Prevent a false empty trace when the session manager selects eventsWithControl."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/testkit/ClaudeReplayFixtures.integration.test.ts",
@@ -2682,7 +2726,7 @@
       "target": "apps/server/src/orchestration-v2/RuntimePolicy.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "0adc2cb93598c83b3457045310cf5a81e252e5bb7c218306da19878a0c56ec00",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
+      "reason": "Verify the product policy does not infer extra filesystem grants from legacy task-worktree metadata. Preserve provider mode fallback, ordinary tracked-folder propagation and managed runtime ceiling tests; no worktree creation or authorization relaxation."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/SelectionRestart.integration.test.ts",
@@ -2752,7 +2796,7 @@
       "target": "apps/web/src/components/ChatView.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "44cf606c45dffb24d9d16dcf441c44a3092300dc44ebb64c2b9d5f836751577e",
-      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees."
+      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees. Retry the selected-model fanout through the actual visible Submit message control, preserving the initial keyboard send, both explicit duplicate-send confirmations, exact root-folder/model/message ordering, distinct threads and restored draft. This avoids an extra editor-focus action before retry while retaining the composer's real disabled/busy/authorization guards."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/settingsScopeNavigation.test.ts",
@@ -3151,7 +3195,7 @@
       "target": "packages/provider-muse/src/server/adapter.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "4944af1a9160425134e5baed4888f6a9e46256d5941867762c898f9b478b53f7",
-      "reason": "Share the existing provider algorithm over a full concrete Config and selected actual cache requirement; preserve original Native public defaults, errors, scope, cancellation and recovery."
+      "reason": "Sequence single-server Muse continuation offers behind preceding persisted workflow/subagent rows through the existing acknowledged control stream. Retain Native default direct offers, raw protocol handling and fake-provider assertions; discard only the current held wake. Prevent a report turn claiming ownership before old-run background rows can be inherited."
     },
     {
       "source": "integration/t3/overrides/packages/provider-opencode/src/server/adapter.ts",
@@ -3172,7 +3216,7 @@
       "target": "packages/provider-opencode/src/server/v2/adapter.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "8ea0410886cbd856e0d65fce59a9345f1f6eae3a8716368e8555e68ade2eeeb6",
-      "reason": "Share the existing provider algorithm over a full concrete Config and selected actual cache requirement; preserve original Native public defaults, errors, scope, cancellation and recovery."
+      "reason": "Sequence single-server OpenCode continuation offers behind preceding persisted provider events using the existing acknowledged continuation-control stream. Keep native default direct offers and public Native event semantics; cancelled controls retire their exact held wake and refresh its roster. Fixes reproduced wake-before-child-completion ordering without delaying timestamps or weakening assertions."
     },
     {
       "source": "integration/t3/overrides/packages/provider-pi/src/server/adapter.ts",
@@ -5664,7 +5708,7 @@
       "target": "apps/web/src/components/settings/KeybindingsSettings.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "a887bd7664eff6fe74a8cb5371ae9edaa3663ce6aa99c7f62232a02023a48c42",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior. Reset the When builder on actual popup close so a rapid reopen during its CSS exit transition cannot retain an invalid draft while Save is re-enabled."
+      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior. Reset the When builder on actual popup close so a rapid reopen during its CSS exit transition cannot retain an invalid draft while Save is re-enabled. Isolate shortcut/condition structure in its own compiler-memoized hook, independent of GT's changing resolver identity; resolve conflict labels with the current messages hook so locale/catalog updates remain live."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/MultipleAccountsNote.tsx",
@@ -8471,7 +8515,7 @@
       "target": "apps/web/src/components/settings/KeybindingsSettings.logic.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "47773b6f0e2cdfea436b866639800c666f16422602ef1833d9d6980493402ce9",
-      "reason": "Exclude retired Git and PR commands from configurable keybindings."
+      "reason": "Exclude retired Git and PR commands from configurable keybindings. Separate shortcut/condition conflict structure from current translated conflict labels. Cache structural comparisons independently of GT resolver identity while preserving row ordering, platform modifiers, conditions, duplicate labels, retired-command filtering and the existing row-building behavior. The panel consumes the structural and localization helpers directly; the unit driver composes the same pipeline without retaining a production wrapper used only by tests."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/ProviderSettingsForm.tsx",
@@ -8656,6 +8700,13 @@
       "reason": "Group sessions by directory without Git metadata probes."
     },
     {
+      "source": "integration/t3/overrides/apps/server/src/project/ProjectEnrichmentService.test.ts",
+      "target": "apps/server/src/project/ProjectEnrichmentService.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "5b04aeea0387423a78b72088dc1c78e2810c0fb1135eae99314f559d15fb3ace",
+      "reason": "Replace repository-identity lifecycle cases that require resolver events removed by the ordinary-folder service; verify retained favicon caching, bounded work, invalidation, and scoped shutdown."
+    },
+    {
       "source": "integration/t3/overrides/apps/server/src/project/ProjectEnrichmentService.ts",
       "target": "apps/server/src/project/ProjectEnrichmentService.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -8779,7 +8830,7 @@
       "target": "apps/server/src/workflows/WorkflowEngine.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "bf5bb84891d533a683de97f7317345638b2e46418bdef066f7e56144eb06a883",
-      "reason": "Skip unavailable issue polling before reading or advancing issue cursors."
+      "reason": "Use the embedded SingleRunner's process-local runner registry for the one-process workflow engine; durable message storage and workflow/run journals remain SQL-backed. Original 120-s WorkflowRuntime case reproduced repeated 18.1-18.9-s SQL runner scope closes; changing only runner registration yielded 19-47-ms closes and all original save/reload/suspended-run assertions in 7.85 s. No dependency default, test clock, deadline, concurrency or persistence contract changed."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/files/BrowserDocumentFrame.tsx",
@@ -9185,7 +9236,7 @@
       "target": "apps/web/src/components/chat/ThreadDetailsPanel.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "6f6e8ba3fc90db9cdc341b09d43249bbc3aad7d0f4c3bca98d830551fa83c960",
-      "reason": "Verify that thread details omit linked PRs, Git initialization and workspace/machine pickers for plain folders, no-project threads and stored worktree defaults."
+      "reason": "Give both warm shared and cold scoped native runtimes independently owned IndexedDB caches, native cache-load readiness and joined scope/database cleanup. Prime and dispose a different real shared cache first, then assert complete warm config equality while rendering the unhydrated registry. Avoid retained non-null projection reads and atom-identity waits (equal values may suppress emissions); no presentation values or product handlers replaced."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/composer-logic.test.ts",
@@ -9703,14 +9754,14 @@
       "target": "apps/web/src/components/ChatView.handoffCompaction.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "89efd9617c5b59b218bdc2fdb45d83c119e69fc41fa002085bbaf8b8e36159b8",
-      "reason": "Retain cold Claude, handoff-compaction and clear UI assertions using the genuine ID-free Product descriptor/fetch/RpcSessionFactory and thread routes; only the outer synthetic provider transport changes."
+      "reason": "Retain cold Claude, handoff-compaction and clear UI assertions using the genuine ID-free Product descriptor/fetch/RpcSessionFactory and thread routes; only the outer synthetic provider transport changes. Set complete handoff search/message text with native fill while preserving actual model pointer selection, editor focus, Enter, exact dispatch/model and no-compaction assertions. Acquire the real send-completion disposer after mounting so sends join before app unmount and server disposal; preserve both original completion joins and clear-session contracts. Set both complete clear commands and the fresh-context message with native fill; retain the actual Enter command path, clear/cancel/rearm notice and chip transitions, exact freshContext/model/message dispatch and completion join."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/ChatView.modelPick.browser.test.tsx",
       "target": "apps/web/src/components/ChatView.modelPick.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "838c9dc210970e31c8454b82380fed679670a98f05c67ab10bfa4eaf3c44487f",
-      "reason": "Retain pre-send model selection and canonical alias options through the actual Product shell and captured commands; verify subsequent sends retain their own thread and selected model without Native environment transport."
+      "reason": "Retain pre-send model selection and canonical alias options through the actual Product shell and captured commands; verify subsequent sends retain their own thread and selected model without Native environment transport. Use native contenteditable fill for full draft text instead of serial character events; retain actual model-picker pointer selection, Enter sends, exact message text, stored alias options, no-message-before-selection and joined send/cleanup assertions. Native fill focuses the editable itself, so avoid a redundant pointer-focus action before each complete value. Acquire the send disposer after mounting so genuine completions join before unmount; preserve both thread flows, pre-send persistence/no-message fence, canonical alias options, exact two-message order and rejected legacy route."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/Sidebar.shortcuts.browser.test.tsx",
@@ -9732,6 +9783,97 @@
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "72e72031dcc94fc6de5320c17b5ddd84cca24c38c3e138b7ffdccd4ffb30b01a",
       "reason": "Retain complete input/IME/selection/editing suite; adapt copied snapshot paste to independent literal strict Product v2 MIME/payload, with literal-text, image priority and legacy/forbidden EnvID refusal at the genuine editor/parser boundary."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/OpenSourceLicenses.browser.test.tsx",
+      "target": "apps/web/src/components/settings/OpenSourceLicenses.browser.test.tsx",
+      "upstreamSha256": "2eeeb663daeb431527094366b6ce606aae7fc9e201c567534adfd02c0c82a4a5",
+      "reason": "Intercept the test's actual same-origin /third-party-licenses.json browser request with its literal one-entry manifest; the original global fetch stub records no call while CDP observes the asset request, leaving this UI test coupled to the dev-server asset.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/orchestration-v2/RunFinalizationQueue.test.ts",
+      "target": "apps/server/src/orchestration-v2/RunFinalizationQueue.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "50061ef50b8f25a67368d4de5e090923f58119e519e4bced0c48aeb4b5364f6d",
+      "reason": "Exercise the real product ordinary-folder finalization observer instead of removed Git-status/forge observers. Keep exact capture/refresh/start order, capture failure retry state, and capture-versus-next-turn concurrency assertions."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/review/ReviewService.test.ts",
+      "target": "apps/server/src/review/ReviewService.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "f659806ce8d88554344c096752c85f15812410803a8c3ab2177d64242bae1b1f",
+      "reason": "Enforce current KnownWorkspaces admission: legacy worktree settings, thread metadata and managed-folder symlinks do not grant external access. Add explicit registration success at the same bound folder while retaining root, sibling, deleted, unavailable-project and tracked-symlink denials."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts",
+      "target": "apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "fb4eb89e92d19b3730384458a918eff3a51b30969d3c474e22d75c6c96b06fea",
+      "reason": "Preserve all three title-save/concurrent-run-or-pause outcomes using a real SQLite BEFORE INSERT trigger after the service read and before UPSERT. Assert the race ran for the same task id. Ordinary root strategy replaces an unavailable Git-worktree admission seam; service and schedule assertions unchanged."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/cli/triage.test.ts",
+      "target": "apps/server/src/cli/triage.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "b07a17dca0b56cffd2c24780c0d867277e9c502de237357eb0d26bfb096d5e49",
+      "reason": "Keep all Native triage parser, fake-agent argv/cwd, noninteractive choice, missing binary, failure-report and relative-PATH assertions. Invoke the unchanged Native command through a test-local Effect CLI registry, independently of the intentionally reduced product CLI; PATH remains fake-only and no real provider or product command is enabled."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/pullRequest/pullRequestSyncKey.test.ts",
+      "target": "apps/server/src/pullRequest/pullRequestSyncKey.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e30f757866d6afd5a3de0b25966941c744e622cdcda166511cbf7373af3d6926",
+      "reason": "Verify generic sync-key fallback, explicit-host precedence, case normalization and missing-host rejection against the intentionally empty product forge registry. Legacy Azure aliases and repository selectors remain opaque and distinct; no forge definitions or product tools restored."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/pullRequest/linkedThreads.test.ts",
+      "target": "apps/server/src/pullRequest/linkedThreads.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "ebc65b2fdacd8fde1db4a6b767c947ffcab726fde206b298736872381a28ebb6",
+      "reason": "Preserve linked-thread filtering, ordering, archived/settled/deleted/dismissed/side-chat and host/port/org separation assertions. With the empty product forge registry, assert URL-port and Azure alias lookups cannot rewrite stored neutral keys, and assert the corresponding exact stored keys still resolve; no forge product restored."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/orchestration-v2/testkit/fixtures/thread_rollback_to_stopped_turn/codex_output.ts",
+      "target": "apps/server/src/orchestration-v2/testkit/fixtures/thread_rollback_to_stopped_turn/codex_output.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "56c7706772bd9046c225367e887b5f0d83a18a0672a57f724223c8815c1f0bbb",
+      "reason": "Assert metadata-only missing file snapshots in the ordinary-folder profile while retaining all interrupted-run checkpoint/run-id links, four-run ordering, actual Codex thread/revert, visible conversation rollback and recall assertions. No Git file-restore capability or successful snapshot claim."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/orchestration-v2/testkit/fixtures/opencode2_nested_background/input.ts",
+      "target": "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_nested_background/input.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "228b712e031c1f6dcffb6fc1d6da5ebf1ef97946fe7f1313add804a7776bf95c",
+      "reason": "Await the nested provider-native descendants explicitly after the root turn completes before asserting their final output. The original fixture awaited only the root completed status, which intentionally precedes its grandchild; native turn/subagent/output and pending-roster assertions are retained."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/files/imageDecode.worker.ts",
+      "target": "apps/web/src/components/files/imageDecode.worker.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "4b9f27075774d41c0cda417612981b561a2e36c1757d3dec2c71fdeede9c836f",
+      "reason": "Reject malformed TIFF metadata before importing its decoder, sharing the unchanged bounded validator with window-side worker admission; retain HEIF, strip, dimension, colour and alpha decoding contracts."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/files/decodeImagePreview.ts",
+      "target": "apps/web/src/components/files/decodeImagePreview.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "f7600a0e3009953be706525836cf88555756293be67dbb69a2067eb6222319dd",
+      "reason": "Validate bounded TIFF metadata before starting a decoder worker, preserving the existing decode deadline, translated errors, cancellation and parallel HEIF startup."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts",
+      "target": "apps/web/src/components/settings/KeybindingsSettings.logic.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "905f06053053f669f3706c19e499445bef8aa9ce6a2cdeb7fbab7de5bff85628",
+      "reason": "Retain original shortcut/condition/platform/ordering contracts and extend the existing conflict case to prove a reused structure resolves current translated labels and can return to source labels without rebuilding or freezing translations."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/ProviderModelsSection.browser.test.tsx",
+      "target": "apps/web/src/components/settings/ProviderModelsSection.browser.test.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "7d146859c58d0004a61f30b400f0dd41cd04203d2a1fe9b7e68e6b528de0d1b2",
+      "reason": "Set complete model draft slugs through native browser fill and send Enter separately. Preserve all original in-flight duplicate suppression, failed-save retry, cancelled-save/new-draft isolation, rename retry and final dismissal assertions without changing component behavior or test limits."
     }
   ],
   "removals": [

@@ -76,6 +76,17 @@ const tappedHarness = (
                         events: runtime.events.pipe(
                           Stream.tap((event) => Effect.sync(() => record(event))),
                         ),
+                        ...(runtime.eventsWithControl === undefined
+                          ? {}
+                          : {
+                              eventsWithControl: runtime.eventsWithControl.pipe(
+                                Stream.tap((event) =>
+                                  event.type === "continuation.requested"
+                                    ? Effect.void
+                                    : Effect.sync(() => record(event)),
+                                ),
+                              ),
+                            }),
                       })),
                     ),
                 }),

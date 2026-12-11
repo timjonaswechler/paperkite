@@ -684,6 +684,9 @@ it.effect(
 
       // `step.try` hands the failure to the workflow instead of pausing, and runs once by default.
       yield* Ref.set(failures, 1);
+      // A fresh server's Snowflake generator must not reuse the previous boot's millisecond.
+      // TestClock stays still through a teardown with no sleeps; a real restart takes time.
+      yield* TestClock.adjust(1);
       yield* boot(
         Effect.gen(function* () {
           const workflows = yield* Workflows.Workflows;
@@ -692,6 +695,13 @@ it.effect(
             { id: "b", settle: true },
             { idempotencyKey: "b" },
           );
+          const messages = yield* Effect.flatMap(
+            SqlClient.SqlClient,
+            (sql) => sql<{ readonly n: number | bigint }>`
+              SELECT COUNT(*) AS n FROM cluster_messages WHERE entity_id = ${runId}
+            `,
+          ).pipe(Effect.provide(database));
+          assert.isAbove(Number(messages[0]?.n ?? 0), 0);
           const done = yield* workflows.waitFor(runId, status("completed"));
           assert.equal(done.result, "gave up: the dependency is down");
           assert.equal(done.pauses, 0);
