@@ -84,9 +84,6 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Native suite on composed sources
         working-directory: .build/t3
-        env:
-          PAPERKITE_BROWSER_RPC_DIAGNOSTICS: ${{ matrix.package == '@t3tools/web' && '1' || '' }}
-          DEBUG: ${{ matrix.package == '@t3tools/web' && 'pw:browser' || '' }}
         run: pnpm exec vp run --filter '${{ matrix.package }}' test
       - run: pnpm upstream:check
 

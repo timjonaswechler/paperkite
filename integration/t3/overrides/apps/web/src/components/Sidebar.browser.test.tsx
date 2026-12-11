@@ -105,6 +105,22 @@ function project(id: string): Project {
   };
 }
 
+function seedAmbientDrafts() {
+  const store = useComposerDraftStore.getState();
+  for (const suffix of ["a", "b"]) {
+    const draftId = DraftId.make(`ambient-sidebar-${suffix}`);
+    store.setProjectDraftThreadId(
+      projectRef(ProjectId.make(`ambient-project-${suffix}`)),
+      draftId,
+      {
+        threadId: ThreadId.make(`ambient-thread-${suffix}`),
+        createdAt: "2026-01-03T00:00:00.000Z",
+      },
+    );
+    store.setPrompt(draftId, `Unrelated ambient draft ${suffix}`);
+  }
+}
+
 describe("sidebar header new thread", () => {
   it.each([
     { mode: "normal", count: 2, shift: false, picker: true },
@@ -204,6 +220,10 @@ describe("sidebar numbered jumps", () => {
     const initial = useComposerDraftStore.getState();
     using stack = new DisposableStack();
     stack.defer(() => useComposerDraftStore.setState(initial, true));
+    // Reused browser pages may already contain drafts; this fixture owns its jump positions.
+    seedAmbientDrafts();
+    useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+    const drafts = useComposerDraftStore.getState();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
@@ -224,11 +244,11 @@ describe("sidebar numbered jumps", () => {
       routeThreadRef: threadRef,
     });
     const draftId = DraftId.make("unsent-draft");
-    initial.setProjectDraftThreadId(projectRef(web.id), draftId, {
+    drafts.setProjectDraftThreadId(projectRef(web.id), draftId, {
       threadId: ThreadId.make("unsent-draft-thread"),
       createdAt: "2026-01-02T00:00:00.000Z",
     });
-    initial.setPrompt(draftId, "Unsent prompt");
+    drafts.setPrompt(draftId, "Unsent prompt");
 
     await using screen = await render(
       <SidebarProvider>
@@ -272,6 +292,10 @@ describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
   it("does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal", async () => {
     using stack = new DisposableStack();
+    const initial = useComposerDraftStore.getState();
+    stack.defer(() => useComposerDraftStore.setState(initial, true));
+    seedAmbientDrafts();
+    useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
     const activeProject = project("active");
     const threads = Array.from({ length: 5 }, (_, index) => threadShell(activeProject.id, index));
     const routeThreadRef: ThreadRef = {
