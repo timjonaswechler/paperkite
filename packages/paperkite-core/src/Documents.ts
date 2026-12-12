@@ -49,6 +49,15 @@ export function validProfile(fields: readonly ProfileField[]) {
   return validFields(fields.map((field) => ({ ...field, entries: field.entries.map(entryText) })));
 }
 
+// Keep job-specific example text until a real application is opened.
+// Only mapped, printable values belong in the check or its archived record.
+export function reviewFields(mappings: readonly Mapping[], profile: readonly ProfileField[]) {
+  return defaultFields(mappings).map((field) => {
+    const stored = profile.find((item) => item.key === field.key);
+    return stored ? { ...field, entries: stored.entries.map(entryText) } : field;
+  });
+}
+
 export function populate(
   fields: readonly Field[],
   profile: readonly ProfileField[],

@@ -2727,18 +2727,28 @@ effectIt.effect(
       };
       yield* saveApplication(first);
       yield* saveApplication(second);
-      yield* store.importTemplate(
-        { id: first.id, kind: "cv", format: "tex", name: "Layout" },
-        { format: "tex", data: "" },
-        [],
-        {
-          revision: 0,
-          fields: [
-            { key: "experience", label: "Roles", entries: [firstRole, secondRole] },
-            { key: "phone", label: "Phone", entries: ["PRIVATE-123"] },
-          ],
+      yield* store.putImport({
+        id: first.id,
+        kind: "cv",
+        format: "tex",
+        data: "",
+        main: null,
+        revision: 0,
+        draft: {
+          name: "Layout",
+          mappings: [],
+          reviewing: true,
+          profile: {
+            revision: 0,
+            fields: [
+              { key: "experience", label: "Roles", entries: [firstRole, secondRole] },
+              { key: "phone", label: "Phone", entries: ["PRIVATE-123"] },
+            ],
+          },
         },
-      );
+      });
+      yield* store.changeImport({ id: first.id, revision: 1 }, { proof: "fixture" });
+      yield* store.approve({ id: first.id, revision: 2 });
       yield* store.save(first.id, "cv", {
         revision: 0,
         templateId: first.id,

@@ -1,6 +1,6 @@
 # Vom eigenen Dokument zur Bewerbung
 
-Du kannst bei der Einrichtung einen Lebenslauf und ein Anschreiben importieren. Das ist freiwillig. Später findest du den Import in jeder Bewerbung unter **Lebenslauf** und **Anschreiben**. Ohne Bewerbung stehen beide Importe auf der Startseite zur Verfügung.
+Du kannst bei der Einrichtung einen Lebenslauf und ein Anschreiben importieren. Das ist freiwillig. Später findest du den Import unter **Einstellungen → Mein Profil → Dokumentvorlagen** und in jeder Bewerbung unter **Lebenslauf** und **Anschreiben**. Ohne Bewerbung stehen beide Importe auf der Startseite zur Verfügung.
 
 ## Vorlage und Profil anlegen
 
@@ -8,7 +8,14 @@ Du kannst bei der Einrichtung einen Lebenslauf und ein Anschreiben importieren. 
 2. **Felder mit Codex erkennen** schickt den ausgelesenen Text zur Analyse an Codex. Dabei können Kosten entstehen. Wenn du das vermeiden möchtest, nutze **Alle Textstellen anzeigen** und das Plus neben einer Textstelle. Paperkite erkennt auch einfache Platzhalter wie `{{Firma}}` lokal.
 3. Bestimme für jedes Feld, welchen Text Paperkite ersetzen soll. Bei „Bewerbung bei Nordlicht GmbH“ kannst du beispielsweise nur „Nordlicht GmbH“ auswählen und dem Feld **Unternehmen** zuordnen. Der Wortlaut muss in dieser Textstelle genau einmal vorkommen. Für unabhängige Freitexte vergib unterschiedliche Feldnamen.
 4. Ordne jeder beruflichen Station die Quelle **Berufserfahrung** zu. So entsteht eine Liste. **Ausbildung** und **Kenntnisse** funktionieren genauso. Bei mehrteiligen Tabellen oder komplexen LaTeX-Befehlen prüfe die Zuordnung besonders sorgfältig.
-5. Prüfe das Profil. Schon vorhandene Angaben haben Vorrang. Ergänze fehlende Werte und ersetze noch leere Platzhalter durch deine Daten. **Vorlage und Profil speichern** übernimmt beides zusammen.
+5. Prüfe das Profil. Schon vorhandene Angaben haben Vorrang. Ergänze fehlende Werte und ersetze noch leere Platzhalter durch deine Daten. Wähle **PDF prüfen**. Paperkite setzt die Profilwerte ein. Angaben zur konkreten Stelle kommen erst in der Bewerbung dazu.
+6. Sieh dir die ausgefüllte PDF an. Mit **Zurück** kannst du Angaben korrigieren. Prüfe danach erneut die PDF. **Vorlage und Profil speichern** gibt genau die geprüfte Fassung frei.
+
+## Unterbrechen oder löschen
+
+Paperkite speichert ab dem Einlesen einen Entwurf samt Original auf dem Server. Warte vor dem Neuladen auf **Gespeichert** oder wähle **Später fortsetzen**. Du findest den Entwurf bei der jeweiligen Import-Schaltfläche wieder, auch wenn du inzwischen in die Einstellungen gewechselt bist. Eine bereits geprüfte PDF bleibt erhalten. Nur die ausdrücklich gewählte Feldanalyse sendet Text an Codex. Dateiauswahl, Fortsetzen und erneute PDF-Prüfung funktionieren ohne Modellaufruf.
+
+Mit **Löschen** und der anschließenden Bestätigung entfernst du den Entwurf samt hochgeladener Datei. Nach der Freigabe bleiben Original, Zuordnung und geprüfte PDF bei der Vorlage. Wurde das Profil während des Imports in einem anderen Fenster geändert, lade den Entwurf neu. Mit **Aktuelles Profil verwenden** ersetzt du die Profiländerungen im Entwurf und kannst die Werte vor der nächsten Prüfung anpassen.
 
 Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die gespeicherten Angaben und Dokumente zugreifen. Auch das Original bleibt auf dem Server. Importiere nur Dateien, die du dort ablegen möchtest.
 
@@ -34,9 +41,11 @@ Verwende ein unverschlüsseltes Textdokument. Bilder kannst du zum Beispiel als 
 
 ## LaTeX-Projekte als ZIP importieren
 
-Packe die Hauptdatei, die benötigten Quelldateien und die Bilder zusammen in eine ZIP-Datei. Behalte die Ordnerstruktur und die relativen Pfade bei. Lege die Hauptdatei direkt ins Archiv oder in einen gemeinsamen Projektordner. Wenn mehrere Hauptdokumente darin liegen, nenne das gewünschte Dokument `main.tex`. Verwende UTF-8 und halte jede Textdatei unter 300 kB.
+Packe die Hauptdatei, die benötigten Quelldateien und die Bilder zusammen in eine ZIP-Datei. Behalte die Ordnerstruktur und die relativen Pfade bei. Lege die Hauptdatei direkt ins Archiv oder in einen gemeinsamen Projektordner. Wenn mehrere Hauptdokumente darin liegen, wähle die **LaTeX-Hauptdatei**. Das gilt auch, wenn es eine `main.tex` gibt. Die relativen Pfade beginnen im Ordner der gewählten Datei. Unter **Dateien** siehst du die erkannten Projektdateien. Verwende UTF-8 und halte jede Textdatei unter 300 kB.
 
-**Das komplette Originalarchiv bleibt beim Speichern auf dem Server.** Entferne vorher private Dateien, alte Fassungen und nicht benötigte Profile. Paperkite erkennt Text aus der Hauptdatei und aus direkt angegebenen `\input{…}`- und `\include{…}`-Dateien. Dateien mit eigenen Build-Skripten, dynamischen Dateinamen oder zusätzlichen Programmen können in der Vorschau abweichen oder scheitern.
+Fehlen Quellen oder Bilder, ergänze sie im Projekt und wähle **Korrigierte Datei hochladen**. Ein Wechsel der Datei oder der Hauptdatei setzt die Feldzuordnung und das bearbeitete Profil im Entwurf zurück. Das gespeicherte Profil bleibt erhalten. Bei einem fehlenden Paket oder einer fehlenden Schrift kann eine Ergänzung im isolierten Renderer nötig sein.
+
+**Das komplette Originalarchiv liegt bereits ab dem Import auf dem Server.** Entferne vorher private Dateien, alte Fassungen und nicht benötigte Profile. Paperkite erkennt Text aus der Hauptdatei und aus direkt angegebenen `\input{…}`- und `\include{…}`-Dateien. Dateien mit eigenen Build-Skripten, dynamischen Dateinamen oder zusätzlichen Programmen können in der Vorschau abweichen oder scheitern.
 
 Für Lebensläufe im LaTeX-Format mit den Profiltabellen `profile/personal.lua`, `profile/education.lua` und `profiles/general.lua` unterstützt Paperkite das allgemeine Profil mit der zugehörigen Kopfzeile und den Abschnittsbefehlen. Es liest die Tabellen lokal als Daten. Lua- und Shell-Skripte werden nicht ausgeführt. Andere Profilvarianten sind nicht auswählbar.
 

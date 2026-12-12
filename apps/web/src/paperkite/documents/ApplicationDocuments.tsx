@@ -184,6 +184,9 @@ function Editor({
           {gt("My profile")}
         </Button>
       </div>
+      <p className="text-xs text-muted-foreground">
+        {gt("Imports are saved on this server until you approve or delete them.")}
+      </p>
       {suggestion && draft && (
         <Dialog
           open

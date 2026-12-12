@@ -2,10 +2,11 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import type { Mapping } from "@paperkite/contracts/documents";
 import { checkMappings, defaultFields, suggestions } from "@paperkite/core/Documents";
-import { createDocuments } from "@paperkite/core/DocumentStore";
+import { createDocuments, createImports, makeStore } from "@paperkite/core/DocumentStore";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import JSZip from "jszip";
 import { createApplications, saveApplication } from "./Applications.ts";
 import { readSource } from "./DocumentSource.ts";
@@ -107,6 +108,7 @@ it.effect(
     Effect.gen(function* () {
       yield* createApplications;
       yield* createDocuments;
+      yield* createImports;
       const service = yield* Documents.Documents;
       const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
       const second = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
@@ -132,11 +134,67 @@ it.effect(
       const original = tex("Mara Beispiel\n{{Firma}}");
       const profile = { revision: 0, fields: [name] };
       const mappings = [mapping, ...suggestions(["Mara Beispiel", "{{Firma}}"])];
-      const request = { action: "import", original, template, profile, mappings } as const;
-      expect(yield* service.execute(request)).toEqual({ type: "saved" });
-      expect(yield* service.execute({ ...request, template: { ...template, id: second } })).toEqual(
-        { type: "error", reason: "conflict" },
+      const begin = {
+        action: "beginImport",
+        original,
+        kind: template.kind,
+        name: template.name,
+        id: template.id,
+      } as const;
+      const draft = { name: template.name, mappings, profile, reviewing: true };
+      const ticket = { id: template.id, revision: 1 };
+      const conflict = { type: "error", reason: "conflict" };
+      expect(yield* service.execute(begin)).toMatchObject({ type: "session", ...ticket });
+      expect(yield* service.execute({ action: "approveImport", ...ticket })).toEqual(conflict);
+      expect(yield* service.execute({ action: "checkImport", ...ticket })).toEqual({
+        type: "error",
+        reason: "invalid",
+      });
+      expect(yield* service.execute({ action: "editImport", ...ticket, draft })).toEqual({
+        type: "saved",
+      });
+      expect(yield* service.execute({ action: "editImport", ...ticket, draft })).toEqual(conflict);
+      ticket.revision++;
+      expect(yield* service.execute({ action: "checkImport", ...ticket })).toEqual({
+        type: "pdf",
+        data: "proof",
+      });
+      ticket.revision++;
+      expect(yield* service.execute({ action: "resumeImport", id: ticket.id })).toMatchObject({
+        type: "session",
+        draft,
+        proof: "proof",
+      });
+      expect(yield* service.execute({ action: "editImport", ...ticket, draft })).toEqual({
+        type: "saved",
+      });
+      ticket.revision++;
+      expect(yield* service.execute({ action: "approveImport", ...ticket })).toEqual(conflict);
+      expect(yield* service.execute({ action: "checkImport", ...ticket })).toEqual({
+        type: "pdf",
+        data: "proof",
+      });
+      ticket.revision++;
+      yield* service.execute({ ...begin, id: second });
+      yield* service.execute({ action: "editImport", id: second, revision: 1, draft });
+      yield* service.execute({ action: "checkImport", id: second, revision: 2 });
+      expect(yield* service.execute({ action: "approveImport", ...ticket })).toEqual({
+        type: "approved",
+        template,
+      });
+      expect(yield* service.execute({ action: "approveImport", ...ticket })).toEqual(conflict);
+      expect(yield* service.execute({ action: "approveImport", id: second, revision: 3 })).toEqual(
+        conflict,
       );
+      expect(yield* service.execute({ action: "imports", kind: "cv" })).toEqual({
+        type: "imports",
+        items: [{ id: second, revision: 3, name: "Basis" }],
+      });
+      expect(yield* service.execute({ action: "discardImport", id: second, revision: 3 })).toEqual({
+        type: "saved",
+      });
+      const store = yield* makeStore;
+      expect(yield* store.original(ticket.id)).toMatchObject(original);
       const target = { applicationId: id, kind: "cv" } as const;
       const open = { action: "open", templateId: template.id, ...target } as const;
       const result = yield* service.execute(open);
@@ -175,7 +233,7 @@ it.effect(
       ).toEqual({ type: "error", reason: "agent" });
     }).pipe(
       Effect.provide(
-        Documents.layer.pipe(
+        Documents.layerWithRenderer(() => Effect.succeed("proof")).pipe(
           Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
           Layer.provide(NodeServices.layer),
         ),
@@ -189,6 +247,7 @@ it.effect(
     Effect.gen(function* () {
       yield* createApplications;
       yield* createDocuments;
+      yield* createImports;
       const service = yield* Documents.Documents;
       const applicationId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
       yield* saveApplication({
@@ -213,9 +272,31 @@ it.effect(
       const template = { id: applicationId, format: "tex", kind: "cv", name: "A" } as const;
       const original = tex("{{Berufserfahrung}}");
       const mappings = suggestions(["{{Berufserfahrung}}"]);
-      expect(
-        yield* service.execute({ action: "import", profile, template, original, mappings }),
-      ).toEqual({ type: "saved" });
+      const { id, kind, name } = template;
+      yield* service.execute({ action: "beginImport", id, kind, name, original });
+      yield* service.execute({
+        action: "editImport",
+        id,
+        revision: 1,
+        draft: { name, profile, mappings, reviewing: true },
+      });
+      const proof = yield* service.execute({ action: "checkImport", id, revision: 2 });
+      if (proof.type !== "pdf") throw new Error("Missing check");
+      expect(proof.data).toContain("Design");
+      expect(proof.data).not.toContain("Team");
+      expect(yield* service.execute({ action: "approveImport", id, revision: 3 })).toEqual({
+        type: "approved",
+        template,
+      });
+      const sql = yield* SqlClient.SqlClient;
+      const [record] = yield* sql<{
+        fields: string;
+        proof: string;
+      }>`SELECT fields,proof FROM paperkite_template_checks WHERE templateId=${id}`;
+      expect(record?.fields).toContain("Design");
+      expect(record?.fields).not.toContain("Team");
+      expect(record?.proof).toEqual(proof.data);
+      expect(yield* sql`SELECT id FROM paperkite_import_files`).toHaveLength(0);
       const source = yield* Effect.promise(() => readSource(original));
       const target = { applicationId, kind: "cv" } as const;
       const open = { action: "open", ...target, templateId: template.id } as const;
@@ -255,7 +336,9 @@ it.effect(
       ).toEqual({ type: "error", reason: "invalid" });
     }).pipe(
       Effect.provide(
-        Documents.layer.pipe(
+        Documents.layerWithRenderer((_image, _format, bytes) =>
+          Effect.succeed(new TextDecoder().decode(bytes)),
+        ).pipe(
           Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
           Layer.provide(NodeServices.layer),
         ),

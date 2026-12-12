@@ -1,17 +1,17 @@
 import type {
   DocumentKind,
-  DocumentResult,
-  ProfileField,
-  Library,
+  DocumentRequest,
+  ImportDraft,
+  ImportSession,
+  ImportSummary,
   Mapping,
-  Original,
   Template,
 } from "@paperkite/contracts/documents";
 import { checkMappings, defaultFields, isProfile } from "@paperkite/core/Documents";
 import { Base64 } from "effect/encoding";
 import { useGT } from "gt-react";
 import { FileUp, Plus, ScanText, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -22,6 +22,8 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../../components/ui/dialog";
+import { requestDocument } from "./documentApi";
+import { Select, SelectItem, SelectPopup, SelectTrigger } from "../../components/ui/select";
 import { Input } from "../../components/ui/input";
 import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
@@ -31,8 +33,6 @@ import { FieldsForm, Pdf, SourceSelect, useDocumentActions, useFieldLabels } fro
 type DraftMapping = Mapping & { uid: string };
 const identify = (items: readonly Mapping[]) =>
   items.map((item) => ({ ...item, uid: randomUUID() }));
-type Inspection = Extract<DocumentResult, { type: "inspection" }>;
-type ImportData = { original: Original; inspection: Inspection; profile: Library["profile"] };
 
 function FieldAssignments({
   segments,
@@ -71,6 +71,7 @@ function FieldAssignments({
               <Button
                 size="icon-sm"
                 variant="outline"
+                disabled={mappings.length >= 160}
                 aria-label={gt("Add field")}
                 onClick={() =>
                   change([
@@ -121,6 +122,7 @@ function FieldAssignments({
                     {gt("Text to replace")}
                     <Textarea
                       rows={1}
+                      maxLength={8000}
                       value={m.match}
                       onChange={(event) => update({ match: event.target.value })}
                     />
@@ -134,161 +136,470 @@ function FieldAssignments({
     </div>
   );
 }
+// Coalesce rapid keystrokes while preserving the server's optimistic revision order.
+function draftWriter(
+  session: ImportSession,
+  status: (value: "saving" | "saved" | "failed") => void,
+) {
+  let revision = session.revision;
+  let next: ImportDraft | null = null;
+  let running = false;
+  async function write(draft: ImportDraft) {
+    next = draft;
+    if (running) return;
+    running = true;
+    status("saving");
+    while (next) {
+      const value: ImportDraft = next;
+      next = null;
+      const result = await requestDocument({
+        action: "editImport",
+        id: session.id,
+        revision,
+        draft: value,
+      });
+      if (result.type !== "saved") {
+        running = false;
+        status("failed");
+        return;
+      }
+      revision++;
+    }
+    running = false;
+    status("saved");
+  }
+  return {
+    write,
+    ticket: () => ({ id: session.id, revision }),
+    checked: () => {
+      revision++;
+    },
+  };
+}
 
 function TemplateEditor({
   kind,
   data,
-  initialName,
   onSaved,
   onCancel,
+  onSession,
+  read,
+  reading,
+  readError,
+  lock,
 }: {
   kind: DocumentKind;
-  data: ImportData;
-  initialName: string;
-  onSaved: (template: Template) => void;
+  data: ImportSession;
+  onSaved: (item: Template) => void;
   onCancel: () => void;
+  onSession: (session: ImportSession) => void;
+  read: (file: File, ticket: { id: string; revision: number }) => Promise<void>;
+  reading: boolean;
+  readError: string;
+  lock: (blocked: boolean) => void;
 }) {
   const gt = useGT();
-  const { inspection, original, profile } = data;
-  const [name, setName] = useState(initialName);
+  const { run, busy, error, setError } = useDocumentActions();
+  const [draft, setDraft] = useState(data.draft);
   const [mappings, setMappings] = useState<readonly DraftMapping[]>(() =>
-    identify(inspection.mappings),
+    identify(data.draft.mappings),
   );
-  const [review, setReview] = useState<readonly ProfileField[] | null>(null);
-  const [analyzed, setAnalyzed] = useState(false);
-  const { run, busy, error } = useDocumentActions();
-  const analyze = async () => {
-    const result = await run({ action: "analyze", kind, segments: inspection.segments });
+  const [status, setStatus] = useState<"saving" | "saved" | "failed">("saved");
+  const [writer] = useState(() =>
+    draftWriter(data, (value) => {
+      setStatus(value);
+      lock(value === "saving");
+    }),
+  );
+  const [proof, setProof] = useState(data.proof);
+  const [preview, setPreview] = useState<string | null>();
+  const [missing, setMissing] = useState(data.missing);
+  const [remove, setRemove] = useState(false);
+  const [analyzed, setAnalyzed] = useState(0);
+  const [previewQuery, setPreviewQuery] = useState({
+    action: "previewImport" as const,
+    id: data.id,
+    revision: data.revision,
+  });
+  const file = useRef<HTMLInputElement>(null);
+  const unresolved = !data.segments.length;
+  const blocked = busy || reading || status === "saving";
+  const stale = draft.profile !== null && data.profile.revision !== draft.profile.revision;
+  const valid = checkMappings(data.segments, mappings);
+  const update = (patch: Partial<ImportDraft>) => {
+    const value = { ...draft, ...patch };
+    setError("");
+    setProof(null);
+    setDraft(value);
+    void writer.write(value);
+  };
+  const assign = (items: readonly DraftMapping[]) => {
+    setMappings(items);
+    update({
+      mappings: items
+        .map(({ index, match, label, source }) => ({ index, match, label, source }))
+        .toSorted((a, b) => a.index - b.index),
+    });
+  };
+  const prepare = (reset = false) => {
+    const previous = reset ? data.profile : (draft.profile ?? data.profile);
+    const imported = defaultFields(draft.mappings).filter((f) => isProfile(f.key));
+    update({
+      name: draft.name.trim(),
+      reviewing: true,
+      profile: {
+        revision: previous.revision,
+        fields: [
+          ...previous.fields,
+          ...imported.filter((f) => !previous.fields.some((old) => old.key === f.key)),
+        ],
+      },
+    });
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetch the original PDF once per upload or explicit retry and abort on close
+  useEffect(() => {
+    if (unresolved || proof) return;
+    const controller = new AbortController();
+    void requestDocument(previewQuery, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      setPreview(result.type === "pdf" ? result.data : null);
+      if (result.type === "question") setMissing(result.missing);
+    });
+    return () => controller.abort();
+  }, [unresolved, proof, previewQuery]);
+  const execute = async (request: DocumentRequest) => {
+    lock(true);
+    const result = await run(request);
+    lock(false);
     if (result.type === "analysis") {
-      setMappings(identify(result.mappings));
-      setAnalyzed(true);
+      assign(identify(result.mappings));
+      setAnalyzed((n) => n + 1);
+    }
+    if (result.type === "session") onSession(result);
+    if (result.type === "approved") onSaved(result.template);
+    if (result.type === "saved") onCancel();
+    if (result.type === "question") setMissing(result.missing);
+    if (result.type === "pdf") {
+      writer.checked();
+      setProof(result.data);
+      setMissing([]);
     }
   };
-  const prepare = () => {
-    const imported = defaultFields(mappings.toSorted((a, b) => a.index - b.index)).filter((f) =>
-      isProfile(f.key),
-    );
-    setReview([
-      ...profile.fields,
-      ...imported.filter((f) => !profile.fields.some((old) => old.key === f.key)),
-    ]);
-  };
-  const save = async () => {
-    if (!review) return;
-    const template = { id: randomUUID(), name: name.trim(), kind, format: original.format };
-    const result = await run({
-      action: "import",
-      template,
-      original,
-      mappings: mappings
-        .toSorted((a, b) => a.index - b.index)
-        .map(({ index, match, label, source }) => ({ index, match, label, source })),
-      profile: { ...profile, fields: review },
-    });
-    if (result.type === "saved") onSaved(template);
-  };
-  const valid = checkMappings(inspection.segments, mappings);
+  const replacement = unresolved
+    ? !!missing.length
+    : preview === null || !!missing.length || !!error;
+  const pdf = proof ?? preview;
+  const review = draft.reviewing && draft.profile;
+  const reload = () => void execute({ action: "resumeImport", id: data.id });
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{review ? gt("Review your profile") : gt("Create a template")}</DialogTitle>
+        <DialogTitle>
+          {proof
+            ? gt("Check the filled PDF")
+            : review
+              ? gt("Review your profile")
+              : gt("Create a template")}
+        </DialogTitle>
         <DialogDescription>
-          {review
-            ? gt("Existing values are kept. Changes here apply to future documents.")
-            : gt("Choose which parts of the original can change for each application.")}
+          {proof
+            ? gt("Approve this version or go back to edit the fields.")
+            : review
+              ? gt("Existing values are kept. Changes here apply to future documents.")
+              : gt("Choose which parts of the original can change for each application.")}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
-        <div className="grid items-start gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm">
-            {review ? (
-              <FieldsForm fields={review} onChange={setReview} profile />
-            ) : (
-              <>
-                <label className="grid gap-1.5 font-medium">
-                  {gt("Template name")}
-                  <Input maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-                </label>
-                <div className="space-y-2 rounded-lg bg-muted/50 p-3">
-                  <Button variant="outline" onClick={() => void analyze()}>
-                    <ScanText />
-                    {gt("Detect fields with Codex")}
-                  </Button>
-                  <p className="text-xs text-muted-foreground">
-                    {gt(
-                      "Sends the extracted text to Codex and replaces the field suggestions. Usage may incur charges. You can also assign fields manually.",
-                    )}
-                  </p>
-                </div>
-                <FieldAssignments
-                  key={String(analyzed)}
-                  segments={inspection.segments}
-                  mappings={mappings}
-                  change={setMappings}
-                />
-                {!valid && (
-                  <p role="alert" className="text-destructive">
-                    {gt(
-                      "Each passage must match once, without overlapping another field. Give every field a label.",
-                    )}
-                  </p>
-                )}
-              </>
-            )}
-          </fieldset>
-          <div className="min-w-0 md:sticky md:top-0">
-            {inspection.pdf ? (
-              <Pdf data={inspection.pdf} title={name} />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {gt(
-                  "No PDF preview available. Check that the file is self-contained and the renderer is installed.",
-                )}
+        <div className="mb-4 space-y-3 text-sm">
+          {data.files.length > 0 && (
+            <details className="rounded-lg border px-3 py-2">
+              <summary className="cursor-pointer">
+                {gt("Files")} ({data.files.length}){" "}
+                {data.main && <span className="ml-2 font-mono">{data.main}</span>}
+              </summary>
+              <ul className="mt-2 max-h-40 overflow-auto font-mono text-xs wrap-anywhere">
+                {data.files.map((path) => (
+                  <li key={path} className={path === data.main ? "font-bold" : ""}>
+                    {path}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {data.roots.length > 1 && !proof && (
+            <label className="grid gap-1.5 font-medium">
+              {gt("Main LaTeX file")}
+              <Select
+                value={data.main}
+                disabled={blocked || status === "failed"}
+                onValueChange={(main) => {
+                  if (main && main !== data.main)
+                    void execute({ action: "selectRoot", ...writer.ticket(), main });
+                }}
+              >
+                <SelectTrigger aria-label={gt("Main LaTeX file")}>
+                  {data.main ?? gt("Choose file")}
+                </SelectTrigger>
+                <SelectPopup>
+                  {data.roots.map((path) => (
+                    <SelectItem key={path} value={path}>
+                      {path}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            </label>
+          )}
+          {!!missing.length && (
+            <div role="alert" className="text-destructive">
+              {gt("Missing files or fonts")}
+              <ul className="max-h-40 overflow-auto font-mono wrap-anywhere">
+                {missing.map((name) => (
+                  <li key={name}>{name}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {!proof && (replacement || (!!data.main && data.roots.length > 1)) && (
+            <p className="text-xs text-muted-foreground">
+              {gt("Changing the file resets the field assignments for this draft.")}
+            </p>
+          )}
+          {!proof && replacement && (
+            <>
+              <input
+                type="file"
+                ref={file}
+                hidden
+                accept=".docx,.odt,.tex,.zip"
+                onChange={(event) => {
+                  const selected = event.target.files?.[0];
+                  event.target.value = "";
+                  if (selected) void read(selected, writer.ticket());
+                }}
+              />
+              <Button
+                variant="outline"
+                disabled={blocked || status === "failed"}
+                onClick={() => file.current?.click()}
+              >
+                <FileUp />
+                {gt("Upload corrected file")}
+              </Button>
+            </>
+          )}
+          {stale && (
+            <div role="alert" className="space-y-2">
+              <p>
+                {gt("This document or profile changed in another window. Reload before saving.")}
               </p>
+              <Button variant="outline" disabled={blocked} onClick={() => prepare(true)}>
+                {gt("Use current profile")}
+              </Button>
+            </div>
+          )}
+        </div>
+        {!unresolved && (
+          <div
+            className={
+              proof ? "" : "grid items-start gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+            }
+          >
+            {!proof && (
+              <fieldset disabled={busy || reading || stale} className="grid min-w-0 gap-4 text-sm">
+                {review ? (
+                  <FieldsForm
+                    fields={review.fields}
+                    onChange={(fields) => update({ profile: { ...review, fields } })}
+                    profile
+                  />
+                ) : (
+                  <>
+                    <label className="grid gap-1.5 font-medium">
+                      {gt("Template name")}
+                      <Input
+                        maxLength={120}
+                        value={draft.name}
+                        onChange={(e) => update({ name: e.target.value })}
+                      />
+                    </label>
+                    <div className="space-y-2 rounded-lg bg-muted/50 p-3">
+                      <Button
+                        variant="outline"
+                        disabled={blocked}
+                        onClick={() =>
+                          void execute({ action: "analyze", kind, segments: data.segments })
+                        }
+                      >
+                        <ScanText />
+                        {gt("Detect fields with Codex")}
+                      </Button>
+                      <p className="text-xs text-muted-foreground">
+                        {gt(
+                          "Sends the extracted text to Codex and replaces the field suggestions. Usage may incur charges. You can also assign fields manually.",
+                        )}
+                      </p>
+                    </div>
+                    <FieldAssignments
+                      key={analyzed}
+                      segments={data.segments}
+                      mappings={mappings}
+                      change={assign}
+                    />
+                    {!valid && (
+                      <p role="alert" className="text-destructive">
+                        {gt(
+                          "Each passage must match once, without overlapping another field. Give every field a label.",
+                        )}
+                      </p>
+                    )}
+                  </>
+                )}
+              </fieldset>
+            )}
+            <div className="min-w-0 md:sticky md:top-0">
+              {pdf ? (
+                <Pdf key={proof ? "proof" : "original"} data={pdf} title={draft.name} />
+              ) : pdf === undefined ? (
+                <Spinner />
+              ) : (
+                <div className="space-y-2 text-sm text-muted-foreground">
+                  <p>
+                    {gt(
+                      "No PDF preview available. Check that the file is self-contained and the renderer is installed.",
+                    )}
+                  </p>
+                  <Button
+                    variant="outline"
+                    disabled={blocked}
+                    onClick={() => {
+                      setPreview(undefined);
+                      setPreviewQuery({ action: "previewImport", ...writer.ticket() });
+                    }}
+                  >
+                    {gt("Try again")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </DialogPanel>
+      <DialogFooter className="flex-wrap">
+        {(error || readError || status === "failed") && (
+          <div role="alert" className="w-full text-sm text-destructive">
+            {error || readError || gt("Could not read or save the document. Please try again.")}
+            <Button variant="ghost" size="sm" disabled={blocked} onClick={reload}>
+              {gt("Reload")}
+            </Button>
+            {status === "failed" && (
+              <Button variant="ghost" size="sm" disabled={blocked} onClick={() => update({})}>
+                {gt("Try again")}
+              </Button>
             )}
           </div>
-        </div>
-      </DialogPanel>
-      <DialogFooter>
-        {error && (
-          <p role="alert" className="mr-auto text-sm text-destructive">
-            {error}
-          </p>
         )}
-        {busy && <Spinner />}
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() => (review ? setReview(null) : onCancel())}
-        >
-          {review ? gt("Back") : gt("Cancel")}
-        </Button>
-        <Button
-          disabled={busy || !name.trim() || !mappings.length || !valid}
-          onClick={() => (review ? void save() : prepare())}
-        >
-          {review ? gt("Save template and profile") : gt("Review profile")}
-        </Button>
+        {remove ? (
+          <>
+            <p className="mr-auto text-sm">{gt("Delete this import and its uploaded file?")}</p>
+            <Button variant="outline" disabled={blocked} onClick={() => setRemove(false)}>
+              {gt("Cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={blocked}
+              onClick={() => void execute({ action: "discardImport", ...writer.ticket() })}
+            >
+              {gt("Delete")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="ghost" disabled={blocked} onClick={() => setRemove(true)}>
+              {gt("Delete")}
+            </Button>
+            <span className="mr-auto self-center text-xs text-muted-foreground" role="status">
+              {status === "saving" ? gt("Saving…") : status === "saved" ? gt("Saved") : null}
+            </span>
+            {(reading || busy) && <Spinner />}
+            <Button variant="outline" disabled={blocked || status === "failed"} onClick={onCancel}>
+              {gt("Continue later")}
+            </Button>
+            {review && (
+              <Button
+                variant="outline"
+                disabled={blocked || stale}
+                onClick={() => update({ reviewing: !!proof })}
+              >
+                {gt("Back")}
+              </Button>
+            )}
+            {!unresolved && (
+              <Button
+                disabled={
+                  blocked ||
+                  status === "failed" ||
+                  stale ||
+                  !draft.name.trim() ||
+                  !mappings.length ||
+                  !valid
+                }
+                onClick={() => {
+                  if (!review) prepare();
+                  else
+                    void execute({
+                      action: proof ? "approveImport" : "checkImport",
+                      ...writer.ticket(),
+                    });
+                }}
+              >
+                {proof
+                  ? gt("Save template and profile")
+                  : review
+                    ? gt("Check PDF")
+                    : gt("Review profile")}
+              </Button>
+            )}
+          </>
+        )}
       </DialogFooter>
     </>
   );
 }
-
 export function TemplateImport({
   kind,
   onSaved,
 }: {
   kind: DocumentKind;
-  onSaved?: (template: Template) => void;
+  onSaved?: ((template: Template) => void) | undefined;
 }) {
   const gt = useGT();
   const input = useRef<HTMLInputElement>(null);
-  const [data, setData] = useState<ImportData | null>(null);
-  const [name, setName] = useState("");
+  const [data, setData] = useState<ImportSession | null>(null);
+  const [mount, setMount] = useState(0);
+  const [listQuery, refreshList] = useState({ kind });
+  const [items, setItems] = useState<readonly ImportSummary[] | null>([]);
   const [saved, setSaved] = useState("");
   const { busy, run, error, setError } = useDocumentActions();
   const [reading, setReading] = useState(false);
-  const read = async (file: File) => {
+  const [locked, lock] = useState(false);
+  const show = (session: ImportSession) => {
+    setError("");
+    setData(session);
+    setMount((n) => n + 1);
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refresh pending imports from the server on entry and after closing the editor
+  useEffect(() => {
+    if (data) return;
+    const controller = new AbortController();
+    void requestDocument({ action: "imports", kind: listQuery.kind }, controller.signal).then(
+      (result) => {
+        if (!controller.signal.aborted) setItems(result.type === "imports" ? result.items : null);
+      },
+    );
+    return () => controller.abort();
+  }, [listQuery, data]);
+  const read = async (file: File, ticket?: { id: string; revision: number }) => {
     setSaved("");
     const ext = file.name.split(".").pop()?.toLowerCase();
     if (
@@ -305,16 +616,29 @@ export function TemplateImport({
     const bytes = await file.arrayBuffer().catch(() => null);
     if (bytes) {
       const original = { format: ext, data: Base64.encode(new Uint8Array(bytes)) } as const;
-      const inspection = await run({ action: "inspect", original });
-      if (inspection.type === "inspection") {
-        const response = await run({ action: "library", kind, applicationId: null });
-        if (response.type === "library") {
-          setName(file.name.slice(0, -ext.length - 1).slice(0, 120));
-          setData({ inspection, profile: response.library.profile, original });
-        }
-      }
+      const name =
+        file.name
+          .slice(0, -ext.length - 1)
+          .trim()
+          .slice(0, 120) || ext;
+      const response = await run(
+        ticket
+          ? { action: "replaceImport", ...ticket, original }
+          : { action: "beginImport", id: randomUUID(), kind, name, original },
+      );
+      if (response.type === "session") show(response);
     } else setError(gt("Could not read the file."));
     setReading(false);
+  };
+  const resume = async (id: string) => {
+    setSaved("");
+    const response = await run({ action: "resumeImport", id });
+    if (response.type === "session") show(response);
+    else refreshList({ kind });
+  };
+  const close = () => {
+    setData(null);
+    setError("");
   };
   return (
     <div className="min-w-0 space-y-1">
@@ -330,17 +654,36 @@ export function TemplateImport({
         }}
       />
       <Button
-        title={gt(
-          "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
-        )}
+        title={gt("Imports are saved on this server until you approve or delete them.")}
         variant="outline"
         disabled={busy || reading}
         onClick={() => input.current?.click()}
       >
-        {reading ? <Spinner /> : <FileUp />}
+        {reading || busy ? <Spinner /> : <FileUp />}
         {kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
       </Button>
-      {error && (
+      {items ? (
+        items.map((item) => (
+          <div key={item.id}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="max-w-60"
+              disabled={busy || reading}
+              onClick={() => void resume(item.id)}
+            >
+              <span className="truncate">
+                {gt("Resume {name}", { name: item.name || gt("Draft") })}
+              </span>
+            </Button>
+          </div>
+        ))
+      ) : (
+        <Button variant="ghost" size="sm" onClick={() => refreshList({ kind })}>
+          {gt("Reload")}
+        </Button>
+      )}
+      {!data && error && (
         <p className="max-w-sm text-xs text-destructive" role="alert">
           {error}
         </p>
@@ -353,18 +696,23 @@ export function TemplateImport({
       <Dialog
         open={data !== null}
         onOpenChange={(open) => {
-          if (!open) setData(null);
+          if (!open && !locked && !reading && !busy) close();
         }}
       >
         <DialogPopup className="max-w-6xl" bottomStickOnMobile={false}>
           {data && (
             <TemplateEditor
+              key={mount}
               kind={kind}
               data={data}
-              initialName={name}
-              onCancel={() => setData(null)}
+              onSession={show}
+              lock={lock}
+              read={read}
+              reading={reading}
+              readError={error}
+              onCancel={close}
               onSaved={(template) => {
-                setData(null);
+                close();
                 if (onSaved) onSaved(template);
                 else setSaved(template.name);
               }}
@@ -376,22 +724,23 @@ export function TemplateImport({
   );
 }
 
-export function DocumentSetup() {
+export function DocumentSetup({ onSaved }: { onSaved?: (template: Template) => void } = {}) {
   const gt = useGT();
   return (
-    <section className="space-y-3 border-t py-5">
-      <h2 className="font-medium">{gt("Document templates (optional)")}</h2>
+    <section className={onSaved ? "space-y-3 px-3 sm:px-4" : "space-y-3 border-t py-5"}>
+      {!onSaved && <h2 className="font-medium">{gt("Document templates (optional)")}</h2>}
       <p className="text-sm text-muted-foreground">
         {gt(
           "Import a Word, LibreOffice or LaTeX file now or later in an application. Original files, templates and profile details are shared with everyone who has server access.",
         )}{" "}
         {gt(
           "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
-        )}
+        )}{" "}
+        {gt("Imports are saved on this server until you approve or delete them.")}
       </p>
       <div className="flex flex-wrap gap-2">
-        <TemplateImport kind="cv" />
-        <TemplateImport kind="cover" />
+        <TemplateImport kind="cv" onSaved={onSaved} />
+        <TemplateImport kind="cover" onSaved={onSaved} />
       </div>
     </section>
   );

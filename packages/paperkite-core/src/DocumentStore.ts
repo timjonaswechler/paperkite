@@ -1,10 +1,11 @@
 import {
   Fields,
   ProfileFields,
+  ImportDraft,
+  type ImportSummary,
   Mappings,
   type DocumentKind,
   type Library,
-  type Mapping,
   type Original,
   type Snapshot,
   type Template,
@@ -13,7 +14,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { isList, validProfile } from "./Documents.ts";
+import { isList, reviewFields, validProfile } from "./Documents.ts";
 
 export const createDocuments = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -49,6 +50,27 @@ const withEntryIds = Effect.fn("Documents.withEntryIds")(function* (
 
 const decodeProfile = Schema.decodeEffect(Schema.fromJsonString(ProfileFields));
 const encodeProfile = Schema.encodeEffect(Schema.fromJsonString(ProfileFields));
+export const createImports = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`CREATE TABLE paperkite_imports (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, revision INTEGER NOT NULL,
+    main TEXT, draft TEXT NOT NULL, proof TEXT
+  )`;
+  // Keep the large upload out of every keystroke's SQLite write.
+  yield* sql`CREATE TABLE paperkite_import_files (
+    id TEXT PRIMARY KEY REFERENCES paperkite_imports(id) ON DELETE CASCADE,
+    format TEXT NOT NULL, data TEXT NOT NULL
+  )`;
+  yield* sql`CREATE TABLE paperkite_template_checks (
+    templateId TEXT PRIMARY KEY REFERENCES paperkite_templates(id), main TEXT,
+    revision INTEGER NOT NULL, fields TEXT NOT NULL, proof TEXT NOT NULL
+  )`;
+});
+
+type Ticket = Pick<ImportSummary, "id" | "revision">;
+type Pending = Ticket & Original & { kind: DocumentKind; main: string | null; draft: ImportDraft };
+const decodeDraft = Schema.decodeEffect(Schema.fromJsonString(ImportDraft));
+const encodeDraft = Schema.encodeEffect(Schema.fromJsonString(ImportDraft));
 const decodeFields = Schema.decodeEffect(Schema.fromJsonString(Fields));
 const encodeFields = Schema.encodeEffect(Schema.fromJsonString(Fields));
 const decodeMappings = Schema.decodeEffect(Schema.fromJsonString(Mappings));
@@ -98,7 +120,10 @@ export const makeStore = Effect.gen(function* () {
     return { kind: row.kind, mappings: yield* decodeMappings(row.mappings) };
   });
   const original = Effect.fn("Documents.original")(function* (id: string) {
-    const [row] = yield* sql<Original>`SELECT format,data FROM paperkite_originals WHERE id=${id}`;
+    const [row] = yield* sql<
+      Original & { main: string | null }
+    >`SELECT o.format,o.data,c.main FROM paperkite_originals o
+      LEFT JOIN paperkite_template_checks c ON c.templateId=o.id WHERE o.id=${id}`;
     return row ?? (yield* conflict);
   });
   const saveProfile = Effect.fn("Documents.saveProfile")(function* (profile: Library["profile"]) {
@@ -109,18 +134,56 @@ export const makeStore = Effect.gen(function* () {
       yield* sql`UPDATE paperkite_profile SET fields=${yield* encodeProfile(fields)},revision=revision+1 WHERE id=1 AND revision=${profile.revision} RETURNING id`;
     if (!updated.length) return yield* conflict;
   });
-  const add = Effect.fn("Documents.add")(function* (
-    template: Template,
-    original: Original,
-    mappings: readonly Mapping[],
-    profile: Library["profile"],
+  const imports = (
+    kind: DocumentKind,
+  ) => sql<ImportSummary>`SELECT id, revision, json_extract(draft,'$.name') AS name
+    FROM paperkite_imports WHERE kind=${kind} ORDER BY rowid DESC`;
+  const pending = Effect.fn("Documents.pending")(function* (id: string) {
+    const [row] = yield* sql<
+      Omit<Pending, "draft"> & { draft: string; proof: string | null }
+    >`SELECT * FROM paperkite_imports JOIN paperkite_import_files USING(id) WHERE id=${id}`;
+    if (!row) return yield* conflict;
+    return { ...row, draft: yield* decodeDraft(row.draft) };
+  });
+  const putImport = Effect.fn("Documents.putImport")(function* (entry: Pending) {
+    const { id, revision, format, data, ...source } = entry;
+    const values = { ...source, draft: yield* encodeDraft(entry.draft) };
+    const changed =
+      revision === 0
+        ? yield* sql`INSERT INTO paperkite_imports ${sql.insert({ id, ...values, revision: 1 })} ON CONFLICT(id) DO NOTHING RETURNING id`
+        : yield* sql`UPDATE paperkite_imports SET ${sql.update(values)}, revision=revision+1,proof=NULL WHERE id=${id} AND revision=${revision} RETURNING id`;
+    if (!changed.length) return yield* conflict;
+    yield* sql`INSERT INTO paperkite_import_files ${sql.insert({ id, format, data })}
+      ON CONFLICT(id) DO UPDATE SET data=excluded.data,format=excluded.format`;
+  });
+  const changeImport = Effect.fn("Documents.changeImport")(function* (
+    { id, revision }: Ticket,
+    change: { draft: ImportDraft } | { proof: string },
   ) {
-    const { id, kind, name } = template;
+    const values =
+      "draft" in change ? { draft: yield* encodeDraft(change.draft), proof: null } : change;
+    const changed =
+      yield* sql`UPDATE paperkite_imports SET ${sql.update(values)},revision=revision+1 WHERE id=${id} AND revision=${revision} RETURNING id`;
+    if (!changed.length) return yield* conflict;
+  });
+  const discard = Effect.fn("Documents.discard")(function* ({ id, revision }: Ticket) {
+    const removed =
+      yield* sql`DELETE FROM paperkite_imports WHERE id=${id} AND revision=${revision} RETURNING id`;
+    if (!removed.length) return yield* conflict;
+  });
+  const approve = Effect.fn("Documents.approve")(function* (ticket: Ticket) {
+    const { id, kind, format, data, main, draft, proof, revision } = yield* pending(ticket.id);
+    if (!proof || !draft.profile) return yield* conflict;
+    // Consume this exact check once. A competing edit or a profile conflict rolls everything back.
+    yield* discard(ticket);
+    const { name, mappings } = draft;
     const inserted =
-      yield* sql`INSERT INTO paperkite_originals ${sql.insert({ id, ...original })} ON CONFLICT(id) DO NOTHING RETURNING id`;
+      yield* sql`INSERT INTO paperkite_originals ${sql.insert({ id, format, data })} ON CONFLICT(id) DO NOTHING RETURNING id`;
     if (!inserted.length) return yield* conflict;
     yield* sql`INSERT INTO paperkite_templates ${sql.insert({ id, kind, name, mappings: yield* encodeMappings(mappings) })}`;
-    yield* saveProfile(profile);
+    yield* sql`INSERT INTO paperkite_template_checks ${sql.insert({ templateId: id, main, revision, fields: yield* encodeFields(reviewFields(mappings, draft.profile.fields)), proof })}`;
+    yield* saveProfile(draft.profile);
+    return { id, kind, format, name };
   });
   const save = Effect.fn("Documents.save")(function* (
     applicationId: string,
@@ -141,8 +204,12 @@ export const makeStore = Effect.gen(function* () {
     original,
     template,
     saveProfile,
-    importTemplate: (t: Template, o: Original, m: readonly Mapping[], p: Library["profile"]) =>
-      sql.withTransaction(add(t, o, m, p)),
+    imports,
+    pending,
+    putImport: (entry: Pending) => sql.withTransaction(putImport(entry)),
+    changeImport,
+    discard,
+    approve: (ticket: Ticket) => sql.withTransaction(approve(ticket)),
     save,
     snapshot,
   };

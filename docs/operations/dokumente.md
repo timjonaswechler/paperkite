@@ -8,7 +8,7 @@ Unter `<Paperkite-Root>/.local/t3/document-renderer` muss ein eigenständiges, v
 
 Für die Einrichtung ein minimales Distributionsabbild ohne Zugangsdaten, Anwendungsdaten oder Netzwerkdienste verwenden. Im Abbild werden folgende Komponenten benötigt.
 
-- `/bin/sh`, `cat`, `sed`, `grep` und die Laufzeitbibliotheken der Programme
+- `/bin/sh`, `cat`, `sed`, `grep`, `head` und die Laufzeitbibliotheken der Programme
 - LibreOffice Writer einschließlich Registry und `/usr/lib/libreoffice/program/soffice`
 - pdfLaTeX mit vorbereiteten Formatdateien, Schriftzuordnungen und Sprachpaketen
 - Für LaTeX-Projekte im ZIP zusätzlich `unzip`, XeLaTeX mit vorbereitetem Format und `xdvipdfmx`. Für das unterstützte CV-Layout werden Source Sans 3 und Latin Modern benötigt.
@@ -31,3 +31,11 @@ Der Server prüft ZIP-Einträge im Speicher. Die Grenzen liegen bei 512 Einträg
 Projekte mit `fontspec`, `unicode-math` oder `xeCJK` und das CV-Layout mit deklarativen Datentabellen verwenden XeLaTeX und anschließend `xdvipdfmx`. Die übrigen Projekte verwenden pdfLaTeX. Beide Durchläufe sperren Shell-Escape und die Formatwahl durch die erste Eingabezeile. Der CV-Adapter akzeptiert Zeichenketten und verschachtelte Tabellen. Die Skripte des Projekts werden weder ausgeführt noch in das Renderarchiv kopiert. Für die Funktionsprüfung keine persönlichen Vorlagen in Testdaten oder Protokolle übernehmen.
 
 Die optionale Feldanalyse und Textanpassung erfordern das native Profil und die konfigurierte Codex-CLI. Sie laufen getrennt von der PDF-Erzeugung. Für Funktionstests im Proof-Profil die manuelle Zuordnung verwenden.
+
+## Importentwürfe und Freigabe
+
+Die Schemaerweiterung 114 legt neue Tabellen an. Bereits gespeicherte Vorlagen und Bewerbungsfassungen bleiben unverändert. `paperkite_imports` hält Zuordnung, Profilentwurf, Revision und bei erfolgreicher Prüfung die PDF. `paperkite_import_files` hält den Upload getrennt von laufenden Eingaben. Entwürfe haben keine automatische Ablaufzeit und sind für alle mit Serverzugang sichtbar. Beim Löschen eines Entwurfs wird der Upload mit entfernt.
+
+Eine Änderung macht die bisherige Prüfung ungültig. Bei der Freigabe prüft der Server die Entwurfs- und Profilrevision und übernimmt Original, Vorlage und Profil in einer Transaktion. `paperkite_template_checks` sichert unter der Vorlagen-ID die gewählte Hauptdatei, die geprüfte Revision, die eingesetzten Feldwerte ohne Hintergrundnotizen und die PDF für die spätere Versionsverwaltung. Eine Versionsauswahl gehört noch nicht zu diesem Ablauf. Bei der Speicherplanung und Sicherung auch die Originale und Prüf-PDFs berücksichtigen.
+
+Die Abhängigkeitsprüfung erfasst direkt angegebene Quellen und Bilder. Bei TeX-Fehlern kann der Renderer zusätzlich den Namen eines fehlenden Pakets oder einer Schrift melden. Er gibt keine vollständigen Protokolle an den Browser weiter.

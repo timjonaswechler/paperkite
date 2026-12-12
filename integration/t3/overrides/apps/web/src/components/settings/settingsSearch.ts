@@ -216,6 +216,12 @@ export const SETTINGS_SEARCH_ITEMS = [
       msg("Professional summary"),
     ],
   },
+  {
+    id: "document-templates",
+    title: msg("Document templates (optional)"),
+    to: "/settings/profile",
+    searchTerms: [msg("Import CV"), msg("Import cover letter")],
+  },
   { id: "profile-experience", title: msg("Work experience"), to: "/settings/profile" },
   { id: "profile-education", title: msg("Education"), to: "/settings/profile" },
   {

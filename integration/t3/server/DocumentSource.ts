@@ -1,6 +1,7 @@
 import type { Field, Mapping, Original } from "@paperkite/contracts/documents";
 import { editsFor, type Edit } from "@paperkite/core/Documents";
 import { splice, tex } from "./TexSource.ts";
+import { dependencies, ProjectQuestion } from "./TexDependencies.ts";
 import { texProject } from "./TexProject.ts";
 import JSZip from "jszip";
 import { SaxesParser } from "saxes";
@@ -169,17 +170,29 @@ async function office(bytes: Buffer, format: "docx" | "odt") {
   };
 }
 
-export async function readSource(original: Original) {
+export async function readSource(original: Original, selected?: string | null) {
   const bytes = Buffer.from(original.data, "base64");
   if (bytes.length > 5242880 || bytes.toString("base64") !== original.data)
     throw new Error("Invalid input");
+  if (original.format === "tex" && selected !== undefined) {
+    if (bytes.length > 300000) throw new Error("TeX size");
+    const missing = dependencies(
+      "input.tex",
+      new Map([["input.tex", utf8.decode(bytes)]]),
+      new Set(),
+    );
+    if (missing.length) throw new ProjectQuestion({ main: null, roots: [], files: [], missing });
+  }
   const source: {
+    main?: string;
+    roots?: string[];
+    files?: string[];
     segments: string[];
     mappings?: readonly Mapping[] | undefined;
     render: (edits: Map<number, Edit[]>) => Promise<Uint8Array>;
   } =
     original.format === "zip"
-      ? await texProject(bytes)
+      ? await texProject(bytes, selected)
       : original.format === "tex"
         ? tex(bytes)
         : await office(bytes, original.format);
@@ -193,6 +206,9 @@ export async function readSource(original: Original) {
     throw new Error("Unsupported document length");
   return {
     segments,
+    main: source.main ?? null,
+    roots: source.roots ?? [],
+    files: source.files ?? [],
     mappings: source.mappings,
     populate: (mappings: readonly Mapping[], fields: readonly Field[]) =>
       source.render(editsFor(segments, mappings, fields)),

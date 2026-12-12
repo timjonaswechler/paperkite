@@ -67,6 +67,38 @@ const profileField = Schema.Struct({
 export type ProfileField = typeof profileField.Type;
 export const ProfileFields = Schema.Array(profileField).check(Schema.isMaxLength(160));
 const profile = Schema.Struct({ revision, fields: ProfileFields });
+const path = text(240);
+const ticket = { id, revision };
+export const ImportDraft = Schema.Struct({
+  name: text(120),
+  mappings: Schema.Array(
+    Schema.Struct({
+      index: revision,
+      match: text(8000),
+      label: text(120),
+      source: Mapping.fields.source,
+    }),
+  ).check(Schema.isMaxLength(160)),
+  reviewing: Schema.Boolean,
+  profile: Schema.NullOr(profile),
+});
+export type ImportDraft = typeof ImportDraft.Type;
+const importSummary = Schema.Struct({ ...ticket, name: Schema.String });
+export type ImportSummary = typeof importSummary.Type;
+const importSession = Schema.Struct({
+  type: Schema.Literal("session"),
+  ...ticket,
+  draft: ImportDraft,
+  format: original.fields.format,
+  main: Schema.NullOr(path),
+  roots: Schema.Array(path),
+  files: Schema.Array(path),
+  missing: Schema.Array(text(480)),
+  segments: Schema.Array(Schema.String),
+  profile,
+  proof: Schema.NullOr(Schema.String),
+});
+export type ImportSession = typeof importSession.Type;
 export const Library = Schema.Struct({
   profile,
   templates: Schema.Array(template),
@@ -82,13 +114,16 @@ export const DocumentRequest = Schema.Union([
     segments: Schema.Array(text(8000)).check(Schema.isMaxLength(500)),
     kind,
   }),
-  Schema.Struct({
-    action: Schema.Literal("import"),
-    original,
-    template,
-    mappings: Mappings,
-    profile,
-  }),
+  Schema.Struct({ action: Schema.Literal("imports"), kind }),
+  Schema.Struct({ action: Schema.Literal("beginImport"), id, kind, name: label, original }),
+  Schema.Struct({ action: Schema.Literal("resumeImport"), id }),
+  Schema.Struct({ action: Schema.Literal("selectRoot"), ...ticket, main: path }),
+  Schema.Struct({ action: Schema.Literal("replaceImport"), ...ticket, original }),
+  Schema.Struct({ action: Schema.Literal("editImport"), ...ticket, draft: ImportDraft }),
+  Schema.Struct({ action: Schema.Literal("previewImport"), ...ticket }),
+  Schema.Struct({ action: Schema.Literal("checkImport"), ...ticket }),
+  Schema.Struct({ action: Schema.Literal("discardImport"), ...ticket }),
+  Schema.Struct({ action: Schema.Literal("approveImport"), ...ticket }),
   Schema.Struct({ action: Schema.Literal("profile"), profile }),
   Schema.Struct({ action: Schema.Literal("save"), ...target, document: snapshot }),
   Schema.Struct({ action: Schema.Literal("preview"), templateId: id, fields: Fields }),
@@ -98,6 +133,14 @@ export const DocumentRequest = Schema.Union([
 ]);
 export type DocumentRequest = typeof DocumentRequest.Type;
 export const DocumentResult = Schema.Union([
+  importSession,
+  Schema.Struct({ type: Schema.Literal("imports"), items: Schema.Array(importSummary) }),
+  Schema.Struct({ type: Schema.Literal("approved"), template }),
+  Schema.Struct({
+    type: Schema.Literal("question"),
+    roots: Schema.Array(path),
+    missing: Schema.Array(text(480)),
+  }),
   Schema.Struct({ type: Schema.Literal("library"), library: Library }),
   Schema.Struct({
     type: Schema.Literal("inspection"),

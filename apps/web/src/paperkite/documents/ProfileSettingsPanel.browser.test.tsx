@@ -16,6 +16,7 @@ it("edits imported profile entries without an application and preserves a newer 
     fields: [{ key: "experience", label: "Role", entries: ["Studio"] }],
   };
   using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
+    if (body.action === "imports") return { type: "imports", items: [] };
     if (body.action === "library" && body.applicationId === null)
       return { type: "library", library: { profile, templates: [], document: null } };
     if (body.action === "profile" && body.profile.revision === profile.revision) {
@@ -29,7 +30,7 @@ it("edits imported profile entries without an application and preserves a newer 
   const work = page.getByRole("textbox", { name: "Work experience 1" });
   const save = button("Save profile");
   await expect.element(work).toHaveValue("Studio");
-  for (const query of ["CV", "Work experience", "Education", "My profile Skills"]) {
+  for (const query of ["Import CV", "CV", "Work experience", "Education", "My profile Skills"]) {
     const target = searchSettings(query).find(({ to }) => to === "/settings/profile");
     expect(target, query).toBeDefined();
     expect(document.getElementById(target!.id)).toBeInstanceOf(HTMLElement);

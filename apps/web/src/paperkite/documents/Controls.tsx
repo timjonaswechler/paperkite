@@ -69,13 +69,15 @@ export function useDocumentActions() {
     setBusy(true);
     setError("");
     const response = await requestDocument(request);
+    if (response.type === "question" && (request.action === "preview" || request.action === "pdf"))
+      setError([gt("Missing files or fonts"), ...response.missing].join(" · "));
     if (response.type === "error")
       setError(
         {
           invalid:
-            request.action === "inspect" && request.original.format === "zip"
+            "original" in request && request.original.format === "zip"
               ? gt(
-                  "Check the ZIP. Include main.tex or a single root document, its source files and images. Build scripts are not run.",
+                  "Check the ZIP. Include a complete LaTeX document, its source files and images. Build scripts are not run.",
                 )
               : gt(
                   "Check the file and field assignments. Use a self-contained DOCX, ODT or UTF-8 TEX file without macros or embedded objects.",
@@ -134,7 +136,7 @@ export function Pdf({
       <div className="flex h-[min(68dvh,54rem)] min-h-80 min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/30">
         {url && (
           <Suspense fallback={<Spinner />}>
-            <PdfViewer src={url} title={title} />
+            <PdfViewer key={url} src={url} title={title} />
           </Suspense>
         )}
       </div>

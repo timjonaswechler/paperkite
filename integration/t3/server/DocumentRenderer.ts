@@ -1,3 +1,4 @@
+import { ProjectQuestion } from "./TexDependencies.ts";
 import type { Original } from "@paperkite/contracts/documents";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -26,12 +27,17 @@ const convert = {
 
 // Only the immutable tool image and stdin enter the namespace. Repaint the pages to drop PDF actions and attachments.
 export const renderDocument = Effect.fn("DocumentRenderer.render")(function* (
-  image: string,
+  image: string | undefined,
   format: Original["format"],
   bytes: Uint8Array,
 ) {
+  if (!image) return yield* Effect.fail("renderer" as const);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const input = format === "zip" ? "project/paperkite-main.pdf" : "input.pdf";
+  const diagnostics =
+    format === "zip" || format === "tex"
+      ? " || { grep -h -E 'File .+ not found|font .+ cannot be found' input.log project/paperkite-main.log project/paperkite-xe.log 2>/dev/null | head -c 2048 >&2; exit 1; }"
+      : "";
   const child = yield* spawner.spawn(
     ChildProcess.make(
       "/usr/bin/prlimit",
@@ -86,23 +92,36 @@ export const renderDocument = Effect.fn("DocumentRenderer.render")(function* (
         "-c",
         "(" +
           convert[format] +
-          `) >/dev/null 2>&1 && pdftocairo -pdf ${input} output.pdf >/dev/null 2>&1 && cat output.pdf`,
+          `) >/dev/null 2>&1${diagnostics} && pdftocairo -pdf ${input} output.pdf >/dev/null 2>&1 && cat output.pdf`,
       ],
       { stdin: { stream: Stream.make(bytes) }, forceKillAfter: "1 second" },
     ),
   );
   let size = 0;
-  const [code, pdf] = yield* Effect.all(
+  const [code, pdf, errors] = yield* Effect.all(
     [
       child.exitCode,
       child.stdout.pipe(
         Stream.takeUntil((chunk) => (size += chunk.length) > 12 * 1024 * 1024),
         Stream.mkUint8Array,
       ),
-      Stream.runDrain(child.stderr),
+      child.stderr.pipe(Stream.take(4), Stream.mkUint8Array),
     ],
     { concurrency: "unbounded" },
   );
+  if (code !== 0 && diagnostics) {
+    // Surface only a bounded dependency name, never the TeX log or source text.
+    const message = new TextDecoder().decode(errors.subarray(0, 2048));
+    const file = /File .([\p{L}\p{N}_ ./-]{1,240}). not found/u.exec(message)?.[1];
+    const font = /font "([\p{L}\p{N}_ .-]{1,120})" cannot be found/u.exec(message)?.[1];
+    if (file || font)
+      return yield* new ProjectQuestion({
+        main: null,
+        roots: [],
+        files: [],
+        missing: [file ?? font!],
+      });
+  }
   if (
     code !== 0 ||
     pdf.length > 12 * 1024 * 1024 ||

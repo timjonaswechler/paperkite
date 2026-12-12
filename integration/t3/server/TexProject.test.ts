@@ -108,3 +108,58 @@ it("rejects ambiguous projects, unsafe ZIP members and unsupported scripts in da
   ])
     await expect(readSource(await item)).rejects.toThrow();
 });
+
+it("asks even with main.tex, resolves assets and preserves the selected nested root", async () => {
+  const zip = await project({
+    "main.tex": document("Other"),
+    "cv/resume.tex": document(
+      "\\graphicspath{{img/}}\n\\includegraphics[width=2cm]{logo}\n\\input{about}",
+    ),
+    "cv/about.tex": "{{Name}}",
+    "cv/img/logo.png": "logo",
+    "comment.tex": "% \\begin{document} X \\end{document}",
+  });
+  await expect(readSource(zip, null)).rejects.toMatchObject({
+    main: null,
+    roots: ["main.tex", "cv/resume.tex"],
+    missing: [],
+  });
+  await expect(readSource(zip, "cv/about.tex")).rejects.toThrow();
+  const result = await readSource(zip, "cv/resume.tex");
+  expect(result.main).toBe("cv/resume.tex");
+  expect(result.segments).toContain("{{Name}}");
+  expect(result.segments).not.toContain("Other");
+  const archive = await JSZip.loadAsync(await result.populate([], []));
+  expect(archive.file("img/logo.png")).not.toBeNull();
+  expect(archive.file("main.tex")).toBeNull();
+});
+
+it("names missing inputs and images and refuses unsafe references before rendering", async () => {
+  const text = document(
+    "{{Name}}\n\\input{parts/about}\n\\includegraphics[width=2cm]{img/logo.png}",
+  );
+  for (const file of [
+    await project({ "main.tex": text }),
+    { format: "tex" as const, data: Buffer.from(text).toString("base64") },
+  ])
+    await expect(readSource(file, null)).rejects.toMatchObject({
+      missing: ["parts/about.tex", "img/logo.png"],
+    });
+  for (const path of [
+    "../x",
+    "/tmp/x",
+    "https://example.org/a",
+    "./a/../../x",
+    "C:/temp/file",
+    "dir\\foo",
+  ]) {
+    for (const cmd of ["input", "includegraphics"]) {
+      const zip = await project({ "main.tex": document("Name\n\\" + cmd + "{" + path + "}") });
+      await expect(readSource(zip, null)).rejects.toThrow("Unsafe project reference");
+    }
+  }
+  const tooMany = await project({ "main.tex": document("Example") }, (z) => {
+    for (let i = 0; i < 512; i++) z.file("file" + i + ".tex", "test");
+  });
+  await expect(readSource(tooMany, null)).rejects.toThrow("Too many project files");
+});

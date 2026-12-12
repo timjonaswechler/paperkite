@@ -3,6 +3,7 @@ import type { Edit } from "@paperkite/core/Documents";
 import * as NodeZlib from "node:zlib";
 import JSZip from "jszip";
 import * as Yauzl from "yauzl";
+import { dependencies, ProjectQuestion } from "./TexDependencies.ts";
 import { cvLayout } from "./TexCv.ts";
 import { splice, texLiteral, texSpans } from "./TexSource.ts";
 
@@ -10,7 +11,8 @@ const decoder = new TextDecoder("utf-8", { fatal: true });
 const encoder = new TextEncoder();
 const layoutFile = /\.(?:tex|cls|sty|def)$/i;
 const assetFile = /\.(?:png|jpe?g|pdf)$/i;
-const dataFile = /^(?:profile\/(?:personal|education)|profiles\/general|lua\/formatter)\.lua$/;
+const dataFile =
+  /(?:^|\/)(?:profile\/(?:personal|education)|profiles\/general|lua\/formatter)\.lua$/;
 
 // Read only regular files to memory. No paths or ZIP metadata from the upload are extracted on the host.
 async function projectFiles(bytes: Buffer) {
@@ -151,7 +153,7 @@ function projectLayout(main: string, sources: ReadonlyMap<string, string>): Layo
   };
 }
 
-export async function texProject(bytes: Buffer) {
+export async function texProject(bytes: Buffer, selected?: string | null) {
   const files = await projectFiles(bytes);
   const read = (name: string) => {
     const data = files.get(name);
@@ -162,18 +164,51 @@ export async function texProject(bytes: Buffer) {
   };
   const sources = new Map<string, string>();
   for (const name of files.keys()) if (layoutFile.test(name)) sources.set(name, read(name));
-  const roots = Array.from(sources).filter(
-    ([name, text]) =>
-      !name.includes("/") &&
-      /\.tex$/i.test(name) &&
-      /\\begin\{document\}/.test(text) &&
-      /\\end\{document\}/.test(text),
-  );
-  const root =
-    roots.find(([name]) => name === "main.tex") ?? (roots.length === 1 ? roots[0] : undefined);
-  if (!root) throw new Error("Expected one main TeX document");
-  const [main, source] = root;
-  const cv = source.includes("\\begin{luacode}") ? cvLayout(source, files, read) : undefined;
+  const roots = Array.from(sources)
+    .filter(([name, text]) => {
+      if (!/\.tex$/i.test(name)) return false;
+      const body = text.replace(/%[^\n\r]*/g, "");
+      return body.includes("\\begin{document}") && body.includes("\\end{document}");
+    })
+    .map(([name]) => name);
+  const paths = Array.from(files.keys());
+  if (!roots.length || (selected != null && !roots.includes(selected)))
+    throw new Error("Invalid main TeX document");
+  // Only previously approved templates without a stored root use the original main.tex convention.
+  const choice =
+    selected ??
+    (roots.length === 1
+      ? roots[0]
+      : selected === undefined
+        ? roots.find((name) => name === "main.tex")
+        : undefined);
+  if (!choice) throw new ProjectQuestion({ main: null, roots, files: paths, missing: [] });
+  const folder = choice.slice(0, choice.lastIndexOf("/") + 1);
+  if (folder) {
+    const entries = Array.from(files);
+    files.clear();
+    for (const [path, data] of entries) {
+      if (path.startsWith(folder)) files.set(path.slice(folder.length), data);
+    }
+    sources.clear();
+    for (const name of files.keys()) if (layoutFile.test(name)) sources.set(name, read(name));
+  }
+  const main = choice.slice(folder.length);
+  const source = sources.get(main)!;
+  const missing = dependencies(main, sources, new Set(files.keys()));
+  const custom = source.includes("\\begin{luacode}");
+  if (custom)
+    for (const file of ["profile/personal.lua", "profile/education.lua", "profiles/general.lua"])
+      if (!files.has(file)) missing.push(file);
+  const question = (names: string[]) =>
+    new ProjectQuestion({
+      main: choice,
+      roots,
+      files: paths,
+      missing: names.map((name) => folder + name),
+    });
+  if (missing.length) throw question(missing);
+  const cv = custom ? cvLayout(source, files, read, question) : undefined;
   const layout: Layout = cv
     ? {
         segments: cv.segments,
@@ -200,6 +235,9 @@ export async function texProject(bytes: Buffer) {
       ),
     );
   return {
+    main: choice,
+    roots,
+    files: paths,
     segments: layout.segments,
     mappings: layout.mappings,
     render(edits: Map<number, Edit[]>) {

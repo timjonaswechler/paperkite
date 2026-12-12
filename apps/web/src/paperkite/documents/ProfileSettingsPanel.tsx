@@ -4,6 +4,7 @@ import { useState } from "react";
 import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
+import { DocumentSetup } from "./TemplateImport";
 import { DocumentLibrary } from "./Controls";
 import { ProfileFields, profileSections, useProfileForm } from "./ProfileEditor";
 
@@ -33,6 +34,15 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
             <ProfileFields section={key} form={form} />
           </SettingsSection>
         ))}
+        <SettingsSection
+          id="document-templates"
+          title={gt("Document templates (optional)")}
+          variant="plain"
+        >
+          <fieldset disabled={busy || dirty}>
+            <DocumentSetup onSaved={reload} />
+          </fieldset>
+        </SettingsSection>
       </SettingsPageContainer>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3">
         {error ? (

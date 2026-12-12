@@ -1,5 +1,6 @@
 import type { FieldSource, Mapping } from "@paperkite/contracts/documents";
 import type { Edit } from "@paperkite/core/Documents";
+import { projectPath } from "./TexDependencies.ts";
 import { parseTable, type Table } from "./LuaTable.ts";
 import { splice, texLiteral } from "./TexSource.ts";
 
@@ -18,10 +19,14 @@ function list(value: Table | string | undefined) {
   return value === undefined ? [] : Array.from(record(value).values());
 }
 
-function image(path: string, files: ReadonlyMap<string, Uint8Array>) {
+function image(
+  path: string,
+  files: ReadonlyMap<string, Uint8Array>,
+  question: (names: string[]) => Error,
+) {
   if (!path) return "";
-  if (!/^[\p{L}\p{N}_. /-]+\.(?:jpe?g|png)$/iu.test(path) || !files.has(path))
-    throw new Error("Missing CV asset");
+  if (!/^[\p{L}\p{N}_. /-]+\.(?:jpe?g|png)$/iu.test(path)) throw new Error("Missing CV asset");
+  if (!files.has(projectPath(path))) throw question([path]);
   return path;
 }
 
@@ -67,6 +72,7 @@ export function cvLayout(
   main: string,
   files: ReadonlyMap<string, Uint8Array>,
   read: (path: string) => string,
+  question: (names: string[]) => Error,
 ) {
   const personal = parseTable(read("profile/personal.lua"));
   const education = parseTable(read("profile/education.lua"));
@@ -95,8 +101,8 @@ export function cvLayout(
   const email = add("email", "E-Mail", get("email"));
   const birthday = add("text", "Geburtstag", get("birthday"));
   const birthplace = add("text", "Geburtsort", get("birthplace"));
-  const photo = image(get("photo"), files);
-  const signature = image(get("signature"), files);
+  const photo = image(get("photo"), files, question);
+  const signature = image(get("signature"), files, question);
   const keys = list(personal.get("sections")).map(text);
   if (new Set(keys).size !== keys.length) throw new Error("Repeated CV section");
   const sections = keys.map((key) => {
