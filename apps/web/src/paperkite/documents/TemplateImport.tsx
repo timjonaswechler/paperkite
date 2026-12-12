@@ -292,11 +292,13 @@ export function TemplateImport({
     setSaved("");
     const ext = file.name.split(".").pop()?.toLowerCase();
     if (
-      (ext !== "docx" && ext !== "odt" && ext !== "tex") ||
+      (ext !== "docx" && ext !== "odt" && ext !== "tex" && ext !== "zip") ||
       !file.size ||
       file.size > (ext === "tex" ? 300000 : 5242880)
     ) {
-      setError(gt("Choose a DOCX or ODT file up to 5 MiB, or a UTF-8 TEX file up to 300 KB."));
+      setError(
+        gt("Choose a DOCX, ODT or LaTeX ZIP file up to 5 MiB, or a UTF-8 TEX file up to 300 KB."),
+      );
       return;
     }
     setReading(true);
@@ -320,14 +322,21 @@ export function TemplateImport({
         type="file"
         ref={input}
         hidden
-        accept=".docx,.odt,.tex"
+        accept=".docx,.odt,.tex,.zip"
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
           if (file) void read(file);
         }}
       />
-      <Button variant="outline" disabled={busy || reading} onClick={() => input.current?.click()}>
+      <Button
+        title={gt(
+          "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
+        )}
+        variant="outline"
+        disabled={busy || reading}
+        onClick={() => input.current?.click()}
+      >
         {reading ? <Spinner /> : <FileUp />}
         {kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
       </Button>
@@ -375,6 +384,9 @@ export function DocumentSetup() {
       <p className="text-sm text-muted-foreground">
         {gt(
           "Import a Word, LibreOffice or LaTeX file now or later in an application. Original files, templates and profile details are shared with everyone who has server access.",
+        )}{" "}
+        {gt(
+          "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
         )}
       </p>
       <div className="flex flex-wrap gap-2">

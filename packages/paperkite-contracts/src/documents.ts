@@ -45,7 +45,7 @@ export const Field = Schema.Struct({
 export type Field = typeof Field.Type;
 export const Fields = Schema.Array(Field).check(Schema.isMaxLength(160));
 const original = Schema.Struct({
-  format: Schema.Literals(["docx", "odt", "tex"]),
+  format: Schema.Literals(["docx", "odt", "tex", "zip"]),
   data: Schema.String.check(Schema.isMaxLength(6990508)),
 });
 export type Original = typeof original.Type;

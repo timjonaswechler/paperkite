@@ -334,7 +334,10 @@ function Editor({
               ? gt("Select a template to create a separate version for this application.")
               : gt(
                   "Import a Word, LibreOffice or LaTeX document and mark the fields you want to reuse. The original, template and profile are shared on this server.",
-                )}
+                )}{" "}
+            {gt(
+              "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
+            )}
           </p>
         </div>
       )}

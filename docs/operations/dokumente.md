@@ -11,6 +11,7 @@ Für die Einrichtung ein minimales Distributionsabbild ohne Zugangsdaten, Anwend
 - `/bin/sh`, `cat`, `sed`, `grep` und die Laufzeitbibliotheken der Programme
 - LibreOffice Writer einschließlich Registry und `/usr/lib/libreoffice/program/soffice`
 - pdfLaTeX mit vorbereiteten Formatdateien, Schriftzuordnungen und Sprachpaketen
+- Für LaTeX-Projekte im ZIP zusätzlich `unzip`, XeLaTeX mit vorbereitetem Format und `xdvipdfmx`. Für das unterstützte CV-Layout werden Source Sans 3 und Latin Modern benötigt.
 - Poppler mit `pdftocairo`, Fontconfig und passenden Schriften
 
 Auf Beast wurden dafür Ubuntu-Pakete in einem eigenen Verzeichnis entpackt, darunter `libreoffice-writer`, `poppler-utils`, `texlive-latex-extra`, `texlive-lang-german`, `texlive-fonts-recommended` und Liberation-Schriften. Die Dateidatenbank, Schriftzuordnungen, Formate und Fontconfig-Caches wurden innerhalb des isolierten Abbilds vorbereitet. Das Abbild gehört nicht zum Git-Checkout oder zum Release-Build. Paket- und Sicherheitsaktualisierungen des Hosts aktualisieren diese Kopie nicht. Beim Austausch mit synthetischen Beispielen für DOCX, ODT und LaTeX Import, Vorschau und Texterhalt im PDF prüfen.
@@ -20,5 +21,13 @@ Auf Beast wurden dafür Ubuntu-Pakete in einem eigenen Verzeichnis entpackt, dar
 Das Abbild wird für jeden Aufruf schreibgeschützt eingehängt. Ein befristetes Arbeitsverzeichnis im Speicher nimmt Eingabe, Hilfsdateien und Ausgabe auf. Das Dokument wird über Standardeingabe übertragen. Der Prozess erhält keine Benutzerumgebung, Provider-Home-Verzeichnisse oder Netzwerkverbindung. Shell-Escape ist in beiden pdfLaTeX-Durchläufen deaktiviert. Poppler erzeugt aus den gerenderten Seiten ein neues PDF. Der Browser zeigt es über die integrierte PDF-Ansicht an.
 
 LibreOffice Writer verarbeitet DOCX und ODT direkt. Beide Formate benötigen eine funktionierende Writer-Installation im Renderer. Eine Konvertierung zwischen den Formaten entfällt.
+
+## LaTeX-Projekte
+
+Für die Dev-Vorschau auf Beast wurden `unzip`, `texlive-xetex` und `fonts-adobe-sourcesans3` in einer separaten Kopie des Abbilds ergänzt. Die XeTeX-Formateinträge müssen in der aktiven `fmtutil.cnf` enthalten sein. Vor dem schreibgeschützten Betrieb im isolierten Abbild `mktexlsr`, `fc-cache -f` und `fmtutil-sys --byfmt xelatex` ausführen und einen Probelauf mit beiden TeX-Engines prüfen.
+
+Der Server prüft ZIP-Einträge im Speicher. Die Grenzen liegen bei 512 Einträgen, insgesamt 24 MiB entpackt, 8 MiB je Datei und 1 MiB Quelltext. Absolute Pfade, übergeordnete Verzeichnisse, doppelte Namen, symbolische Links und verschlüsselte Dateien werden abgewiesen. Nur das neu zusammengesetzte Archiv mit Layoutdateien und unterstützten Bildern wird im temporären Dateisystem des Renderers entpackt. Die hochgeladene ZIP wird dort nie direkt geöffnet.
+
+Projekte mit `fontspec`, `unicode-math` oder `xeCJK` und das CV-Layout mit deklarativen Datentabellen verwenden XeLaTeX und anschließend `xdvipdfmx`. Die übrigen Projekte verwenden pdfLaTeX. Beide Durchläufe sperren Shell-Escape und die Formatwahl durch die erste Eingabezeile. Der CV-Adapter akzeptiert Zeichenketten und verschachtelte Tabellen. Die Skripte des Projekts werden weder ausgeführt noch in das Renderarchiv kopiert. Für die Funktionsprüfung keine persönlichen Vorlagen in Testdaten oder Protokolle übernehmen.
 
 Die optionale Feldanalyse und Textanpassung erfordern das native Profil und die konfigurierte Codex-CLI. Sie laufen getrennt von der PDF-Erzeugung. Für Funktionstests im Proof-Profil die manuelle Zuordnung verwenden.
