@@ -13,17 +13,12 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { useGT } from "gt-react";
-import { BriefcaseBusinessIcon, ClipboardPenLineIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { ClipboardPenLineIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useRef, useEffect, useState } from "react";
+import { ApplicationStages } from "./ApplicationStages";
 import { ApplicationNavigation } from "./ApplicationNavigation";
 import { ApplicationPicker, ApplicationSidebar } from "./ApplicationSidebar";
-import {
-  SidebarGroup,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  useSidebar,
-} from "../components/ui/sidebar";
+import { SidebarGroup, useSidebar } from "../components/ui/sidebar";
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { Button } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
@@ -138,11 +133,13 @@ export function ApplicationWorkspace({
     )
     .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const statuses = {
-    draft: gt("In progress"),
+    draft: gt("Open", { $context: "application stage" }),
+    saved: gt("Saved", { $context: "application stage" }),
     sent: gt("Submitted"),
     interview: gt("Interview"),
     offer: gt("Offer"),
     rejected: gt("Rejected"),
+    withdrawn: gt("Withdrawn"),
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- load the server application list and cancel it when leaving the workspace
   useEffect(() => {
@@ -218,7 +215,11 @@ export function ApplicationWorkspace({
         setError(gt("This application was changed elsewhere. Reload before saving."));
         return;
       }
-      setRecords((current) => [row, ...(current ?? []).filter((item) => item.id !== row.id)]);
+      setRecords((current) =>
+        record.revision && current
+          ? current.map((item) => (item.id === row.id ? row : item))
+          : [row, ...(current ?? [])],
+      );
       setEditing(null);
       if (!record.revision) {
         setScopeId(null);
@@ -301,32 +302,19 @@ export function ApplicationWorkspace({
       />
       <ApplicationSidebar>
         <SidebarGroup role="navigation" aria-label={gt("Applications")}>
-          <SidebarMenu>
-            {records
-              .filter((row) => !scope || row.id === scope)
-              .map((row) => (
-                <SidebarMenuItem key={row.id}>
-                  <SidebarMenuButton
-                    size="lg"
-                    isActive={active?.id === row.id}
-                    aria-current={active?.id === row.id ? "page" : undefined}
-                    disabled={busy || !!editing}
-                    onClick={() => {
-                      if (isMobile) setOpenMobile(false);
-                      if (active?.id !== row.id || target) select(row.id);
-                    }}
-                  >
-                    <BriefcaseBusinessIcon />
-                    <span className="min-w-0">
-                      <span className="block truncate">{row.company}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {row.position}
-                      </span>
-                    </span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-          </SidebarMenu>
+          <ApplicationStages
+            records={scope ? records.filter((row) => row.id === scope) : records}
+            labels={statuses}
+            selected={active?.id}
+            disabled={busy || !!editing}
+            onSelect={(id) => {
+              if (isMobile) setOpenMobile(false);
+              if (active?.id !== id || target) select(id);
+            }}
+            onChange={({ workspaceRoot: _, ...input }, status) => {
+              void submit({ ...input, status });
+            }}
+          />
           {records.length === 0 && (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
               <span>{gt("No applications yet")}</span>

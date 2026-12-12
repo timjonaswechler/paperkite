@@ -1276,6 +1276,43 @@ it("opening Settings without a page event closes the composer model picker and p
   await expect.element(permissions).not.toBeInTheDocument();
 });
 
+it("keeps open applications ungrouped and collapses inactive applications by stage", async () => {
+  using _style = await installStyles();
+  await using _server = installFakeServer([], {
+    applications: (["draft", "sent", "sent", "rejected"] as const).map((status, index) => ({
+      id: "913b122e-5d1b-4258-afbc-20a3652d811" + index,
+      company: "Studio " + index,
+      position: "Design",
+      revision: 1,
+      posting: "",
+      status,
+      deadline: "",
+      notes: "",
+      contact: "",
+      workspaceRoot: "/workspace/application-" + index,
+    })),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const list = page.getByRole("navigation", { name: "Applications" });
+  await expect.element(list.getByText("Studio 0")).toBeVisible();
+  await expect.element(list.getByText("Open")).not.toBeInTheDocument();
+  await expect.element(list.getByText("Offer")).not.toBeInTheDocument();
+  const submitted = list.getByRole("button", { name: /Submitted/ });
+  await expect.element(submitted.getByText("2")).toBeVisible();
+  await submitted.click();
+  await expect.element(list.getByText("Studio 1")).not.toBeInTheDocument();
+  await expect.element(list.getByText("Studio 3")).not.toBeInTheDocument();
+  await list.getByRole("button", { name: /Rejected/ }).click();
+  await expect.element(list.getByText("Studio 3")).toBeVisible();
+  await expect.element(list.getByText("Studio 0")).toBeVisible();
+});
+
 it("opens the new application dialog from the sidebar and dismisses it without navigation", async () => {
   using _style = await installStyles();
   await using _server = installFakeServer([], { applications: [] });
