@@ -13,7 +13,6 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { useGT } from "gt-react";
 import {
   BriefcaseBusinessIcon,
-  MessageSquareIcon,
   MinusIcon,
   ClipboardPenLineIcon,
   PencilIcon,
@@ -580,10 +579,14 @@ export function ApplicationWorkspace({
             company={active.company}
             position={active.position}
             error={error}
-            actions={
-              <>
+          >
+            <section className="space-y-3 rounded-xl border bg-card p-5 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-semibold">{gt("Overview")}</h3>
                 <Button
-                  variant="outline"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={gt("Edit")}
                   title={gt("Edit")}
                   disabled={busy}
                   onClick={() => {
@@ -592,23 +595,8 @@ export function ApplicationWorkspace({
                   }}
                 >
                   <PencilIcon />
-                  <span className="@max-[28rem]/application:sr-only">{gt("Edit")}</span>
                 </Button>
-                {!showChat && (
-                  <Button
-                    title={gt("AI assistant")}
-                    disabled={busy || !ready}
-                    onClick={() => void chat(active)}
-                  >
-                    <MessageSquareIcon />
-                    <span className="@max-[22rem]/application:sr-only">{gt("AI assistant")}</span>
-                  </Button>
-                )}
-              </>
-            }
-          >
-            <section className="space-y-3 rounded-xl border bg-card p-5 text-sm">
-              <h3 className="font-semibold">{gt("Overview")}</h3>
+              </div>
               {[
                 [gt("Status"), statuses[active.status]],
                 [gt("Application deadline"), active.deadline],

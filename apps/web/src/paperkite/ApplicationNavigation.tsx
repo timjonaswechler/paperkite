@@ -20,7 +20,6 @@ export function ApplicationNavigation({
   setSelected,
   company,
   position,
-  actions,
   children,
   error,
 }: {
@@ -29,7 +28,6 @@ export function ApplicationNavigation({
   setSelected: (area: string) => void;
   company: string;
   position: string;
-  actions: ReactNode;
   children: ReactNode;
   error: string;
 }) {
@@ -78,7 +76,7 @@ export function ApplicationNavigation({
         </WorkspaceBreadcrumb>
         {controls}
       </WorkspacePageHeader>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b p-3">
+      <div className="shrink-0 border-b p-3">
         <div className="min-w-0 @min-[36rem]/application:hidden">
           <Select
             value={area.id}
@@ -120,7 +118,6 @@ export function ApplicationNavigation({
             ))}
           </ToggleGroup>
         </div>
-        <div className="flex flex-wrap gap-2">{actions}</div>
       </div>
       <div key={area.id} className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
         <div className="mx-auto max-w-3xl space-y-6 px-5 py-6 lg:px-9">
