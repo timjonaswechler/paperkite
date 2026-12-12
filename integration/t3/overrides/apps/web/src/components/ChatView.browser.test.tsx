@@ -1276,6 +1276,29 @@ it("opening Settings without a page event closes the composer model picker and p
   await expect.element(permissions).not.toBeInTheDocument();
 });
 
+it("opens the new application dialog from the sidebar and dismisses it without navigation", async () => {
+  using _style = await installStyles();
+  await using _server = installFakeServer([], { applications: [] });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const dialog = page.getByRole("dialog", { name: "New application" });
+  await page.getByRole("button", { name: "New application", exact: true }).click();
+  await expect.element(dialog).toBeVisible();
+  await dialog.getByLabelText("Company").fill("Nordlicht");
+  await dialog.getByLabelText("Position").fill("Design");
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/");
+});
+
 it("keeps the first application send in its tab through draft promotion", async () => {
   using _style = await installStyles();
   const id = "913b122e-5d1b-4258-afbc-20a3652d811c";

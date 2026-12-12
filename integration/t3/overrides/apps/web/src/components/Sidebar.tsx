@@ -210,7 +210,11 @@ import { stackedThreadToast, toastManager } from "./ui/toast";
 import { titleRegenerationToast } from "./threadTitleRegenerationToast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "../lib/threadReference";
-import { ApplicationPickerSlot, ApplicationSidebarSlot } from "../paperkite/ApplicationSidebar";
+import {
+  ApplicationPickerSlot,
+  ApplicationSidebarSlot,
+  useApplicationSidebar,
+} from "../paperkite/ApplicationSidebar";
 import { SidebarContent, SidebarGroup, useSidebar } from "./ui/sidebar";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
@@ -802,6 +806,7 @@ function readRouteThreadKey(router: AnyRouter): string | null {
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
   const gt = useGT();
   const messages = useMessages();
+  const applicationSidebar = useApplicationSidebar();
   const {
     projects,
     serverConfig,
@@ -2946,6 +2951,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             <SidebarThreadHeader
               hasProjects
               projectScope={<ApplicationPickerSlot />}
+              scopeIncludesCreate={applicationSidebar}
               onNewThread={handleNewThreadClick}
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}

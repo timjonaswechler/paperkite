@@ -5525,6 +5525,13 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
+      "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarThreadHeader.tsx",
+      "target": "apps/web/src/components/sidebar/SidebarThreadHeader.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "6212c4a03a1d7537e37c5f683e5a03baa4943d8719f9b3844a10126b647d38cc",
+      "reason": "Let the application sidebar supply its own create action in place of the new thread button."
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarDraftBlock.tsx",
       "target": "apps/web/src/components/sidebar/SidebarDraftBlock.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",

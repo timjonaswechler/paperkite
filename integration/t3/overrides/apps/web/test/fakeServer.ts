@@ -729,7 +729,7 @@ class FakeServer implements AsyncDisposable {
     if (this.disposed) return;
     this.disposed = true;
     if (active.current === this) active.current = null;
-    if (globalThis.fetch === this.fetch) globalThis.fetch = this.originalFetch;
+    if (globalThis.fetch === fetchFromActiveServer) globalThis.fetch = this.originalFetch;
     const closing = [...this.closeWaits, ...this.streamCloseWaits];
     await Effect.runPromise(
       Effect.all([
@@ -760,6 +760,9 @@ function isRpcTag(method: string): method is RpcTag {
   return WsRpcGroup.requests.has(method);
 }
 const active: { current: FakeServer | null } = { current: null };
+// Effect caches the first fetch reference. Route it to the fixture for the current test.
+const fetchFromActiveServer: typeof globalThis.fetch = async (input, init) =>
+  current().fetch(input, init);
 function current() {
   if (!active.current) throw new Error("Install the product test server first");
   return active.current;
@@ -785,7 +788,7 @@ export function installFakeServer(
   appAtomRegistry.reset();
   const server = new FakeServer(fixtures, options);
   active.current = server;
-  globalThis.fetch = server.fetch;
+  globalThis.fetch = fetchFromActiveServer;
   return server;
 }
 export function answerRpc<Tag extends RpcTag>(method: Tag, handler: RpcHandler<Tag>): Disposable {

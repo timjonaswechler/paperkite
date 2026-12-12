@@ -1,3 +1,4 @@
+import { CommandDialog, CommandDialogPopup } from "../components/ui/command";
 import { projectRef } from "@t3tools/client-runtime/single-server/references";
 import { ProjectId } from "@t3tools/contracts/single-server";
 import {
@@ -275,7 +276,13 @@ export function ApplicationWorkspace({
     setImported(false);
     setEditing(blank());
     if (isMobile) setOpenMobile(false);
-    if (target) void navigate({ to: "/" });
+  }
+  function cancelEditing() {
+    if (busy) return;
+    importRequest?.abort();
+    setImportRequest(null);
+    setEditing(null);
+    setError("");
   }
   const scope = active?.id === scopeId ? scopeId : null;
   const navigation = records && (
@@ -300,10 +307,8 @@ export function ApplicationWorkspace({
                 <SidebarMenuItem key={row.id}>
                   <SidebarMenuButton
                     size="lg"
-                    isActive={active?.id === row.id && editing?.revision !== 0}
-                    aria-current={
-                      active?.id === row.id && editing?.revision !== 0 ? "page" : undefined
-                    }
+                    isActive={active?.id === row.id}
+                    aria-current={active?.id === row.id ? "page" : undefined}
                     disabled={busy || !!editing}
                     onClick={() => {
                       if (isMobile) setOpenMobile(false);
@@ -321,28 +326,240 @@ export function ApplicationWorkspace({
                 </SidebarMenuItem>
               ))}
           </SidebarMenu>
-          <div
-            className={`flex flex-col items-center gap-2 px-2 text-center text-xs text-muted-foreground/60 ${records.length === 0 ? "py-6" : "py-2"}`}
-          >
-            {records.length === 0 && <span>{gt("No applications yet")}</span>}
-            <button
-              type="button"
-              disabled={busy || !!editing}
-              onClick={addApplication}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground disabled:cursor-default disabled:opacity-64"
-            >
-              <PlusIcon className="-mx-0.5 size-3" />
-              {gt("Add application")}
-            </button>
-          </div>
+          {records.length === 0 && (
+            <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
+              <span>{gt("No applications yet")}</span>
+              <button
+                type="button"
+                disabled={busy || !!editing}
+                onClick={addApplication}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground disabled:cursor-default disabled:opacity-64"
+              >
+                <PlusIcon className="-mx-0.5 size-3" />
+                {gt("Add application")}
+              </button>
+            </div>
+          )}
         </SidebarGroup>
       </ApplicationSidebar>
     </>
+  );
+  const creating = editing?.revision === 0;
+  const firstStep = creating && step === "position";
+  const mounted = target && active && routeProject === applicationProject(active.id);
+  const form = editing && (
+    <form
+      className={creating ? "flex min-h-0 flex-col" : "space-y-6"}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy || importRequest || !editing.company.trim() || !editing.position.trim()) return;
+        if (firstStep) {
+          setStep("details");
+          return;
+        }
+        void submit(editing);
+      }}
+    >
+      <div
+        key={creating ? step : "edit"}
+        className={
+          creating ? "min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5" : "space-y-6"
+        }
+      >
+        {creating ? (
+          <header aria-live="polite">
+            <p className="mb-2 text-xs text-muted-foreground">
+              {gt("New application")} · {gt("Step {step} of 2", { step: firstStep ? 1 : 2 })}
+            </p>
+            <h1 className="text-lg font-semibold tracking-tight wrap-anywhere">
+              {firstStep
+                ? gt("What position are you applying for?")
+                : editing.position + " · " + editing.company}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {firstStep
+                ? gt(
+                    "Paste a job link for Codex to fill in missing details, or enter them manually.",
+                  )
+                : gt("These details are optional. You can add them later.")}
+            </p>
+          </header>
+        ) : (
+          <h2 className="text-xl font-semibold">{gt("Edit application")}</h2>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {firstStep && (
+          <div className="grid gap-2 border-b pb-4">
+            <label htmlFor="posting-url" className="text-sm">
+              {gt("Job posting link")}
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
+                <Input
+                  id="posting-url"
+                  inputMode="url"
+                  placeholder="https://…"
+                  maxLength={4096}
+                  disabled={!!importRequest}
+                  value={postingUrl}
+                  onChange={(event) => {
+                    setPostingUrl(event.target.value);
+                    setImported(false);
+                    setError("");
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !imported) {
+                      event.preventDefault();
+                      void fillFromPosting();
+                    }
+                  }}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!postingUrl.trim() || !!importRequest || imported}
+                onClick={() => void fillFromPosting()}
+              >
+                {importRequest ? <Spinner /> : <ClipboardPenLineIcon />}
+                {importRequest ? gt("Reading posting…") : gt("Fill with AI")}
+              </Button>
+            </div>
+            {imported && (
+              <p role="status" className="text-xs text-muted-foreground">
+                {gt("Check the suggested details in both steps before saving.")}
+              </p>
+            )}
+          </div>
+        )}
+        <fieldset
+          disabled={busy || !!importRequest}
+          className={
+            creating ? "grid min-w-0 gap-3 text-sm sm:grid-cols-2" : "grid min-w-0 gap-4 text-sm"
+          }
+        >
+          {(["company", "position", "contact", "deadline"] as const).map((key) => {
+            const required = key === "company" || key === "position";
+            if (creating && required !== firstStep) return null;
+            return (
+              <label key={key} className="grid gap-2">
+                {
+                  {
+                    company: gt("Company"),
+                    position: gt("Position"),
+                    contact: gt("Contact person"),
+                    deadline: gt("Application deadline"),
+                  }[key]
+                }
+                <Input
+                  type={key === "deadline" ? "date" : "text"}
+                  required={required}
+                  autoFocus={creating && key === "contact"}
+                  maxLength={key === "contact" ? 300 : 160}
+                  value={editing[key]}
+                  onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
+                />
+              </label>
+            );
+          })}
+          {!firstStep && (
+            <div className="grid gap-2 col-span-full">
+              {gt("Status")}
+              <Select
+                value={editing.status}
+                onValueChange={(value) => {
+                  if (value) setEditing({ ...editing, status: value });
+                }}
+              >
+                <SelectTrigger aria-label={gt("Status")}>
+                  <SelectValue>{statuses[editing.status]}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup>
+                  {Object.entries(statuses).map(([key, label]) => (
+                    <SelectItem key={key} value={key}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            </div>
+          )}
+          {(["posting", "notes"] as const).map((key) => {
+            if (creating && (key === "posting") !== firstStep) return null;
+            return (
+              <label key={key} className="col-span-full grid gap-2">
+                {key === "posting" ? gt("Job posting") : gt("Notes")}
+                <Textarea
+                  rows={key === "posting" ? (creating ? 4 : 6) : 3}
+                  maxLength={key === "posting" ? 24000 : 12000}
+                  value={editing[key]}
+                  onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
+                />
+              </label>
+            );
+          })}
+        </fieldset>
+      </div>
+      <div
+        className={
+          creating
+            ? "flex shrink-0 flex-wrap justify-end gap-2 border-t px-4 py-3"
+            : "flex flex-wrap justify-end gap-2"
+        }
+      >
+        {creating && !firstStep && (
+          <div className="mr-auto">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setError("");
+                setStep("position");
+              }}
+            >
+              {gt("Back")}
+            </Button>
+          </div>
+        )}
+        <Button
+          type="button"
+          variant={creating ? "ghost" : "outline"}
+          disabled={busy}
+          onClick={cancelEditing}
+        >
+          {gt("Cancel")}
+        </Button>
+        <Button
+          type="submit"
+          disabled={busy || !!importRequest || !editing.company.trim() || !editing.position.trim()}
+        >
+          {firstStep ? gt("Continue") : creating ? gt("Create application") : gt("Save")}
+        </Button>
+      </div>
+    </form>
+  );
+  const createDialog = (
+    <CommandDialog
+      open={creating}
+      onOpenChange={(open) => {
+        if (!open) cancelEditing();
+      }}
+    >
+      <CommandDialogPopup aria-label={gt("New application")} className="max-h-full overflow-hidden">
+        {creating ? form : null}
+      </CommandDialogPopup>
+    </CommandDialog>
   );
   if (target && routeProject && !isApplicationProject(routeProject)) {
     return (
       <>
         {navigation}
+        {createDialog}
         <ThreadRouteView target={target} background={background} />
       </>
     );
@@ -364,205 +581,17 @@ export function ApplicationWorkspace({
         )}
       </div>
     );
-  const creating = editing?.revision === 0;
-  const firstStep = creating && step === "position";
-  const mounted = target && active && routeProject === applicationProject(active.id);
   const overview = (
     <main className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both">
       <div
         className={
-          active && !editing ? "h-full" : "mx-auto max-w-3xl space-y-6 px-5 pt-14 pb-5 lg:px-9"
+          active && (!editing || creating)
+            ? "h-full"
+            : "mx-auto max-w-3xl space-y-6 px-5 pt-14 pb-5 lg:px-9"
         }
       >
-        {error && (editing || !active) && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        {editing ? (
-          <form
-            className="space-y-6"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (busy || importRequest || !editing.company.trim() || !editing.position.trim())
-                return;
-              if (firstStep) {
-                setStep("details");
-                return;
-              }
-              void submit(editing);
-            }}
-          >
-            {creating ? (
-              <header aria-live="polite">
-                <p className="mb-2 text-xs text-muted-foreground">
-                  {gt("New application")} · {gt("Step {step} of 2", { step: firstStep ? 1 : 2 })}
-                </p>
-                <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
-                  {firstStep
-                    ? gt("What position are you applying for?")
-                    : editing.position + " · " + editing.company}
-                </h1>
-                <p className="mt-1.5 text-sm text-muted-foreground">
-                  {firstStep
-                    ? gt(
-                        "Paste a job link for Codex to fill in missing details, or enter them manually.",
-                      )
-                    : gt("These details are optional. You can add them later.")}
-                </p>
-              </header>
-            ) : (
-              <h2 className="text-xl font-semibold">{gt("Edit application")}</h2>
-            )}
-            {firstStep && (
-              <div className="space-y-2 border-b pb-5">
-                <label htmlFor="posting-url" className="text-sm">
-                  {gt("Job posting link")}
-                </label>
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="min-w-0 flex-1">
-                    <Input
-                      id="posting-url"
-                      inputMode="url"
-                      placeholder="https://…"
-                      maxLength={4096}
-                      disabled={!!importRequest}
-                      value={postingUrl}
-                      onChange={(event) => {
-                        setPostingUrl(event.target.value);
-                        setImported(false);
-                        setError("");
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" && !imported) {
-                          event.preventDefault();
-                          void fillFromPosting();
-                        }
-                      }}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!postingUrl.trim() || !!importRequest || imported}
-                    onClick={() => void fillFromPosting()}
-                  >
-                    {importRequest ? <Spinner /> : <ClipboardPenLineIcon />}
-                    {importRequest ? gt("Reading posting…") : gt("Fill with AI")}
-                  </Button>
-                </div>
-                {imported && (
-                  <p role="status" className="text-xs text-muted-foreground">
-                    {gt("Check the suggested details in both steps before saving.")}
-                  </p>
-                )}
-              </div>
-            )}
-            <fieldset
-              key={creating ? step : "edit"}
-              disabled={busy || !!importRequest}
-              className="grid min-w-0 gap-4 text-sm"
-            >
-              {(["company", "position", "contact", "deadline"] as const).map((key) => {
-                const required = key === "company" || key === "position";
-                if (creating && required !== firstStep) return null;
-                return (
-                  <label key={key} className="grid gap-2">
-                    {
-                      {
-                        company: gt("Company"),
-                        position: gt("Position"),
-                        contact: gt("Contact person"),
-                        deadline: gt("Application deadline"),
-                      }[key]
-                    }
-                    <Input
-                      type={key === "deadline" ? "date" : "text"}
-                      required={required}
-                      autoFocus={creating && (key === "company" || key === "contact")}
-                      maxLength={key === "contact" ? 300 : 160}
-                      value={editing[key]}
-                      onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
-                    />
-                  </label>
-                );
-              })}
-              {!firstStep && (
-                <div className="grid gap-2">
-                  {gt("Status")}
-                  <Select
-                    value={editing.status}
-                    onValueChange={(value) => {
-                      if (value) setEditing({ ...editing, status: value });
-                    }}
-                  >
-                    <SelectTrigger aria-label={gt("Status")}>
-                      <SelectValue>{statuses[editing.status]}</SelectValue>
-                    </SelectTrigger>
-                    <SelectPopup>
-                      {Object.entries(statuses).map(([key, label]) => (
-                        <SelectItem key={key} value={key}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectPopup>
-                  </Select>
-                </div>
-              )}
-              {(["posting", "notes"] as const).map((key) => {
-                if (creating && (key === "posting") !== firstStep) return null;
-                return (
-                  <label key={key} className="grid gap-2">
-                    {key === "posting" ? gt("Job posting") : gt("Notes")}
-                    <Textarea
-                      rows={key === "posting" ? 6 : 3}
-                      maxLength={key === "posting" ? 24000 : 12000}
-                      value={editing[key]}
-                      onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
-                    />
-                  </label>
-                );
-              })}
-            </fieldset>
-            <div className="flex flex-wrap justify-end gap-2">
-              {creating && !firstStep && (
-                <div className="mr-auto">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => {
-                      setError("");
-                      setStep("position");
-                    }}
-                  >
-                    {gt("Back")}
-                  </Button>
-                </div>
-              )}
-              <Button
-                type="button"
-                variant={creating ? "ghost" : "outline"}
-                disabled={busy}
-                onClick={() => {
-                  importRequest?.abort();
-                  setImportRequest(null);
-                  setEditing(null);
-                  setError("");
-                }}
-              >
-                {gt("Cancel")}
-              </Button>
-              <Button
-                type="submit"
-                disabled={
-                  busy || !!importRequest || !editing.company.trim() || !editing.position.trim()
-                }
-              >
-                {firstStep ? gt("Continue") : creating ? gt("Create application") : gt("Save")}
-              </Button>
-            </div>
-          </form>
+        {editing && !creating ? (
+          form
         ) : active ? (
           <ApplicationNavigation
             key={active.id}
@@ -580,7 +609,7 @@ export function ApplicationWorkspace({
             }
             company={active.company}
             position={active.position}
-            error={error}
+            error={creating ? "" : error}
           >
             <section className="space-y-3 rounded-xl border bg-card p-5 text-sm">
               <div className="flex items-center justify-between gap-2">
@@ -639,6 +668,7 @@ export function ApplicationWorkspace({
       inert={background}
     >
       {navigation}
+      {createDialog}
       {mounted && target ? (
         <ApplicationPanel
           value={{
