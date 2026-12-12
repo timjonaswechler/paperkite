@@ -32,7 +32,7 @@ export function UseInAnotherAppDialogHost() {
       }}
     >
       <WizardPopup>
-        <WizardHeader title={gt("Use T3 Code in another app (MCP)")} />
+        <WizardHeader title={gt("Use Paperkite in another app (MCP)")} />
         <WizardPanel>
           {current ? (
             <>

@@ -16,7 +16,7 @@ export function LocalConnectionsSettings(_props: { readonly view: "environments"
       <SettingsSection title={gt("This device")}>
         <SettingsRow title={server.label ?? gt("This server")} />
         <SettingsRow
-          title={gt("Use T3 Code in another app (MCP)")}
+          title={gt("Use Paperkite in another app (MCP)")}
           control={
             <Button onClick={() => openUseInAnotherApp()}>
               <T>Connect</T>

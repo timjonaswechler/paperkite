@@ -1,5 +1,11 @@
 # Paperkite
 
+## Naming
+
+- **Paperkite** is our product. Use this name in the web UI, CLI, server output, CI and product documentation.
+- **T3 Upstream** is the pinned dependency under `vendor/t3/`. **T3 Code** means the original application. Preserve native package names, SDK contracts, external service identities, license notices and factual attribution.
+- **Paperkite Stable** serves a successful build of `main`. **Paperkite Dev** previews the selected PR and otherwise follows Stable. The two instances have separate data.
+
 ## Product boundary
 
 Paperkite is a single self-hosted server that serves a website. The web UI is the only product UI. Desktop/mobile products, multi-server federation, Peer/Relay features and managed devices, simulators or SSH-device hosts are outside the agreed product scope—not merely excluded from distribution.
@@ -24,6 +30,6 @@ The engineering guidance in [T3's AGENTS.md](vendor/t3/AGENTS.md) applies to own
 - Production access, data migration, deployment and changes to the agreed access policy require separate explicit permission.
 - Development state stays in this checkout's `.local/t3/`, with seeding disabled. Never read credentials into fixtures or point a process at existing Paperkite/T3 data. Track and stop only processes you started.
 - Use focused checks while iterating. CI owns full suites. Do not weaken checks or hide unsupported upstream tooling behind a successful exit.
-- Keep the upstream license and trademark policy intact. This development scaffold is not a branded distribution.
+- Keep the upstream license and trademark policy intact. Paperkite is an independent, unofficial derivative. Do not present it as a T3 Tools product.
 
 Documentation follows T3's user/internals/operations split. State what is implemented versus proposed; do not maintain a second feature catalog or duplicate upstream technical docs.

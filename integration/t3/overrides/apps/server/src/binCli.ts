@@ -40,9 +40,11 @@ import { traceCommand } from "./cli/trace.ts";
 
 const layerCliRuntime = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer);
 
-export const makeCli = () =>
-  Command.make("t3", { ...sharedServerCommandFlags }).pipe(
-    Command.withDescription("Run T3 Code in this terminal and open it in your browser."),
+export const makeCli = (name: "t3" | "paperkite" = "t3") =>
+  Command.make(name, { ...sharedServerCommandFlags }).pipe(
+    Command.withDescription(
+      `Run ${name === "t3" ? "T3 Code" : "Paperkite"} in this terminal and open it in your browser.`,
+    ),
     // Retired command names must not fall through to the default positional cwd.
     Command.validate(({ cwd }) =>
       Option.isSome(cwd) &&
@@ -50,7 +52,7 @@ export const makeCli = () =>
         ? Effect.fail(
             new CliError.UnknownSubcommand({
               subcommand: cwd.value,
-              parent: ["t3"],
+              parent: [name],
               suggestions: [],
             }),
           )
@@ -61,7 +63,7 @@ export const makeCli = () =>
       Command.make("help").pipe(
         Command.withDescription("Show command help."),
         Command.withHandler(() =>
-          Effect.fail(new CliError.ShowHelp({ commandPath: ["t3"], errors: [] })),
+          Effect.fail(new CliError.ShowHelp({ commandPath: [name], errors: [] })),
         ),
       ),
       acpMcpBridgeCommand,
@@ -111,7 +113,9 @@ export function runCli(profile?: typeof PaperkiteRuntime.Profile.Service) {
     Effect.catchDefect(() => Effect.succeed(true)),
     Effect.flatMap((proceed) =>
       proceed
-        ? Command.run(cli, { version: packageJson.version })
+        ? Command.run(profile === undefined ? cli : makeCli("paperkite"), {
+            version: packageJson.version,
+          })
         : Effect.sync(() => {
             process.exitCode = 130;
           }),

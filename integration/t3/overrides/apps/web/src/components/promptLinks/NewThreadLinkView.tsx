@@ -111,7 +111,7 @@ function NewPromptThreadLinkView({
     if (opened === null) {
       setState({
         status: "failed",
-        message: gt("T3 Code could not open a new thread."),
+        message: gt("Paperkite could not open a new thread."),
       });
       return;
     }

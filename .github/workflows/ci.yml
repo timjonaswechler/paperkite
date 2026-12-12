@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   product:
-    name: Composition, build and quality
+    name: Paperkite composition, build and quality
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -58,7 +58,7 @@ jobs:
         run: pnpm upstream:check
 
   native-tests:
-    name: Native ${{ matrix.package }} tests
+    name: Paperkite ${{ matrix.package == '@t3tools/web' && 'web' || 'server' }} tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:

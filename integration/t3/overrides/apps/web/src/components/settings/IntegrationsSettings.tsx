@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../../paperkite/productName";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/single-server/state/runtime";
 import {
   BROWSER_CUSTOM_SEARCH_URL_MAX_LENGTH,
@@ -538,7 +539,7 @@ function BrowserRecordingFrameRateSetting({ disabled }: { readonly disabled: boo
 }
 const LINK_TARGET_LABELS: Readonly<Record<BrowserLinkTarget, string>> = {
   system: msg("Your default browser"),
-  app: "T3 Code",
+  app: PRODUCT_NAME,
 };
 function BrowserLinkTargetSetting({ disabled }: { readonly disabled: boolean }) {
   const searchableSetting = useSearchableSetting();

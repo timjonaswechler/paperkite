@@ -2,6 +2,7 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodeZlib from "node:zlib";
 
+import { PRODUCT_NAME } from "./src/paperkite/productName";
 import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import compression from "compression";
@@ -290,8 +291,11 @@ function bootstrapTitlePlugin(): Plugin {
         hostedAppChannel: configuredHostedAppChannel,
         development,
       });
-      const title = formatAppDisplayName({ baseName: "T3 Code", stageLabel });
-      return html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`);
+      const title = formatAppDisplayName({ baseName: PRODUCT_NAME, stageLabel });
+      return html
+        .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+        .replace('aria-label="T3 Code splash screen"', 'aria-label="Paperkite"')
+        .replace('alt="T3 Code"', 'alt="Paperkite"');
     },
   };
 }
@@ -321,6 +325,7 @@ export default defineConfig(({ command }) => {
         },
       },
     },
+    publicDir: "paperkite-public",
     assetsInclude: ["**/*.wasm"],
     plugins: [
       bootstrapTitlePlugin(),
