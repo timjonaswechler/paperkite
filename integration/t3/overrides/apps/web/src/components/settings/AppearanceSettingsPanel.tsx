@@ -2,6 +2,7 @@ import {
   type ChatWidth,
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
   DEFAULT_UNIFIED_SETTINGS,
+  type DiffLayout,
   type EffortDisplay,
   type EnvironmentIdentificationMode,
   type HtmlPreviewWidth,
@@ -12,7 +13,7 @@ import {
   MIN_GLASS_OPACITY,
   MIN_PANEL_ANIMATION_DURATION_MS,
 } from "@t3tools/contracts/settings";
-import { msg, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import type { CSSProperties } from "react";
 import { useState } from "react";
 
@@ -541,6 +542,119 @@ export function AppearanceSettingsPanel() {
       </SettingsSection>
 
       <TypographySection />
+      <FileChangesSection />
     </SettingsPageContainer>
+  );
+}
+
+const DIFF_LAYOUT_LABELS: Record<DiffLayout, string> = {
+  stacked: msg("Stacked", { $context: "diff layout" }),
+  split: msg("Split", { $context: "diff layout" }),
+};
+
+function DiffColorsSettingsRow() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...setting("diff-color-scheme")}
+      description={gt("Choose colors for additions and deletions, including change counts.")}
+      resetAction={
+        settings.diffColorScheme !== DEFAULT_UNIFIED_SETTINGS.diffColorScheme ? (
+          <SettingResetButton
+            ariaLabel={gt("Reset diff colors to default")}
+            onClick={() =>
+              updateSettings({ diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme })
+            }
+          />
+        ) : null
+      }
+      control={
+        <div className="w-full sm:w-40">
+          <Select
+            value={settings.diffColorScheme}
+            onValueChange={(value) => {
+              if (value === "red-green" || value === "blue-orange")
+                updateSettings({ diffColorScheme: value });
+            }}
+          >
+            <SelectTrigger size="sm" className="w-full min-w-0" aria-label={gt("Diff colors")}>
+              <span
+                aria-hidden="true"
+                className={
+                  settings.diffColorScheme === "blue-orange"
+                    ? "flex shrink-0 flex-row-reverse gap-1"
+                    : "flex shrink-0 gap-1"
+                }
+              >
+                <span className="size-2 rounded-full bg-diff-deletion" />
+                <span className="size-2 rounded-full bg-diff-addition" />
+              </span>
+              <SelectValue>
+                {settings.diffColorScheme === "blue-orange"
+                  ? gt("Blue & orange")
+                  : gt("Red & green")}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectPopup align="end" alignItemWithTrigger={false}>
+              <SelectItem value="red-green">
+                <T>Red & green (default)</T>
+              </SelectItem>
+              <SelectItem value="blue-orange">
+                <T>Blue & orange</T>
+              </SelectItem>
+            </SelectPopup>
+          </Select>
+        </div>
+      }
+    />
+  );
+}
+function FileChangesSection() {
+  const messages = useMessages();
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsSection id="diffs" title={gt("File changes")}>
+      <SettingsRow
+        {...setting("diff-layout")}
+        description={gt("Show changes stacked or side by side.")}
+        resetAction={
+          settings.diffLayout !== DEFAULT_UNIFIED_SETTINGS.diffLayout ? (
+            <SettingResetButton
+              ariaLabel={gt("Reset diff layout to default")}
+              onClick={() => updateSettings({ diffLayout: DEFAULT_UNIFIED_SETTINGS.diffLayout })}
+            />
+          ) : null
+        }
+        control={
+          <Select
+            value={settings.diffLayout}
+            onValueChange={(value) => {
+              if (value === "stacked" || value === "split") {
+                updateSettings({ diffLayout: value });
+              }
+            }}
+          >
+            <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt("Diff layout")}>
+              <SelectValue>{messages(DIFF_LAYOUT_LABELS[settings.diffLayout])}</SelectValue>
+            </SelectTrigger>
+            <SelectPopup align="end" alignItemWithTrigger={false}>
+              <SelectItem hideIndicator value="stacked">
+                {messages(DIFF_LAYOUT_LABELS.stacked)}
+              </SelectItem>
+              <SelectItem hideIndicator value="split">
+                {messages(DIFF_LAYOUT_LABELS.split)}
+              </SelectItem>
+            </SelectPopup>
+          </Select>
+        }
+      />
+      <DiffColorsSettingsRow />
+    </SettingsSection>
   );
 }

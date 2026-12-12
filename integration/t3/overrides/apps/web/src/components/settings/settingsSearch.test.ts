@@ -400,13 +400,32 @@ describe("source control host search items", () => {
 });
 
 describe("movedSettingsPath", () => {
+  it("finds both file change settings under appearance", () => {
+    const matches = searchSettings("file changes").filter(
+      (item) => item.to === "/settings/appearance",
+    );
+    expect(matches.map((item) => item.id)).toEqual(
+      expect.arrayContaining(["diff-layout", "diff-color-scheme"]),
+    );
+    expect(
+      SETTINGS_SEARCH_ITEMS.some((item) =>
+        ["hide-whitespace-changes", "default-diff-file-state", "proactive-panels"].includes(
+          item.id,
+        ),
+      ),
+    ).toBe(false);
+  });
+
   it("sends old links to the page their row moved to", () => {
     expect(movedSettingsPath("/settings/general", "text-generation-model")).toBe(
       "/settings/threads",
     );
     expect(movedSettingsPath("/settings/connections", "authorized-clients")).toBeNull();
     expect(movedSettingsPath("/settings/source-control", "worktree-branch-naming")).toBeNull();
-    expect(movedSettingsPath("/settings/appearance", "diff-color-scheme")).toBe("/settings/diffs");
+    for (const hash of ["", "diff-layout", "diff-color-scheme"]) {
+      expect(movedSettingsPath("/settings/diffs", hash)).toBe("/settings/appearance");
+      expect(movedSettingsPath("/settings/appearance", hash)).toBeNull();
+    }
     expect(movedSettingsPath("/settings/connections", "network-access")).toBeNull();
     expect(movedSettingsPath("/settings/storage", "storage-worktrees")).toBe(
       "/settings/maintenance",

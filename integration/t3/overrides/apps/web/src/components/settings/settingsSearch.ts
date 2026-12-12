@@ -24,7 +24,6 @@ export type SettingsPath =
   | "/settings/voice"
   | "/settings/appearance"
   | "/settings/chat"
-  | "/settings/diffs"
   | "/settings/keybindings"
   | "/settings/providers"
   | "/settings/threads"
@@ -93,7 +92,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/general": msg("General"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
-  "/settings/diffs": msg("Document comparisons"),
   "/settings/keybindings": msg("Keybindings"),
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
@@ -128,7 +126,6 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/general",
       "/settings/appearance",
       "/settings/chat",
-      "/settings/diffs",
       "/settings/keybindings",
       "/settings/voice",
     ],
@@ -284,10 +281,17 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("transparent transparency solid menus dialogs composer")],
   },
   {
+    id: "diff-layout",
+    title: msg("Diff layout"),
+    to: "/settings/appearance",
+    searchTerms: [msg("File changes"), msg("stacked split side by side unified inline view")],
+  },
+  {
     id: "diff-color-scheme",
     title: msg("Diff colors"),
-    to: "/settings/diffs",
+    to: "/settings/appearance",
     searchTerms: [
+      msg("File changes"),
       msg("red green blue orange additions deletions changes counts palette colorblind"),
     ],
   },
@@ -671,32 +675,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/threads",
     scope: "project-defaults",
     searchTerms: [msg("output token paragraph buffered wait turn legacy")],
-  },
-  {
-    id: "hide-whitespace-changes",
-    title: msg("Hide whitespace changes"),
-    to: "/settings/diffs",
-    searchTerms: [msg("diff ignore spaces edits default")],
-  },
-  {
-    id: "default-diff-file-state",
-    title: msg("Default diff file state"),
-    to: "/settings/diffs",
-    searchTerms: [msg("collapsed expanded collapse expand files pull request pr code tab")],
-  },
-  {
-    id: "diff-layout",
-    title: msg("Diff layout"),
-    to: "/settings/diffs",
-    searchTerms: [msg("stacked split side by side unified inline view")],
-  },
-  {
-    id: "proactive-panels",
-    title: msg("Open changes panels proactively"),
-    to: "/settings/diffs",
-    searchTerms: [
-      msg("proactive automatically open diff pull request pr right panel agent completion"),
-    ],
   },
   {
     id: "skills-in-slash-menu",
@@ -1206,7 +1184,6 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/voice": null,
   "/settings/appearance": null,
   "/settings/chat": null,
-  "/settings/diffs": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
   "/settings/threads": null,
@@ -1223,6 +1200,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
 };
 const RENAMED_SETTINGS_PATHS: Readonly<Record<string, SettingsPath>> = {
   "/settings/integrations": "/settings/browser",
+  "/settings/diffs": "/settings/appearance",
   "/settings/storage": "/settings/maintenance",
   "/settings/beta": "/settings/labs",
 };

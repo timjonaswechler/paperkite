@@ -1,6 +1,6 @@
 import { type ThreadRef } from "@t3tools/contracts/single-server";
 import { threadKey as threadRefKey } from "@t3tools/client-runtime/single-server/references";
-import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
+import { resolveToolCallDiffTarget } from "../diffPanelStore";
 import { useGT, useMessages } from "gt-react";
 import type { DraftId } from "../composerDraftStore";
 import { useQuietThreadShell, useQuietThreadVisibleTurnItems, useProject } from "../state/entities";
@@ -30,21 +30,8 @@ export default function DocumentComparisonPanel(props: {
     (state) => state.byThreadKey[threadRefKey(props.threadRef)],
   );
   const items = useQuietThreadVisibleTurnItems(target ? props.threadRef : null);
-  const row = target
-    ? items.find(
-        (row) => row.sourceThreadId === target.threadId && row.sourceItemId === target.itemId,
-      )
-    : undefined;
-  const revision =
-    row?.item.type === "file_change" ? turnItemDetailRevision(row.item) : target?.revision;
-  const detail = useTurnItemDetail(
-    target && revision
-      ? {
-          ...target,
-          revision,
-        }
-      : null,
-  );
+  const selected = target ? resolveToolCallDiffTarget(target, items) : null;
+  const detail = useTurnItemDetail(selected);
   const shell = useQuietThreadShell(props.threadRef);
   const project = useProject(shell ? makeProjectRef(shell.projectId) : null);
   const preview =
@@ -68,7 +55,7 @@ export default function DocumentComparisonPanel(props: {
       {files.length > 0 ? (
         <AnnotatableCodeView
           projectId={shell?.projectId}
-          codeViewKey={target ? target.itemId + ":" + revision : "empty"}
+          codeViewKey={selected ? selected.itemId + ":" + selected.revision : "empty"}
           className="h-full min-h-0 overflow-auto"
           files={files}
           pendingFiles={[]}

@@ -4,7 +4,7 @@ import { threadKey } from "@t3tools/client-runtime/single-server/references";
 import { useDocumentComparisonStore } from "./paperkite/DocumentComparisonStore";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import { resolveToolCallDiffTarget, useDiffPanelSessionStore } from "./diffPanelStore";
+import { resolveToolCallDiffTarget } from "./diffPanelStore";
 
 describe("diffPanelStore", () => {
   it("keeps a tool-call selection", () => {
@@ -20,7 +20,6 @@ describe("diffPanelStore", () => {
 
   beforeEach(() => {
     useDocumentComparisonStore.setState({ byThreadKey: {} });
-    useDiffPanelSessionStore.setState({ collapsedFileKeysByScopeKey: {} });
   });
 
   it("refreshes a live tool-call target when its source item completes", () => {
@@ -67,36 +66,5 @@ describe("diffPanelStore", () => {
       resolveToolCallDiffTarget(target, [{ ...completed, sourceThreadId: ThreadId.make("other") }]),
     ).toBe(target);
     expect(resolveToolCallDiffTarget(target, [])).toBe(target);
-  });
-
-  it("retains fold choices when a panel consumer returns with fresh defaults", () => {
-    const scopeKey = "environment-1:thread-1:branch";
-    const defaults = new Set(["src/app.ts", "src/index.ts"]);
-    useDiffPanelSessionStore.getState().updateCollapsedFileKeys(scopeKey, defaults, (current) => {
-      const next = new Set(current);
-      next.delete("src/app.ts");
-      return next;
-    });
-
-    expect(useDiffPanelSessionStore.getState().collapsedFileKeysByScopeKey[scopeKey]).toEqual(
-      new Set(["src/index.ts"]),
-    );
-
-    useDiffPanelSessionStore.getState().updateCollapsedFileKeys(scopeKey, new Set(), (current) => {
-      const next = new Set(current);
-      next.delete("src/index.ts");
-      return next;
-    });
-    expect(useDiffPanelSessionStore.getState().collapsedFileKeysByScopeKey[scopeKey]).toEqual(
-      new Set(),
-    );
-
-    useDiffPanelSessionStore
-      .getState()
-      .updateCollapsedFileKeys(scopeKey, defaults, (current) => current);
-    expect(useDiffPanelSessionStore.getState().collapsedFileKeysByScopeKey[scopeKey]).toEqual(
-      new Set(),
-    );
-    expect(defaults).toEqual(new Set(["src/app.ts", "src/index.ts"]));
   });
 });

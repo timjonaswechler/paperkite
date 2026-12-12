@@ -9657,14 +9657,14 @@
     {
       "target": "apps/web/src/diffPanelStore.ts",
       "source": "integration/t3/overrides/apps/web/src/diffPanelStore.ts",
-      "reason": "Retain the real ToolCallDiffTarget structural port consumed by local document comparisons/timeline, generic live revision resolution and session fold/whitespace algorithms. Remove only native persisted Git/branch/commit/checkpoint scope state and selectors; canonical ID-free model imports. Preserve original generic regressions; no fabricated consumer.",
+      "reason": "Keep recorded file change targets and live revision resolution. Drop the unused Git panel and its fold and whitespace session state.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "b2c4b836e561badba82bcf175a12c6fe009cf9ca7d33327d5c75c0d453909e70"
     },
     {
       "target": "apps/web/src/diffPanelStore.test.ts",
       "source": "integration/t3/overrides/apps/web/src/diffPanelStore.test.ts",
-      "reason": "Surgically retire old Git scope/branch/repository-filter assertions only. Preserve verbatim generic live-file revision and fold identity/default-mutation tests and their dates/counts. Port the original tool-call selection assertion to the existing Product DocumentComparisonStore; no fake consumers or backend.",
+      "reason": "Cover recorded file selection and live revision updates without the retired panel session store.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "3db4217cd9c483a600ca579361423520f78ae3facafb56e911fdc8515cda8113"
     },
@@ -9912,6 +9912,13 @@
       "upstreamSha256": "debfb8a38124bab69ff6f1e50040bdb568ad2c93ffb2dca63aa592c0205eb5d4",
       "reason": "Use ordinary terminal input without the Electron Windows launcher shim.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/routes/_chat.settings.diffs.tsx",
+      "target": "apps/web/src/routes/_chat.settings.diffs.tsx",
+      "reason": "Keep old comparison links working after moving file change settings into Appearance.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "67911d8605ab2978b71e7276406c7176c468f61c4254bd3c3cbc51be6f2cdd9e"
     },
     {
       "source": "integration/t3/overrides/apps/web/src/routes/_chat.settings.snap-shot.tsx",
