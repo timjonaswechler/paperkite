@@ -1,3 +1,4 @@
+import { ApplicationDocuments } from "./documents/ApplicationDocuments";
 import { useGT } from "gt-react";
 import { FolderDown, LayoutDashboard, Mail, UserRound } from "lucide-react";
 import { type ReactNode } from "react";
@@ -15,6 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { deriveProjectIdentity } from "../projectIdentity";
 
 export function ApplicationNavigation({
+  applicationId,
   controls,
   selected,
   setSelected,
@@ -23,6 +25,7 @@ export function ApplicationNavigation({
   children,
   error,
 }: {
+  applicationId: string;
   controls: ReactNode;
   selected: string;
   setSelected: (area: string) => void;
@@ -38,13 +41,11 @@ export function ApplicationNavigation({
       id: "cv",
       label: gt("CV"),
       icon: UserRound,
-      empty: gt("No CV has been added to this application yet."),
     },
     {
       id: "cover",
       label: gt("Cover letter"),
       icon: Mail,
-      empty: gt("No cover letter has been added to this application yet."),
     },
     {
       id: "package",
@@ -120,7 +121,13 @@ export function ApplicationNavigation({
         </div>
       </div>
       <div key={area.id} className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-        <div className="mx-auto max-w-3xl space-y-6 px-5 py-6 lg:px-9">
+        <div
+          className={
+            area.id === "cv" || area.id === "cover"
+              ? "mx-auto max-w-7xl px-4 py-5 lg:px-8"
+              : "mx-auto max-w-3xl space-y-6 px-5 py-6 lg:px-9"
+          }
+        >
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -128,6 +135,8 @@ export function ApplicationNavigation({
           )}
           {area.id === "overview" ? (
             children
+          ) : area.id === "cv" || area.id === "cover" ? (
+            <ApplicationDocuments applicationId={applicationId} kind={area.id} />
           ) : (
             <section className="flex flex-col items-center gap-3 py-16 text-center">
               <area.icon className="size-7 text-muted-foreground" aria-hidden="true" />

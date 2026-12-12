@@ -7,6 +7,14 @@
     "./RuntimePolicy": {
       "types": "./src/RuntimePolicy.ts",
       "import": "./src/RuntimePolicy.ts"
+    },
+    "./Documents": {
+      "types": "./src/Documents.ts",
+      "import": "./src/Documents.ts"
+    },
+    "./DocumentStore": {
+      "types": "./src/DocumentStore.ts",
+      "import": "./src/DocumentStore.ts"
     }
   },
   "scripts": {

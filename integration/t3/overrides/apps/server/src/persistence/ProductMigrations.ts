@@ -1,3 +1,4 @@
+import { createDocuments } from "@paperkite/core/DocumentStore";
 import { createApplications } from "../paperkite/integration/Applications.ts";
 import { coreMigrationEntries } from "./CoreMigrationCatalog.ts";
 import { createMigrationRunner } from "./MigrationRunner.ts";
@@ -9,6 +10,7 @@ const binding = createMigrationRunner(
     ...coreMigrationEntries,
     [110, "Workflows", Workflows] as const,
     [112, "Applications", createApplications] as const,
+    [113, "Documents", createDocuments] as const,
   ].toSorted(([a], [b]) => a - b),
 );
 

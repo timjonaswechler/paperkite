@@ -1,3 +1,4 @@
+import { DocumentSetup } from "./documents/TemplateImport";
 import { Dialog, DialogPopup } from "../components/ui/dialog";
 import { projectRef } from "@t3tools/client-runtime/single-server/references";
 import { ProjectId } from "@t3tools/contracts/single-server";
@@ -205,9 +206,8 @@ export function ApplicationWorkspace({
     } catch {
       if (!controller.signal.aborted)
         setError(gt("Codex could not fill in the form. Try again or enter the details manually."));
-    } finally {
-      if (!controller.signal.aborted) setImportRequest(null);
     }
+    if (!controller.signal.aborted) setImportRequest(null);
   }
   async function submit(record: ApplicationInput) {
     setBusy(true);
@@ -216,19 +216,18 @@ export function ApplicationWorkspace({
       const row = await save(record);
       if (!row) {
         setError(gt("This application was changed elsewhere. Reload before saving."));
-        return;
-      }
-      setRecords((current) => [row, ...(current ?? []).filter((item) => item.id !== row.id)]);
-      setEditing(null);
-      if (!record.revision) {
-        setScopeId(null);
-        select(row.id);
+      } else {
+        setRecords((current) => [row, ...(current ?? []).filter((item) => item.id !== row.id)]);
+        setEditing(null);
+        if (!record.revision) {
+          setScopeId(null);
+          select(row.id);
+        }
       }
     } catch {
       setError(gt("Could not save the application."));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   async function ensureWorkspace(row: Application) {
     const projectId = ProjectId.make(applicationProject(row.id));
@@ -256,19 +255,14 @@ export function ApplicationWorkspace({
 
       if (conversations[0]) {
         await navigate({ to: "/threads/$threadId", params: { threadId: conversations[0].id } });
-        return;
+      } else {
+        const ref = await ensureWorkspace(row);
+        if (!ref || !(await openDraft(ref))) setError(gt("Could not open the assistant."));
       }
-      const ref = await ensureWorkspace(row);
-      if (!ref) {
-        setError(gt("Could not open the assistant."));
-        return;
-      }
-      if (!(await openDraft(ref))) setError(gt("Could not open the assistant."));
     } catch {
       setError(gt("Could not open the assistant."));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   function addApplication() {
     setError("");
@@ -602,6 +596,7 @@ export function ApplicationWorkspace({
           form
         ) : active ? (
           <ApplicationNavigation
+            applicationId={active.id}
             key={active.id}
             selected={area}
             setSelected={setArea}
@@ -665,6 +660,9 @@ export function ApplicationWorkspace({
             <p className="text-sm text-muted-foreground">
               {gt("Create an application for each position you want to apply for.")}
             </p>
+            <div className="pt-6 text-left">
+              <DocumentSetup />
+            </div>
           </div>
         )}
       </div>

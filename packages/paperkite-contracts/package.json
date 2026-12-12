@@ -7,6 +7,10 @@
     "./runtime": {
       "types": "./src/runtime.ts",
       "import": "./src/runtime.ts"
+    },
+    "./documents": {
+      "types": "./src/documents.ts",
+      "import": "./src/documents.ts"
     }
   },
   "scripts": {

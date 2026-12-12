@@ -275,8 +275,16 @@ export const assetFileResponse = Effect.fn("assetFileResponse")(function* (
 
 // The default body limit for API routes. Routes that take more set their own limit.
 const API_MAX_BODY_BYTES = 1024 * 1024;
-export const layerApiBodyLimit = HttpRouter.middleware(
-  Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(API_MAX_BODY_BYTES)),
+export const layerApiBodyLimit = HttpRouter.middleware((effect) =>
+  Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+    Effect.provideService(
+      effect,
+      HttpIncomingMessage.MaxBodySize,
+      ByteSize.bytes(
+        request.url === "/api/paperkite/documents" ? 8 * 1024 * 1024 : API_MAX_BODY_BYTES,
+      ),
+    ),
+  ),
 ).layer;
 
 export const layerHttpCompression = HttpRouter.middleware(HttpMiddleware.compression(), {

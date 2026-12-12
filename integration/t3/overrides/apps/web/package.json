@@ -32,6 +32,8 @@
     "@fontsource-variable/inter": "^5.3.0",
     "@legendapp/list": "catalog:",
     "@noble/hashes": "catalog:",
+    "@paperkite/contracts": "workspace:*",
+    "@paperkite/core": "workspace:*",
     "@pierre/diffs": "catalog:",
     "@pierre/trees": "1.0.0-beta.6",
     "@pierre/words": "file:deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz",
