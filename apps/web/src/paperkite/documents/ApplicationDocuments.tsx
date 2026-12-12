@@ -1,26 +1,12 @@
-import type {
-  DocumentKind,
-  Field,
-  Library,
-  Snapshot,
-  Template,
-} from "@paperkite/contracts/documents";
+import type { DocumentKind, Library, Snapshot, Template } from "@paperkite/contracts/documents";
 import { useGT } from "gt-react";
 import { FileText, RefreshCw, Bot, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "../../components/ui/dialog";
 import { Select, SelectItem, SelectPopup, SelectTrigger } from "../../components/ui/select";
 import { Spinner } from "../../components/ui/spinner";
 import { FieldsForm, Pdf, requestDocument, useDocumentActions } from "./Controls";
+import { ProfileEditor } from "./ProfileEditor";
 import { TemplateImport } from "./TemplateImport";
 
 function Preview({
@@ -78,57 +64,6 @@ function Preview({
         )
       )}
     </div>
-  );
-}
-
-function ProfileEditor({
-  profile,
-  onSave,
-  onClose,
-}: {
-  profile: Library["profile"];
-  onSave: (fields: readonly Field[]) => void;
-  onClose: () => void;
-}) {
-  const gt = useGT();
-  const [fields, setFields] = useState(profile.fields);
-  const { run, error, busy } = useDocumentActions();
-  const save = async () => {
-    const result = await run({ action: "profile", profile: { ...profile, fields } });
-    if (result.type === "saved") onSave(fields);
-  };
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogPopup className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{gt("My profile")}</DialogTitle>
-          <DialogDescription>
-            {gt("Changes apply to new documents. Saved applications keep their own copy.")}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogPanel>
-          <FieldsForm fields={fields} onChange={setFields} profile />
-        </DialogPanel>
-        <DialogFooter>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <Button variant="outline" onClick={onClose}>
-            {gt("Cancel")}
-          </Button>
-          <Button disabled={busy} onClick={() => void save()}>
-            {gt("Save profile")}
-          </Button>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
   );
 }
 

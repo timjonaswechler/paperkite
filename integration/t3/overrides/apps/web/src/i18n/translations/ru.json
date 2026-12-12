@@ -7867,7 +7867,6 @@
   "bf0f37f53a4e2d62": "Preview",
   "310d4be629bcf321": "Could not generate the PDF. Check the template, fonts and isolated renderer.",
   "d877c7f8875c1711": "My profile",
-  "c82e1a0a46da6f16": "Changes apply to new documents. Saved applications keep their own copy.",
   "e99005aaeb2bc9ce": "Save profile",
   "341a91c8fbfb9617": "Template",
   "ab3b63ac302dafbd": "Choose a template",
@@ -7952,5 +7951,13 @@
   "59dff62c096fda75": "Предпросмотр ограничен 1000 страницами.",
   "05f764d233890b5f": "Открыта",
   "9834d3c542acbfce": "Сохранена",
-  "b4fc6cfa13a47105": "Отозвана"
+  "b4fc6cfa13a47105": "Отозвана",
+  "57fdfd56f06c6378": "Навыки",
+  "31c8d800ad07b271": "Период работы, должность, работодатель и обязанности",
+  "2c24d4e2a75442c0": "Период обучения, квалификация и учебное заведение",
+  "19980881add869d9": "Навык или область знаний",
+  "b62ebe1d4344d4bf": "Личные данные",
+  "a7129b30504a2fca": "Имя и фамилия отдельно",
+  "0485ba73b867821e": "Записей пока нет",
+  "a0f3bef237616bbe": "Изменения применяются только к новым документам."
 }

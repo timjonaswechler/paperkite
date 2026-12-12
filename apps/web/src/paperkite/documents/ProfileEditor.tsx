@@ -1,0 +1,341 @@
+import type { Field, Library } from "@paperkite/contracts/documents";
+import * as Equal from "effect/Equal";
+import { useGT } from "gt-react";
+import {
+  BriefcaseBusinessIcon,
+  ChevronRightIcon,
+  GraduationCapIcon,
+  ListChecksIcon,
+  PlusIcon,
+  Trash2Icon,
+  UserRoundIcon,
+} from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { SettingsGroup } from "../../components/settings/SettingsGroup";
+import { Button } from "../../components/ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../components/ui/collapsible";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogPopup,
+  DialogTitle,
+} from "../../components/ui/dialog";
+import { Empty, EmptyMedia, EmptyTitle } from "../../components/ui/empty";
+import { Input } from "../../components/ui/input";
+import { Label } from "../../components/ui/label";
+import { ScrollArea } from "../../components/ui/scroll-area";
+import { Select, SelectItem, SelectPopup, SelectTrigger } from "../../components/ui/select";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../components/ui/sidebar";
+import { Spinner } from "../../components/ui/spinner";
+import { Textarea } from "../../components/ui/textarea";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
+import { useDocumentActions, useFieldLabels } from "./Controls";
+
+const sections = [
+  { key: "personal", icon: UserRoundIcon },
+  { key: "experience", icon: BriefcaseBusinessIcon },
+  { key: "education", icon: GraduationCapIcon },
+  { key: "skills", icon: ListChecksIcon },
+] as const;
+type Section = (typeof sections)[number]["key"];
+type ListKey = Exclude<Section, "personal">;
+const personal = {
+  name: "name",
+  firstName: "given-name",
+  lastName: "family-name",
+  email: "email",
+  phone: "tel",
+  address: "street-address",
+  summary: "off",
+} as const;
+type PersonalKey = keyof typeof personal;
+
+function PersonalDetails({
+  fields,
+  onChange,
+}: {
+  fields: readonly Field[];
+  onChange: (key: PersonalKey, entries: readonly string[]) => void;
+}) {
+  const id = useId();
+  const gt = useGT();
+  const labels = useFieldLabels();
+  const input = (key: PersonalKey) => {
+    const props = {
+      id: id + key,
+      value: fields.find((field) => field.key === key)?.entries[0] ?? "",
+      autoComplete: personal[key],
+      maxLength: 8000,
+      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+        onChange(key, [event.target.value]),
+    };
+    return (
+      <div className="grid min-w-0 gap-1.5">
+        <Label htmlFor={props.id}>{labels[key]}</Label>
+        {key === "summary" || key === "address" ? (
+          <Textarea rows={key === "summary" ? 3 : 2} {...props} />
+        ) : (
+          <Input
+            inputMode={key === "phone" ? "tel" : key === "email" ? "email" : "text"}
+            {...props}
+          />
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <SettingsGroup>
+      <div className="grid gap-2 p-4">
+        {input("name")}
+        <Collapsible
+          defaultOpen={fields.some((f) => f.key === "firstName" || f.key === "lastName")}
+        >
+          <CollapsibleTrigger render={<Button variant="ghost-muted" size="xs" />} className="group">
+            <ChevronRightIcon className="size-3.5 group-data-panel-open:rotate-90" />
+            {gt("Separate first and last names")}
+          </CollapsibleTrigger>
+          <CollapsiblePanel>
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              {input("firstName")}
+              {input("lastName")}
+            </div>
+          </CollapsiblePanel>
+        </Collapsible>
+      </div>
+      <div className="grid gap-3 p-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {input("email")}
+          {input("phone")}
+        </div>
+        {input("address")}
+      </div>
+      <div className="p-4">{input("summary")}</div>
+    </SettingsGroup>
+  );
+}
+
+function ProfileEntries({
+  section,
+  entries,
+  onChange,
+}: {
+  section: ListKey;
+  entries: readonly string[];
+  onChange: (entries: readonly string[]) => void;
+}) {
+  const gt = useGT();
+  const labels = useFieldLabels();
+  const focusNew = useRef(false);
+  const placeholder = {
+    experience: gt("Dates, role, employer and responsibilities"),
+    education: gt("Dates, qualification and institution"),
+    skills: gt("Skill or area of expertise"),
+  }[section];
+  const add = (
+    <Button
+      variant={entries.length ? "ghost-muted" : "outline"}
+      size="sm"
+      disabled={entries.length >= 60}
+      onClick={() => {
+        focusNew.current = true;
+        onChange([...entries, ""]);
+      }}
+    >
+      <PlusIcon />
+      {gt("Add entry")}
+    </Button>
+  );
+  if (!entries.length) {
+    const Icon = sections.find(({ key }) => key === section)!.icon;
+    return (
+      <Empty size="compact">
+        <EmptyMedia variant="icon">
+          <Icon />
+        </EmptyMedia>
+        <EmptyTitle>{gt("No entries yet")}</EmptyTitle>
+        {add}
+      </Empty>
+    );
+  }
+  return (
+    <SettingsGroup>
+      {entries.map((value, index) => {
+        const label = labels[section] + " " + (index + 1);
+        return (
+          <div className="flex items-start gap-2 p-3" key={label}>
+            <Textarea
+              aria-label={label}
+              placeholder={placeholder}
+              rows={section === "skills" ? 1 : 2}
+              maxLength={8000}
+              value={value}
+              ref={(node) => {
+                if (node && focusNew.current && index === entries.length - 1) {
+                  node.focus();
+                  focusNew.current = false;
+                }
+              }}
+              onChange={(event) =>
+                onChange(entries.map((text, i) => (index === i ? event.target.value : text)))
+              }
+            />
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    size="icon"
+                    variant="ghost-destructive"
+                    aria-label={gt("Remove entry") + " · " + label}
+                    onClick={() => onChange(entries.filter((_, i) => i !== index))}
+                  >
+                    <Trash2Icon />
+                  </Button>
+                }
+              />
+              <TooltipPopup>{gt("Remove entry")}</TooltipPopup>
+            </Tooltip>
+          </div>
+        );
+      })}
+      <div className="p-2">{add}</div>
+    </SettingsGroup>
+  );
+}
+
+export function ProfileEditor({
+  profile,
+  onSave,
+  onClose,
+}: {
+  profile: Library["profile"];
+  onSave: (fields: readonly Field[]) => void;
+  onClose: () => void;
+}) {
+  const gt = useGT();
+  const labels = { ...useFieldLabels(), personal: gt("Personal details") };
+  const [section, setSection] = useState<Section>("personal");
+  const [fields, setFields] = useState(profile.fields);
+  const { run, error, busy } = useDocumentActions();
+  const entries = (key: Section) => fields.find((field) => field.key === key)?.entries ?? [];
+  const change = (key: PersonalKey | ListKey, values: readonly string[]) => {
+    const field = fields.find((item) => item.key === key);
+    if (!field) {
+      setFields([...fields, { key, label: labels[key], entries: values }]);
+      return;
+    }
+    setFields(fields.map((item) => (item === field ? { ...item, entries: values } : item)));
+  };
+  // An absent field can still inherit a template value. Keep explicit clears of saved fields.
+  const pending = fields.filter(
+    (field) =>
+      profile.fields.some((old) => old.key === field.key) ||
+      field.entries.some((value) => value.trim()),
+  );
+  const dirty = !Equal.equals(pending, profile.fields);
+  const save = async () => {
+    const result = await run({ action: "profile", profile: { ...profile, fields: pending } });
+    if (result.type === "saved") onSave(pending);
+  };
+  return (
+    <Dialog
+      open
+      disablePointerDismissal={dirty || busy}
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <DialogPopup className="h-[min(40rem,100dvh-3rem)] max-w-[53rem] overflow-hidden max-sm:h-[calc(100dvh-3rem)]">
+        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[14rem_minmax(0,1fr)] md:grid-rows-1">
+          <div className="min-w-0 overflow-y-auto border-border/60 px-5 pt-5 md:border-e md:bg-sidebar md:px-3">
+            <div className="mb-4 md:px-2">
+              <DialogTitle>{gt("My profile")}</DialogTitle>
+            </div>
+            <nav aria-label={gt("My profile")} className="hidden md:block">
+              <SidebarMenu>
+                {sections.map(({ key, icon: Icon }) => {
+                  const count = entries(key).length;
+                  return (
+                    <SidebarMenuItem key={key}>
+                      <SidebarMenuButton
+                        isActive={section === key}
+                        aria-current={section === key}
+                        aria-label={labels[key]}
+                        onClick={() => setSection(key)}
+                      >
+                        <Icon />
+                        <span className="min-w-0 flex-1 truncate">{labels[key]}</span>
+                        {count > 0 && (
+                          <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                            {count}
+                          </span>
+                        )}
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </nav>
+            <div className="pb-3 md:hidden">
+              <Select
+                value={section}
+                onValueChange={(key) => {
+                  if (key) setSection(key);
+                }}
+              >
+                <SelectTrigger aria-label={gt("My profile")}>{labels[section]}</SelectTrigger>
+                <SelectPopup>
+                  {sections.map(({ key, icon: Icon }) => (
+                    <SelectItem key={key} value={key}>
+                      <Icon />
+                      {labels[key]}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            </div>
+          </div>
+          <ScrollArea key={section} scrollFade>
+            <div className="px-5 pb-5 md:pt-5">
+              <h2 className="mb-4 pr-8 text-base leading-7 font-semibold max-md:sr-only">
+                {labels[section]}
+              </h2>
+              <fieldset disabled={busy} className="min-w-0" aria-label={labels[section]}>
+                {section === "personal" ? (
+                  <PersonalDetails fields={fields} onChange={change} />
+                ) : (
+                  <ProfileEntries
+                    section={section}
+                    entries={entries(section)}
+                    onChange={(values) => change(section, values)}
+                  />
+                )}
+              </fieldset>
+            </div>
+          </ScrollArea>
+        </div>
+        <DialogFooter>
+          <div className="me-auto min-w-0 self-center sm:pe-3">
+            {error ? (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            ) : (
+              <DialogDescription>{gt("Changes only apply to new documents.")}</DialogDescription>
+            )}
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" disabled={busy} onClick={onClose}>
+              {gt("Cancel")}
+            </Button>
+            <Button disabled={busy || !dirty} onClick={() => void save()}>
+              {busy && <Spinner />}
+              {gt("Save profile")}
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
+  );
+}

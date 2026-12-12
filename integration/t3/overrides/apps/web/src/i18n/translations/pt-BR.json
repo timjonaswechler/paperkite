@@ -7865,7 +7865,6 @@
   "bf0f37f53a4e2d62": "Preview",
   "310d4be629bcf321": "Could not generate the PDF. Check the template, fonts and isolated renderer.",
   "d877c7f8875c1711": "My profile",
-  "c82e1a0a46da6f16": "Changes apply to new documents. Saved applications keep their own copy.",
   "e99005aaeb2bc9ce": "Save profile",
   "341a91c8fbfb9617": "Template",
   "ab3b63ac302dafbd": "Choose a template",
@@ -7950,5 +7949,13 @@
   "59dff62c096fda75": "Pré-visualização limitada a 1.000 páginas.",
   "05f764d233890b5f": "Em aberto",
   "9834d3c542acbfce": "Salva",
-  "b4fc6cfa13a47105": "Retirada"
+  "b4fc6cfa13a47105": "Retirada",
+  "57fdfd56f06c6378": "Competências",
+  "31c8d800ad07b271": "Período, cargo, empresa e responsabilidades",
+  "2c24d4e2a75442c0": "Período, formação e instituição",
+  "19980881add869d9": "Competência ou área de especialização",
+  "b62ebe1d4344d4bf": "Dados pessoais",
+  "a7129b30504a2fca": "Nome e sobrenome separados",
+  "0485ba73b867821e": "Nenhum registro ainda",
+  "a0f3bef237616bbe": "As alterações só se aplicam a novos documentos."
 }

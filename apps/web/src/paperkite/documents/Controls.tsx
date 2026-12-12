@@ -126,7 +126,7 @@ export function useFieldLabels() {
     summary: gt("Professional summary"),
     experience: gt("Work experience"),
     education: gt("Education"),
-    skills: gt("Skills"),
+    skills: gt("Skills", { $context: "professional skills on a CV" }),
     company: gt("Company"),
     position: gt("Position"),
     contact: gt("Contact"),

@@ -7828,7 +7828,6 @@
   "bf0f37f53a4e2d62": "Preview",
   "310d4be629bcf321": "Could not generate the PDF. Check the template, fonts and isolated renderer.",
   "d877c7f8875c1711": "My profile",
-  "c82e1a0a46da6f16": "Changes apply to new documents. Saved applications keep their own copy.",
   "e99005aaeb2bc9ce": "Save profile",
   "341a91c8fbfb9617": "Template",
   "ab3b63ac302dafbd": "Choose a template",
@@ -7913,5 +7912,13 @@
   "59dff62c096fda75": "プレビューは 1,000 ページまでに限られます。",
   "05f764d233890b5f": "未応募",
   "9834d3c542acbfce": "保存済み",
-  "b4fc6cfa13a47105": "応募辞退"
+  "b4fc6cfa13a47105": "応募辞退",
+  "57fdfd56f06c6378": "スキル",
+  "31c8d800ad07b271": "期間、役職、勤務先、業務内容",
+  "2c24d4e2a75442c0": "期間、学位・資格、学校名",
+  "19980881add869d9": "スキルまたは専門分野",
+  "b62ebe1d4344d4bf": "基本情報",
+  "a7129b30504a2fca": "姓と名を分けて入力",
+  "0485ba73b867821e": "まだ項目がありません",
+  "a0f3bef237616bbe": "変更は新しい書類にのみ適用されます。"
 }

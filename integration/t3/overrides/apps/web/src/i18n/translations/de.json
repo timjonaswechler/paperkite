@@ -7867,7 +7867,6 @@
   "bf0f37f53a4e2d62": "Vorschau",
   "310d4be629bcf321": "PDF konnte nicht erstellt werden. Prüfe die Vorlage, die Schriftarten und die isolierte PDF-Erzeugung.",
   "d877c7f8875c1711": "Mein Profil",
-  "c82e1a0a46da6f16": "Änderungen gelten für neue Dokumente. Gespeicherte Bewerbungen behalten ihre eigene Fassung.",
   "e99005aaeb2bc9ce": "Profil speichern",
   "341a91c8fbfb9617": "Vorlage",
   "ab3b63ac302dafbd": "Vorlage auswählen",
@@ -7952,5 +7951,13 @@
   "59dff62c096fda75": "Vorschau auf 1.000 Seiten begrenzt.",
   "05f764d233890b5f": "Offen",
   "9834d3c542acbfce": "Gemerkt",
-  "b4fc6cfa13a47105": "Zurückgezogen"
+  "b4fc6cfa13a47105": "Zurückgezogen",
+  "57fdfd56f06c6378": "Kenntnisse",
+  "31c8d800ad07b271": "Zeitraum, Position, Arbeitgeber und Aufgaben",
+  "2c24d4e2a75442c0": "Zeitraum, Abschluss und Bildungseinrichtung",
+  "19980881add869d9": "Kenntnis oder Fachgebiet",
+  "b62ebe1d4344d4bf": "Persönliche Daten",
+  "a7129b30504a2fca": "Vor- und Nachname getrennt",
+  "0485ba73b867821e": "Noch keine Einträge",
+  "a0f3bef237616bbe": "Änderungen gelten nur für neue Dokumente."
 }

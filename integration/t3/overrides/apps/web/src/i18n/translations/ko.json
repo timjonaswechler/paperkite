@@ -7824,7 +7824,6 @@
   "bf0f37f53a4e2d62": "Preview",
   "310d4be629bcf321": "Could not generate the PDF. Check the template, fonts and isolated renderer.",
   "d877c7f8875c1711": "My profile",
-  "c82e1a0a46da6f16": "Changes apply to new documents. Saved applications keep their own copy.",
   "e99005aaeb2bc9ce": "Save profile",
   "341a91c8fbfb9617": "Template",
   "ab3b63ac302dafbd": "Choose a template",
@@ -7909,5 +7908,13 @@
   "59dff62c096fda75": "미리 보기는 1,000페이지로 제한됩니다.",
   "05f764d233890b5f": "지원 전",
   "9834d3c542acbfce": "저장됨",
-  "b4fc6cfa13a47105": "지원 철회"
+  "b4fc6cfa13a47105": "지원 철회",
+  "57fdfd56f06c6378": "보유 기술",
+  "31c8d800ad07b271": "근무 기간, 직책, 회사 및 담당 업무",
+  "2c24d4e2a75442c0": "기간, 학위 및 교육 기관",
+  "19980881add869d9": "기술 또는 전문 분야",
+  "b62ebe1d4344d4bf": "개인 정보",
+  "a7129b30504a2fca": "성과 이름 따로 입력",
+  "0485ba73b867821e": "아직 항목이 없습니다",
+  "a0f3bef237616bbe": "변경 사항은 새 문서에만 적용됩니다."
 }
