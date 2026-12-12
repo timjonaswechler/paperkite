@@ -58,17 +58,13 @@ jobs:
         run: pnpm upstream:check
 
   native-tests:
-    name: Paperkite ${{ matrix.surface }} tests
+    name: Paperkite ${{ matrix.package == '@t3tools/web' && 'web' || 'server' }} tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - surface: web
-            package: "@t3tools/web"
-          - surface: server
-            package: t3
+        package: ["@t3tools/web", "t3"]
     env:
       VP_REMOTE_CACHE: "off"
       T3CODE_DEV_SEED: "0"
