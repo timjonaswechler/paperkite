@@ -1,0 +1,21 @@
+import * as Schema from "effect/Schema";
+
+const title = Schema.String.check(Schema.isPattern(/\S/), Schema.isMaxLength(160));
+export const ApplicationInput = Schema.Struct({
+  id: Schema.String.check(Schema.isPattern(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/)),
+  revision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  company: title,
+  position: title,
+  status: Schema.Literals(["draft", "sent", "interview", "offer", "rejected"]),
+  deadline: Schema.String.check(Schema.isPattern(/^(?:\d{4}-\d{2}-\d{2})?$/)),
+  contact: Schema.String.check(Schema.isMaxLength(300)),
+  posting: Schema.String.check(Schema.isMaxLength(24000)),
+  notes: Schema.String.check(Schema.isMaxLength(12000)),
+});
+export type ApplicationInput = typeof ApplicationInput.Type;
+export const Application = Schema.Struct({
+  ...ApplicationInput.fields,
+  workspaceRoot: Schema.String,
+});
+export type Application = typeof Application.Type;
+export const applicationProject = (id: string) => "application-" + id;

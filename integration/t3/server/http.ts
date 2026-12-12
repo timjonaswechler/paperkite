@@ -1,3 +1,13 @@
+import {
+  Application,
+  ApplicationInput,
+  applicationProject,
+} from "@t3tools/contracts/single-server/applications";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as ServerConfig from "../../config.ts";
+import { listApplications, saveApplication } from "./Applications.ts";
 import { RuntimeStatus } from "@paperkite/contracts/runtime";
 import * as RuntimePolicy from "@paperkite/core/RuntimePolicy";
 import * as Effect from "effect/Effect";
@@ -10,6 +20,13 @@ import * as Runtime from "./Runtime.ts";
 
 const api = HttpApi.make("paperkite").add(
   HttpApiGroup.make("runtime").add(
+    HttpApiEndpoint.get("applications", "/api/paperkite/applications", {
+      success: Schema.Array(Application),
+    }),
+    HttpApiEndpoint.post("saveApplication", "/api/paperkite/applications", {
+      payload: ApplicationInput,
+      success: Schema.NullOr(Application),
+    }),
     HttpApiEndpoint.get("status", "/api/paperkite/runtime", {
       success: RuntimeStatus,
     }),
@@ -21,10 +38,32 @@ const handlers = HttpApiBuilder.group(
   "runtime",
   Effect.fnUntraced(function* (group) {
     const policy = yield* RuntimePolicy.RuntimePolicy;
-    return group.handle(
-      "status",
-      Effect.fn("Paperkite.runtimeStatus")(() => Effect.succeed(policy.status)),
-    );
+    const sql = yield* SqlClient.SqlClient;
+    const path = yield* Path.Path;
+    const config = yield* ServerConfig.ServerConfig;
+    const present = (row: ApplicationInput): Application => ({
+      ...row,
+      workspaceRoot: path.join(config.cwd, applicationProject(row.id)),
+    });
+    return group
+      .handle("applications", () =>
+        listApplications().pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.map((rows) => rows.map(present)),
+          Effect.orDie,
+        ),
+      )
+      .handle("saveApplication", ({ payload }) =>
+        saveApplication(payload).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.map((row) => row && present(row)),
+          Effect.orDie,
+        ),
+      )
+      .handle(
+        "status",
+        Effect.fn("Paperkite.runtimeStatus")(() => Effect.succeed(policy.status)),
+      );
   }),
 );
 

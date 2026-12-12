@@ -58,6 +58,15 @@ Technische T3-Dokumentation referenzieren und Paperkite-Abweichungen eindeutig d
 
 Die untenstehenden Funktionsausschlüsse sind eine ausdrücklich vorgezogene Teilentscheidung aus Schritt 4 zur Begrenzung des Grundgerüsts. Sie bedeuten keine Freigabe für den übrigen fachlichen Neuaufbau, Migration oder Rollout.
 
+## Bewerbungsbereich auf dem Entwicklungsbranch
+
+Der erste freigegebene Bewerbungsablauf umfasst eine Bewerbung pro Stelle, die Auswahl in der Seitenleiste und eine Übersicht mit Status, Kontakt, Frist, Stellenanzeige und Notizen. Die technische Grundlage der früheren Webserver-Version bleibt auf `webserver-only` verfügbar. Die nachfolgenden historischen Schritte beschreiben die Grundlage.
+
+- Die Produktdatenbank führt Bewerbungen unabhängig von Projekten und Threads. Eine Revision verhindert das Überschreiben neuerer Änderungen aus einem zweiten Fenster. Dies ist keine Dokumenthistorie.
+- Erst beim Öffnen des Assistenten wird ein technischer Arbeitsordner als Projekt registriert und ein regulärer Chatentwurf geöffnet oder eine Unterhaltung fortgesetzt. Ein Hauptthread als Elternobjekt entfällt. Erst das Senden erzeugt bei einem Entwurf den dauerhaften Thread. Minimieren blendet die Ansicht aus. Schließen trennt bei einem bestehenden Thread die Provider-Sitzung und behält den Verlauf.
+- Die erste reguläre Nachricht erhält die gespeicherten Bewerbungsfelder. Weitere Nachrichten erhalten geänderte Felder, solange der Server für die Provider-Sitzung den zugestellten Stand kennt. Nach Kontextkomprimierung oder Cacheverlust ist erneut ein vollständiger Stand möglich. Diese Auswahl des Kontexts ist keine Einschränkung von Betriebssystemrechten oder anderen Agentenwerkzeugen.
+- Bewerberprofil als KI-Kontext, Dokumentversionen, eine Ereigniszeitleiste und eigene Bewerbungswerkzeuge sind noch offen. Es wurden keine vorhandenen Projekte oder Unterhaltungen in Bewerbungen überführt.
+
 ## Aktueller Stand und unmittelbarer Arbeitsauftrag
 
 - Schritt 3 der neuen Paperkite-Grundlage ist noch nicht abgeschlossen. Vor der Fortsetzung auf `beast` wird die ausdrücklich freigegebene Knip-Bereinigung im bestehenden Checkout abgeschlossen und über den regulären eigenen Commit-Hook geprüft. Danach folgt der autorisierte WIP-Checkpoint mit getrennten Prüfunterlagen; ein Commit oder Rechnerwechsel ist keine Gesamtproduktabnahme.

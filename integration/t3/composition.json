@@ -8112,14 +8112,14 @@
       "target": "apps/web/src/routes/_chat.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "c7392b05b7765e93c5983f78834e5c55d803ed6e5029dfb0abf49a7eeefc0099",
-      "reason": "Remove product authentication route context, login guards and retired access/guest/MCP OAuth routes while preserving ordinary chat and project navigation."
+      "reason": "Host the application workspace alongside the existing thread view during draft promotion and settings navigation without login or OAuth routes."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/routes/_chat.index.tsx",
       "target": "apps/web/src/routes/_chat.index.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "08d7e5d59e9f5c1fc2f337c11b3859566f20516478985d4c52144c67b80b5a6d",
-      "reason": "Remove hosted/Connect routing branches while retaining current-server login, onboarding and local project/thread navigation."
+      "reason": "Keep the application overview idle until the user opens the assistant. The shared layout owns draft and conversation navigation."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/routes/welcome.tsx",

@@ -1,26 +1,25 @@
-import { Outlet, createFileRoute } from "@tanstack/react-router";
+import { Outlet, createFileRoute, useLocation } from "@tanstack/react-router";
 
-import { ThreadRouteView } from "../components/ThreadRouteView";
+import { ApplicationWorkspace } from "../paperkite/ApplicationWorkspace";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { retainThreadFindForRoute } from "../components/chat/threadFindStore";
 import { ThreadLinkPrompt } from "../components/promptLinks/ThreadLinkPrompt";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
-import { SidebarInset } from "../components/ui/sidebar";
+
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 
 function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
+  const home = useLocation({ select: (location) => location.pathname === "/" });
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   return (
     <>
       {shownTarget?.kind === "server" && !modalOpen ? (
         <ThreadLinkPrompt threadRef={shownTarget.threadRef} />
       ) : null}
-      {shownTarget ? (
-        <ThreadRouteView target={shownTarget} background={modalOpen} />
-      ) : modalOpen ? (
-        <SidebarInset className="h-dvh" />
+      {shownTarget || home || modalOpen ? (
+        <ApplicationWorkspace target={shownTarget ?? null} background={modalOpen} />
       ) : (
         <Outlet />
       )}

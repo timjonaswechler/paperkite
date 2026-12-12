@@ -1,0 +1,501 @@
+import { projectRef } from "@t3tools/client-runtime/single-server/references";
+import { ProjectId } from "@t3tools/contracts/single-server";
+import {
+  Application,
+  ApplicationInput,
+  applicationProject,
+} from "@t3tools/contracts/single-server/applications";
+import { useNavigate } from "@tanstack/react-router";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { useGT } from "gt-react";
+import {
+  BriefcaseBusinessIcon,
+  MessageSquareIcon,
+  MinusIcon,
+  PencilIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { SidebarProfileMenu } from "./SidebarProfileMenu";
+import { SidebarMenu } from "../components/ui/sidebar";
+import { ThreadRouteView } from "../components/ThreadRouteView";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
+import { Textarea } from "../components/ui/textarea";
+import { useComposerDraftStore } from "../composerDraftStore";
+import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { getLocalStorageItem, setLocalStorageItem } from "../hooks/useLocalStorage";
+import { runtime } from "../lib/runtime";
+import { randomUUID } from "../lib/utils";
+import {
+  readProject,
+  useQuietThreadShell,
+  useServerShellBootstrapped,
+  useVisibleThreadShells,
+  waitForProject,
+} from "../state/entities";
+import { projectCommands } from "../state/projects";
+import { threadCommands } from "../state/threads";
+import { useAtomCommand } from "../state/use-atom-command";
+import type { ThreadRouteTarget } from "../threadRoutes";
+
+const endpoint = "/api/paperkite/applications";
+const selectionKey = "paperkite:selected-application";
+const load = HttpClient.get(endpoint).pipe(
+  Effect.flatMap(HttpClientResponse.filterStatusOk),
+  Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Array(Application))),
+);
+function save(record: ApplicationInput) {
+  return runtime.runPromise(
+    HttpClientRequest.post(endpoint).pipe(
+      HttpClientRequest.bodyJson(record),
+      Effect.flatMap(HttpClient.execute),
+      Effect.flatMap(HttpClientResponse.filterStatusOk),
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.NullOr(Application))),
+    ),
+  );
+}
+
+function blank(): ApplicationInput {
+  return {
+    id: randomUUID(),
+    revision: 0,
+    company: "",
+    position: "",
+    contact: "",
+    deadline: "",
+    status: "draft",
+    posting: "",
+    notes: "",
+  };
+}
+
+export function ApplicationWorkspace({
+  target,
+  background,
+}: {
+  target: ThreadRouteTarget | null;
+  background: boolean;
+}) {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const [records, setRecords] = useState<readonly Application[] | null>(null);
+  const [selection, setSelection] = useState(() =>
+    getLocalStorageItem(selectionKey, Schema.String),
+  );
+  const [editing, setEditing] = useState<ApplicationInput | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [collapsed, setCollapsed] = useState(false);
+  const [request, setRequest] = useState(() => load);
+  const createProject = useAtomCommand(projectCommands.create, { reportFailure: false });
+  const stopSession = useAtomCommand(threadCommands.stopSession, { reportFailure: false });
+  const openDraft = useNewThreadHandler();
+  const ready = useServerShellBootstrapped();
+  const threads = useVisibleThreadShells();
+  const shell = useQuietThreadShell(target?.kind === "server" ? target.threadRef : null);
+  const draftProject = useComposerDraftStore((store) =>
+    target?.kind === "draft" ? store.getDraftSession(target.draftId)?.projectId : undefined,
+  );
+  const routeProject = shell?.projectId ?? draftProject;
+  const active = routeProject
+    ? records?.find((row) => applicationProject(row.id) === routeProject)
+    : (records?.find((row) => row.id === selection) ?? records?.[0]);
+  const conversations = threads
+    .filter(
+      (thread) =>
+        active &&
+        thread.projectId === applicationProject(active.id) &&
+        !thread.archivedAt &&
+        !thread.lineage.sideChat &&
+        !thread.lineage.parentThreadId,
+    )
+    .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const statuses = {
+    draft: gt("In progress"),
+    sent: gt("Submitted"),
+    interview: gt("Interview"),
+    offer: gt("Offer"),
+    rejected: gt("Rejected"),
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- load the server application list and cancel it when leaving the workspace
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    void runtime.runPromise(request, { signal }).then(
+      (rows) => {
+        if (!signal.aborted) setRecords(rows);
+      },
+      () => {
+        if (!signal.aborted) setError("load");
+      },
+    );
+    return () => controller.abort();
+  }, [request]);
+
+  function select(id: string) {
+    setSelection(id);
+    setLocalStorageItem(selectionKey, id, Schema.String);
+    setError("");
+    setCollapsed(false);
+    if (target) void navigate({ to: "/" });
+  }
+  async function submit(record: ApplicationInput) {
+    setBusy(true);
+    setError("");
+    try {
+      const row = await save(record);
+      if (!row) {
+        setError(gt("This application was changed elsewhere. Reload before saving."));
+        return;
+      }
+      setRecords((current) => [row, ...(current ?? []).filter((item) => item.id !== row.id)]);
+      setEditing(null);
+      if (!record.revision) select(row.id);
+    } catch {
+      setError(gt("Could not save the application."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function chat(row: Application, fresh = false) {
+    setBusy(true);
+    setError("");
+    try {
+      setCollapsed(false);
+      if (!fresh && target) return;
+      if (!fresh && conversations[0]) {
+        await navigate({ to: "/threads/$threadId", params: { threadId: conversations[0].id } });
+        return;
+      }
+      const projectId = ProjectId.make(applicationProject(row.id));
+      const ref = projectRef(projectId);
+      if (!readProject(ref)) {
+        const result = await createProject({
+          projectId,
+          title: row.company + " · " + row.position,
+          workspaceRoot: row.workspaceRoot,
+          createWorkspaceRootIfMissing: true,
+          defaultModelSelection: null,
+        });
+        if (result._tag === "Failure" && !readProject(ref)) {
+          setError(gt("Could not open the assistant."));
+          return;
+        }
+        await waitForProject(ref);
+      }
+      if (!(await openDraft(ref))) setError(gt("Could not open the assistant."));
+    } catch {
+      setError(gt("Could not open the assistant."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function closeChat() {
+    if (!active) return;
+    if (target?.kind === "server") {
+      setBusy(true);
+      const result = await stopSession({ threadId: target.threadRef.threadId });
+      setBusy(false);
+      if (result._tag === "Failure") {
+        setError(gt("Could not disconnect agent session"));
+        return;
+      }
+    }
+    select(active.id);
+  }
+
+  if (target && routeProject && !routeProject.startsWith("application-")) {
+    return <ThreadRouteView target={target} background={background} />;
+  }
+  if (!records)
+    return (
+      <div className="m-auto text-sm text-muted-foreground">
+        {error ? (
+          <Button
+            onClick={() => {
+              setError("");
+              setRequest(() => Effect.suspend(() => load));
+            }}
+          >
+            {gt("Try again")}
+          </Button>
+        ) : (
+          gt("Loading…")
+        )}
+      </div>
+    );
+  const showChat = target !== null && !collapsed && !editing;
+  return (
+    <div
+      className="flex h-dvh w-full min-w-0 flex-col overflow-hidden bg-background md:flex-row"
+      inert={background}
+    >
+      <aside className="flex max-h-[40dvh] min-h-44 shrink-0 flex-col gap-2 md:gap-3 border-b bg-sidebar p-3 md:max-h-none md:w-64 md:border-r md:border-b-0">
+        <div className="flex items-center justify-between px-2 py-1">
+          <h1 className="flex items-center gap-2 font-semibold">
+            <BriefcaseBusinessIcon className="size-4" />
+            {gt("Applications")}
+          </h1>
+        </div>
+        <Button
+          variant="outline"
+          disabled={busy || !!editing}
+          onClick={() => {
+            setError("");
+            setEditing(blank());
+          }}
+        >
+          <PlusIcon />
+          {gt("New application")}
+        </Button>
+        <nav className="min-h-0 space-y-1 overflow-y-auto" aria-label={gt("Applications")}>
+          {records.map((row) => (
+            <button
+              key={row.id}
+              type="button"
+              disabled={busy || !!editing}
+              aria-current={row.id === active?.id ? "page" : undefined}
+              onClick={() => {
+                if (active?.id !== row.id) select(row.id);
+              }}
+              className="block w-full cursor-pointer rounded-lg px-3 py-2 text-left hover:bg-sidebar-row-hover aria-[current=page]:bg-sidebar-row-selected disabled:cursor-default"
+            >
+              <span className="block truncate text-sm font-medium">{row.company}</span>
+              <span className="block truncate text-xs text-muted-foreground">{row.position}</span>
+            </button>
+          ))}
+        </nav>
+        <SidebarMenu className="mt-auto shrink-0 flex-row">
+          <SidebarProfileMenu
+            onSettings={() => void navigate({ to: "/settings/general" })}
+            onUsage={() => void navigate({ to: "/usage" })}
+          />
+        </SidebarMenu>
+      </aside>
+      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both">
+        <div className="mx-auto max-w-3xl space-y-6 p-5 lg:p-9">
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          {editing ? (
+            <form
+              className="space-y-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submit(editing);
+              }}
+            >
+              <h2 className="text-xl font-semibold">
+                {editing.revision ? gt("Edit application") : gt("New application")}
+              </h2>
+              <fieldset disabled={busy} className="grid gap-4 text-sm">
+                {(["company", "position", "contact", "deadline"] as const).map((key) => (
+                  <label key={key} className="grid gap-2">
+                    {
+                      {
+                        company: gt("Company"),
+                        position: gt("Position"),
+                        contact: gt("Contact person"),
+                        deadline: gt("Application deadline"),
+                      }[key]
+                    }
+                    <Input
+                      type={key === "deadline" ? "date" : "text"}
+                      required={key === "company" || key === "position"}
+                      maxLength={key === "contact" ? 300 : 160}
+                      value={editing[key]}
+                      onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
+                    />
+                  </label>
+                ))}
+                <div className="grid gap-2">
+                  {gt("Status")}
+                  <Select
+                    value={editing.status}
+                    onValueChange={(value) => {
+                      if (value) setEditing({ ...editing, status: value });
+                    }}
+                  >
+                    <SelectTrigger aria-label={gt("Status")}>
+                      <SelectValue>{statuses[editing.status]}</SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {Object.entries(statuses).map(([key, label]) => (
+                        <SelectItem key={key} value={key}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                </div>
+                {(["posting", "notes"] as const).map((key) => (
+                  <label key={key} className="grid gap-2">
+                    {key === "posting" ? gt("Job posting") : gt("Notes")}
+                    <Textarea
+                      rows={key === "posting" ? 6 : 3}
+                      maxLength={key === "posting" ? 24000 : 12000}
+                      value={editing[key]}
+                      onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
+                    />
+                  </label>
+                ))}
+              </fieldset>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    setEditing(null);
+                    setError("");
+                  }}
+                >
+                  {gt("Cancel")}
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={busy || !editing.company.trim() || !editing.position.trim()}
+                >
+                  {gt("Save")}
+                </Button>
+              </div>
+            </form>
+          ) : active ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm text-muted-foreground">{active.company}</p>
+                  <h2 className="text-2xl font-semibold wrap-anywhere">{active.position}</h2>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      const { workspaceRoot: _, ...input } = active;
+                      setEditing(input);
+                    }}
+                  >
+                    <PencilIcon />
+                    {gt("Edit")}
+                  </Button>
+                  {!showChat && (
+                    <Button disabled={busy || !ready} onClick={() => void chat(active)}>
+                      <MessageSquareIcon />
+                      {gt("AI assistant")}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <section className="space-y-3 rounded-xl border bg-card p-5 text-sm">
+                <h3 className="font-semibold">{gt("Overview")}</h3>
+                {[
+                  [gt("Status"), statuses[active.status]],
+                  [gt("Application deadline"), active.deadline],
+                  [gt("Contact person"), active.contact],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex flex-wrap justify-between gap-2">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span>{value || gt("Not set")}</span>
+                  </div>
+                ))}
+              </section>
+              {[
+                [gt("Job posting"), active.posting],
+                [gt("Notes"), active.notes],
+              ].map(([label, value]) => (
+                <section key={label} className="space-y-2">
+                  <h3 className="font-semibold">{label}</h3>
+                  <p className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground wrap-anywhere">
+                    {value || gt("Not set")}
+                  </p>
+                </section>
+              ))}
+            </>
+          ) : (
+            <div className="space-y-3 py-20 text-center">
+              <h2 className="text-xl font-semibold">{gt("Applications")}</h2>
+              <p className="text-sm text-muted-foreground">
+                {gt("Create an application for each position you want to apply for.")}
+              </p>
+            </div>
+          )}
+        </div>
+      </main>
+      {target && active && routeProject === applicationProject(active.id) && (
+        <aside
+          hidden={!showChat}
+          className="fixed inset-0 z-30 flex min-h-0 min-w-0 flex-col border-l bg-background md:static md:z-auto md:w-[44%] md:min-w-96"
+        >
+          <div className="flex items-center gap-1 border-b p-2">
+            <span className="min-w-0 flex-1 truncate px-2 text-sm font-medium">
+              {gt("AI assistant")}
+            </span>
+            {conversations.length > 0 && (
+              <Select
+                value={target.kind === "server" ? target.threadRef.threadId : null}
+                onValueChange={(value) => {
+                  if (value)
+                    void navigate({ to: "/threads/$threadId", params: { threadId: value } });
+                }}
+              >
+                <SelectTrigger variant="ghost" aria-label={gt("History")}>
+                  {gt("History")}
+                </SelectTrigger>
+                <SelectPopup>
+                  {conversations.map((thread) => (
+                    <SelectItem key={thread.id} value={thread.id}>
+                      {thread.title}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            )}
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={gt("New chat")}
+              disabled={busy || target.kind === "draft"}
+              onClick={() => void chat(active, true)}
+            >
+              <PlusIcon />
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={gt("Minimize")}
+              onClick={() => setCollapsed(true)}
+            >
+              <MinusIcon />
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={gt("Close")}
+              disabled={busy}
+              onClick={() => void closeChat()}
+            >
+              <XIcon />
+            </Button>
+          </div>
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            <ThreadRouteView target={target} background={background || !showChat} />
+          </div>
+        </aside>
+      )}
+    </div>
+  );
+}

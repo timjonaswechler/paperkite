@@ -103,8 +103,15 @@ function RootRouteBranch() {
   );
   const appShell = (
     <CommandPalette>
-      {/* Setup starts with an empty workspace, so the Welcome page has no thread list. */}
-      <AppSidebarLayout showSidebar={!isWelcome}>
+      <AppSidebarLayout
+        showSidebar={
+          !isWelcome &&
+          pathname !== "/" &&
+          !pathname.startsWith("/draft/") &&
+          !pathname.startsWith("/threads/") &&
+          !pathname.startsWith("/settings")
+        }
+      >
         <Outlet />
       </AppSidebarLayout>
     </CommandPalette>

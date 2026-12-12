@@ -1118,6 +1118,7 @@ export default function ChatView(props: ChatViewProps) {
   const [threadPanelPopoverHandle] = useState(PopoverCreateHandle);
   const [chatCanvasStore] = useState(createChatCanvasStore);
   const activeThreadProjectId = activeThread?.projectId;
+  const applicationChat = activeThreadProjectId?.startsWith("application-") === true;
   const activeProjectRef =
     activeThreadProjectId !== undefined ? makeProjectRef(activeThreadProjectId) : null;
   const activeProject = useProject(activeProjectRef);
@@ -2468,6 +2469,7 @@ export default function ChatView(props: ChatViewProps) {
     activeThread?.lineage.relationshipToParent === "subagent" || delegatedFrom !== null;
   // Side chats do not nest or start from subagents, and older servers would fork a listed thread.
   const sideChatsOffered =
+    !applicationChat &&
     !embedded &&
     canOperateThread &&
     activeThread?.lineage.sideChat !== true &&
@@ -2880,7 +2882,7 @@ export default function ChatView(props: ChatViewProps) {
         inert={rightPanelMaximized}
         onMouseUp={preventMiddleClickPasteOutsideEditable}
       >
-        {embedded ? null : (
+        {embedded || applicationChat ? null : (
           <header
             ref={threadPanelPopoverAnchorRef}
             data-chat-header
@@ -3123,11 +3125,17 @@ export default function ChatView(props: ChatViewProps) {
                             : undefined
                         }
                       >
-                        <DraftHeroHeadline
-                          draftId={draftId}
-                          activeProjectRef={activeProjectRef}
-                          activeProjectTitle={activeProject?.title ?? null}
-                        />
+                        {applicationChat ? (
+                          <h2 className="text-center text-lg font-medium">
+                            {gt("How can I help with this application?")}
+                          </h2>
+                        ) : (
+                          <DraftHeroHeadline
+                            draftId={draftId}
+                            activeProjectRef={activeProjectRef}
+                            activeProjectTitle={activeProject?.title ?? null}
+                          />
+                        )}
                       </div>
                     </div>
                   ) : null}

@@ -1,3 +1,6 @@
+import * as SqlClient from "effect/sql/SqlClient";
+import type { ApplicationInput } from "@t3tools/contracts/single-server/applications";
+import { applicationContext, readApplication } from "../paperkite/integration/Applications.ts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { projectComposerContextForProvider } from "@t3tools/shared/single-server/composerContextReferences";
@@ -277,6 +280,9 @@ export const layer: Layer.Layer<
 > = Layer.effect(
   ProviderTurnStartServiceV2,
   Effect.gen(function* () {
+    const database = yield* Effect.serviceOption(SqlClient.SqlClient);
+    // Only successful deliveries count. Eviction or a new provider conversation gets a fresh snapshot.
+    const applicationSnapshots = new Map<string, ApplicationInput>();
     const eventSink = yield* EventSink.EventSinkV2;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
     const contextHandoffService = yield* ContextHandoffService.ContextHandoffServiceV2;
@@ -539,6 +545,21 @@ export const layer: Layer.Layer<
         return;
       }
       captureStartingRun(run);
+      let application: ApplicationInput | null = null;
+      if (projection.thread.projectId.startsWith("application-")) {
+        if (Option.isNone(database)) {
+          return yield* new ProviderTurnStartError({
+            runId,
+            cause: "Application storage unavailable",
+          });
+        }
+        application = yield* readApplication(projection.thread.projectId).pipe(
+          Effect.provideService(SqlClient.SqlClient, database.value),
+          Effect.mapError((cause) => new ProviderTurnStartError({ runId, cause })),
+        );
+        if (!application)
+          return yield* new ProviderTurnStartError({ runId, cause: "Missing application" });
+      }
       const rootNode = projection.nodes.find((candidate) => candidate.id === run.rootNodeId);
       const attempt = projection.attempts.find((candidate) => candidate.id === run.activeAttemptId);
       const providerThread = projection.providerThreads.find(
@@ -2069,6 +2090,7 @@ export const layer: Layer.Layer<
       let promptDroppedOnTerminal = false;
       const inlineDeliveryLock = yield* Semaphore.make(1);
       const retryHandoffIds = new Set(retryHandoff.handoffs.map((handoff) => handoff.id));
+      const snapshotKey = `${runningProviderThread.id.length}:${runningProviderThread.id}${providerSessionId}`;
       const startWithHandoffs = Effect.fn("ProviderTurnStartService.startWithHandoffs")(
         function* (turnInput: Parameters<typeof session.startTurn>[0], compact = false) {
           const delivery = yield* deliverContextHandoffs({
@@ -2104,7 +2126,11 @@ export const layer: Layer.Layer<
             ),
             ...(sideChatContext === "" || sideChatHandoff === undefined ? [] : [sideChatHandoff]),
           ];
-          const context = [delivery.context, sideChatContext, restartNote]
+          const snapshot = compact || slashCommand || turnInput.resume ? null : application;
+          const applicationData = snapshot
+            ? applicationContext(snapshot, applicationSnapshots.get(snapshotKey))
+            : "";
+          const context = [delivery.context, sideChatContext, restartNote, applicationData]
             .filter((part) => part !== "")
             .join("\n\n");
           const { restartContinuationOfRunId: _resumedRunId, ...promptedInput } = turnInput;
@@ -2160,6 +2186,14 @@ export const layer: Layer.Layer<
                 : Effect.void,
             ),
           );
+          if (compact || promptDroppedOnTerminal) applicationSnapshots.delete(snapshotKey);
+          else if (snapshot) {
+            if (applicationSnapshots.size >= 64) {
+              const oldest = applicationSnapshots.keys().next().value;
+              if (oldest !== undefined) applicationSnapshots.delete(oldest);
+            }
+            applicationSnapshots.set(snapshotKey, snapshot);
+          }
           // Serialize acceptance writes against dropped-terminal restoration so neither overwrites the other.
           yield* inlineDeliveryLock.withPermits(1)(
             Effect.gen(function* () {
@@ -2207,9 +2241,10 @@ export const layer: Layer.Layer<
               }),
         ),
       );
-      const deliverySession = carriesPendingContext
-        ? makeDeliverySession(session, startWithHandoffs)
-        : session;
+      const deliverySession =
+        carriesPendingContext || application !== null
+          ? makeDeliverySession(session, startWithHandoffs)
+          : session;
       return runExecution.startRootRun({
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
         appThread: projection.thread,
@@ -2250,6 +2285,7 @@ export const layer: Layer.Layer<
           inlineDeliveryLock.withPermits(1)(
             Effect.sync(() => {
               promptDroppedOnTerminal = true;
+              if (application) applicationSnapshots.delete(snapshotKey);
               return inlineDeliveredHandoffs;
             }),
           ),

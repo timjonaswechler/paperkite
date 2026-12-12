@@ -1,3 +1,4 @@
+import { applicationContext, saveApplication } from "../paperkite/integration/Applications.ts";
 import {
   serializeAssistantCitation,
   expandAssistantCitationsForProvider,
@@ -72,6 +73,7 @@ import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 const isDomainEvent = Schema.is(OrchestrationV2DomainEvent);
 
 function makeLocalCommandHarness(input: {
+  readonly applicationId?: string;
   readonly text: string;
   readonly manualContinuation?: boolean;
   readonly nativeResumeUnsupported?: boolean;
@@ -192,7 +194,11 @@ function makeLocalCommandHarness(input: {
     thread: {
       id: threadId,
       activeProviderThreadId: providerThreadId,
-      projectId: ProjectId.make("project-native-account-command"),
+      projectId: ProjectId.make(
+        input.applicationId
+          ? "application-" + input.applicationId
+          : "project-native-account-command",
+      ),
       runtimeMode: "full-access",
       interactionMode: "default",
       worktreePath: null,
@@ -785,7 +791,7 @@ function makeLocalCommandHarness(input: {
           startTurn(ProviderAdapter.resumeTurnInput(input)),
   };
   const open = vi.fn(() =>
-    input.sideChat !== undefined
+    input.sideChat !== undefined || input.applicationId !== undefined
       ? Effect.succeed(sideChatSession as never)
       : input.interruptOpen === true
         ? Effect.interrupt
@@ -821,7 +827,7 @@ function makeLocalCommandHarness(input: {
       input: RunExecutionService.RunExecutionServiceV2StartRootRunInput,
     ) => Effect.Effect<void, RunExecutionService.RunExecutionServiceV2Error>
   >((runInput) =>
-    input.sideChat !== undefined
+    input.sideChat !== undefined || input.applicationId !== undefined
       ? (runInput.resume
           ? runInput.session.resumeTurn!({
               ...runInput,
@@ -965,7 +971,9 @@ function makeLocalCommandHarness(input: {
           getRuntimeRecoveryProjection,
           getRun,
           getTurnStartHistory: () =>
-            input.sideChat !== undefined || input.previousTurn !== undefined
+            input.sideChat !== undefined ||
+            input.applicationId !== undefined ||
+            input.previousTurn !== undefined
               ? Effect.succeed([])
               : Effect.fail(
                   new ProjectionStore.ProjectionStoreReadError({
@@ -2638,4 +2646,44 @@ effectIt.effect("rejects citation expansion before opening a provider session", 
     ]);
     expect(harness.projection().messages[0]?.text).toBe(text);
   }),
+);
+
+effectIt.effect("provides the selected job application only to its own provider turn", () =>
+  Effect.gen(function* () {
+    const record = {
+      id: "12111111-2222-4333-8444-555555555555",
+      revision: 0,
+      company: "Orbit",
+      position: "Designer",
+      status: "draft" as const,
+      contact: "",
+      deadline: "",
+      posting: "Accessible design",
+      notes: "",
+    };
+    const first = yield* saveApplication(record);
+    expect(first?.revision).toBe(1);
+    yield* saveApplication({
+      ...record,
+      id: "12111111-2222-4333-8444-555555555556",
+      position: "Engineer",
+      notes: "Other application",
+    });
+    const harness = makeLocalCommandHarness({
+      text: "Help with this role",
+      applicationId: record.id,
+    });
+    yield* harness.start;
+    const prompt = harness.startTurn.mock.calls[0]?.[0].message.text;
+    expect(prompt).toContain("Accessible design");
+    expect(prompt).not.toContain("Other application");
+    expect(prompt).toContain("Help with this role");
+    expect(harness.projection().messages[0]?.text).toBe("Help with this role");
+    expect(yield* saveApplication(record)).toBeNull();
+    const updated = yield* saveApplication({ ...record, revision: 1, notes: "Meeting" });
+    expect(updated?.revision).toBe(2);
+    expect(applicationContext(first!, first!)).toBe("");
+    expect(applicationContext(updated!, first!)).toContain("Meeting");
+    expect(applicationContext(updated!, first!)).not.toContain("Accessible design");
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
