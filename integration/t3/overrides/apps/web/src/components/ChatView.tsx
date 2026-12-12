@@ -1,3 +1,6 @@
+import { useContext } from "react";
+import { ApplicationPanel, ApplicationPanelBody } from "~/paperkite/ApplicationPanel";
+import { useDocumentComparisonStore } from "~/paperkite/DocumentComparisonStore";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/single-server";
 import { type AssistantCitation } from "@t3tools/contracts/single-server";
 import { type ResponseContextRecord } from "@t3tools/contracts/single-server";
@@ -401,6 +404,8 @@ export default function ChatView(props: ChatViewProps) {
     embedded: parentPanel,
   } = props;
   const embedded = parentPanel !== undefined;
+  const application = useContext(ApplicationPanel);
+  const workspace = embedded ? null : application;
   const panelHostShell = useQuietThreadShell(parentPanel?.hostRef ?? null);
   const canOperateThread = useServerScope(AuthOrchestrationOperateScope);
   const canOperateTerminal = useServerScope(AuthTerminalOperateScope);
@@ -1628,7 +1633,7 @@ export default function ChatView(props: ChatViewProps) {
   const activeTerminalLaunchContext =
     terminalUiLaunchContext?.threadId === activeThreadId ? terminalUiLaunchContext : null;
   const isGitRepo = false;
-  const diffAvailable = false;
+  const diffAvailable = useDocumentComparisonStore((state) => !!state.byThreadKey[routeThreadKey]);
   // Provider-native subagents cannot take messages; approvals and questions go to the top-level parent.
   const showProviderSubagentBar = isProviderSubagent;
   const composerMounted = !showProviderSubagentBar;
@@ -2463,7 +2468,25 @@ export default function ChatView(props: ChatViewProps) {
       return script ? () => void runProjectScriptStable(script) : undefined;
     },
   });
-  usePasteToFocusComposer(embedded ? null : activeThreadId, composerRef);
+  usePasteToFocusComposer(
+    embedded || workspace?.showChat === false ? null : activeThreadId,
+    composerRef,
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consume the initial toolbar click once the native workspace actions are available
+  useLayoutEffect(() => {
+    if (!workspace || !activeThreadRef || !activeProject) return;
+    const request = workspace.takeRequest();
+    if (request === "panel" && !rightPanelOpen) toggleRightPanelStable();
+    if (request === "terminal" && !terminalUiState.terminalOpen) toggleTerminalVisibilityStable();
+  }, [
+    workspace,
+    activeThreadRef,
+    activeProject,
+    rightPanelOpen,
+    terminalUiState.terminalOpen,
+    toggleRightPanelStable,
+    toggleTerminalVisibilityStable,
+  ]);
   // A delegated task is a remote thread's subagent.
   const isSubagentThread =
     activeThread?.lineage.relationshipToParent === "subagent" || delegatedFrom !== null;
@@ -2846,7 +2869,7 @@ export default function ChatView(props: ChatViewProps) {
   const panelToggleControls = (
     <PanelLayoutControls
       {...panelToggleControlProps}
-      showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
+      showThreadPanelControl={!workspace && !inlineRightPanelOwnsTitleBar}
     />
   );
   const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
@@ -2871,8 +2894,27 @@ export default function ChatView(props: ChatViewProps) {
       ref={setWorkspaceLayoutElement}
       className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
     >
-      {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
-      <div
+      {(rightPanelControlsAtRoot || (workspace && !rightPanelControlsInPanel)) && !embedded
+        ? panelLayoutControls
+        : null}
+      <ApplicationPanelBody
+        workspace={workspace}
+        drawer={
+          embedded ? null : (
+            <ChatTerminalDrawers
+              activeThreadKey={activeThreadKey}
+              activeTerminalOpen={Boolean(terminalUiState.terminalOpen)}
+              composerHeight={workspace ? 0 : composerReservedHeight}
+              launchContext={activeTerminalLaunchContext ?? null}
+              splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
+              splitVerticalShortcutLabel={splitTerminalVerticalShortcutLabel ?? undefined}
+              newShortcutLabel={newTerminalShortcutLabel ?? undefined}
+              closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
+              keybindings={keybindings}
+              onAddTerminalContext={addTerminalContextToDraftStable}
+            />
+          )
+        }
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
           rightPanelMaximized ? "w-0 flex-none" : "flex-1",
@@ -3420,22 +3462,7 @@ export default function ChatView(props: ChatViewProps) {
             )}
           </ThreadFindCanvas>
         </div>
-
-        {embedded ? null : (
-          <ChatTerminalDrawers
-            activeThreadKey={activeThreadKey}
-            activeTerminalOpen={Boolean(terminalUiState.terminalOpen)}
-            composerHeight={composerReservedHeight}
-            launchContext={activeTerminalLaunchContext ?? null}
-            splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
-            splitVerticalShortcutLabel={splitTerminalVerticalShortcutLabel ?? undefined}
-            newShortcutLabel={newTerminalShortcutLabel ?? undefined}
-            closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
-            keybindings={keybindings}
-            onAddTerminalContext={addTerminalContextToDraftStable}
-          />
-        )}
-      </div>
+      </ApplicationPanelBody>
 
       {rightPanelPresent && activeThreadRef && !embedded ? (
         <ChatRightPanel
@@ -3479,13 +3506,27 @@ export default function ChatView(props: ChatViewProps) {
           onDuplicateBrowser={duplicateBrowserSurfaceStable}
           onAddTerminal={addTerminalSurfaceStable}
           onAddFiles={addFilesSurfaceStable}
-          onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
+          onAddDiff={
+            workspace
+              ? () => useRightPanelStore.getState().open(activeThreadRef, "diff")
+              : undefined
+          }
+          onAddSideChat={
+            workspace
+              ? () => {
+                  closePreviewPanelStable();
+                  workspace.openChat();
+                }
+              : sideChatsOffered
+                ? openSideChatStable
+                : undefined
+          }
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
           diffAvailable={isServerThread && diffAvailable}
           filesAvailable={activeProject !== null}
-          sideChatAvailable={sideChat.available}
-          sideChatDisabledReason={sideChatDisabledReason}
+          sideChatAvailable={workspace ? canOperateThread : sideChat.available}
+          sideChatDisabledReason={workspace ? null : sideChatDisabledReason}
         >
           {rightPanelContent}
         </ChatRightPanel>

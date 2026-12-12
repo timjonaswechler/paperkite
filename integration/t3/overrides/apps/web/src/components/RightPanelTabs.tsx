@@ -318,6 +318,18 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.files),
       onClick: props.onAddFiles,
     },
+    ...(props.onAddDiff
+      ? [
+          {
+            label: msg("Diff"),
+            icon: FileDiff,
+            shortcut: "D",
+            available: props.diffAvailable,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.diff),
+            onClick: props.onAddDiff,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -920,6 +932,18 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.files),
       onClick: props.onAddFiles,
     },
+    ...(props.onAddDiff
+      ? [
+          {
+            label: msg("Diff"),
+            icon: FileDiff,
+            shortcut: "D",
+            available: props.diffAvailable,
+            disabledReason: messages(SURFACE_DISABLED_REASONS.diff),
+            onClick: props.onAddDiff,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {

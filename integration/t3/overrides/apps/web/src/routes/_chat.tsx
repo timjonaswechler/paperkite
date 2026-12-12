@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, useLocation } from "@tanstack/react-router";
+import { Outlet, createFileRoute, useMatches } from "@tanstack/react-router";
 
 import { ApplicationWorkspace } from "../paperkite/ApplicationWorkspace";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
@@ -11,7 +11,7 @@ import { resolveThreadRouteTarget } from "../threadRoutes";
 
 function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
-  const home = useLocation({ select: (location) => location.pathname === "/" });
+  const home = useMatches({ select: (matches) => matches.at(-1)?.pathname === "/" });
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   return (
     <>

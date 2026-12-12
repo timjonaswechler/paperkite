@@ -142,7 +142,11 @@ const BROWSER_SURFACE: RightPanelSurface = {
 };
 const DIFF_SURFACE: RightPanelSurface = { id: "diff", kind: "diff" };
 
-function panel(activeSurface: RightPanelSurface | null, restoredSurfaces?: RightPanelSurface[]) {
+function panel(
+  activeSurface: RightPanelSurface | null,
+  restoredSurfaces?: RightPanelSurface[],
+  overrides?: Partial<RightPanelTabsProps>,
+) {
   const noop = () => {};
   const props: RightPanelTabsProps = {
     mode: "inline",
@@ -193,7 +197,7 @@ function panel(activeSurface: RightPanelSurface | null, restoredSurfaces?: Right
       </div>
     ),
   };
-  return <RightPanelTabs {...props} />;
+  return <RightPanelTabs {...props} {...overrides} />;
 }
 
 it("ignores a restored PR surface without deleting the other panels", async () => {
@@ -279,4 +283,28 @@ describe("right panel thumb buttons", () => {
     releaseThumbButton(screen.getByTestId("page-canvas").element(), 3);
     expect(actions).toEqual(["back", "forward", "back"]);
   });
+});
+
+it("opens the application surface chooser before selecting files or a side chat", async () => {
+  const onAddFiles = vi.fn();
+  const onAddSideChat = vi.fn();
+  await using _screen = await render(
+    panel(null, [], {
+      open: true,
+      onAddFiles,
+      onAddSideChat,
+      sideChatAvailable: true,
+      diffAvailable: false,
+    }),
+  );
+  await expect.element(page.getByRole("button", { name: /^Browser/ })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Terminal/ })).toBeVisible();
+  expect(
+    page.getByText("Diff", { exact: true }).element().closest('[aria-disabled="true"]'),
+  ).not.toBeNull();
+  expect(onAddFiles).not.toHaveBeenCalled();
+  await page.getByRole("button", { name: /^Files/ }).click();
+  expect(onAddFiles).toHaveBeenCalledOnce();
+  await page.getByRole("button", { name: /^Side chat/ }).click();
+  expect(onAddSideChat).toHaveBeenCalledOnce();
 });

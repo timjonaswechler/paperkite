@@ -1,6 +1,6 @@
 import { useGT } from "gt-react";
-import { PanelRightIcon, FolderDown, LayoutDashboard, Mail, UserRound } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { FolderDown, LayoutDashboard, Mail, UserRound } from "lucide-react";
+import { type ReactNode } from "react";
 import { ProjectMonogram } from "../components/ProjectMonogram";
 import {
   WorkspaceBreadcrumb,
@@ -9,23 +9,23 @@ import {
   WorkspaceBreadcrumbText,
 } from "../components/WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
-import { FileSurfaceAction } from "../components/files/fileSurfaceChrome";
+
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { deriveProjectIdentity } from "../projectIdentity";
 
 export function ApplicationNavigation({
-  filesOpen,
-  filesAvailable,
-  onToggleFiles,
+  controls,
+  selected,
+  setSelected,
   company,
   position,
   actions,
   children,
   error,
 }: {
-  filesOpen: boolean;
-  filesAvailable: boolean;
-  onToggleFiles: () => void;
+  controls: ReactNode;
+  selected: string;
+  setSelected: (area: string) => void;
   company: string;
   position: string;
   actions: ReactNode;
@@ -54,7 +54,6 @@ export function ApplicationNavigation({
       empty: gt("No application package has been created yet."),
     },
   ] as const;
-  const [selected, setSelected] = useState<(typeof areas)[number]["id"]>("overview");
   const area = areas.find((item) => item.id === selected) ?? areas[0];
   const identity = deriveProjectIdentity(company);
   return (
@@ -76,14 +75,7 @@ export function ApplicationNavigation({
             </h1>
           </WorkspaceBreadcrumbItem>
         </WorkspaceBreadcrumb>
-        <FileSurfaceAction
-          label={gt("File explorer")}
-          pressed={filesOpen}
-          disabled={!filesAvailable}
-          onPress={onToggleFiles}
-        >
-          <PanelRightIcon className="size-4" data-right-panel-toggle />
-        </FileSurfaceAction>
+        {controls}
       </WorkspacePageHeader>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b p-3">
         <div className="overflow-x-auto">

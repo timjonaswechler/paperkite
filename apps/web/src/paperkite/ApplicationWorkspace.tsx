@@ -20,7 +20,7 @@ import {
   PlusIcon,
   XIcon,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useRef, useEffect, useState } from "react";
 import { ApplicationNavigation } from "./ApplicationNavigation";
 import { ApplicationSidebar } from "./ApplicationSidebar";
 import {
@@ -59,7 +59,7 @@ import { threadCommands } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import type { ThreadRouteTarget } from "../threadRoutes";
 
-const ApplicationFiles = lazy(() => import("./ApplicationFiles"));
+import { ApplicationPanel, ApplicationPanelControls, type PanelRequest } from "./ApplicationPanel";
 const endpoint = "/api/paperkite/applications";
 const selectionKey = "paperkite:selected-application";
 const load = HttpClient.get(endpoint).pipe(
@@ -112,7 +112,8 @@ export function ApplicationWorkspace({
   const [imported, setImported] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [filesFor, setFilesFor] = useState<string | null>(null);
+  const panelRequest = useRef<PanelRequest | null>(null);
+  const [area, setArea] = useState("overview");
   const [collapsed, setCollapsed] = useState(false);
   const [request, setRequest] = useState(() => load);
   const createProject = useAtomCommand(projectCommands.create, { reportFailure: false });
@@ -161,7 +162,8 @@ export function ApplicationWorkspace({
   }, [request]);
 
   function select(id: string) {
-    setFilesFor(null);
+    setArea("overview");
+    panelRequest.current = null;
     setSelection(id);
     setLocalStorageItem(selectionKey, id, Schema.String);
     setError("");
@@ -246,31 +248,12 @@ export function ApplicationWorkspace({
     }
     return ref;
   }
-  async function toggleFiles(row: Application) {
-    if (filesFor === row.id) {
-      setFilesFor(null);
-      return;
-    }
+  async function chat(row: Application, fresh = false, panel: PanelRequest | null = null) {
     setBusy(true);
     setError("");
     try {
-      if (await ensureWorkspace(row)) {
-        setFilesFor(row.id);
-      } else {
-        setError(gt("Failed to open project"));
-      }
-    } catch {
-      setError(gt("Failed to open project"));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function chat(row: Application, fresh = false) {
-    setBusy(true);
-    setError("");
-    try {
-      setFilesFor(null);
-      setCollapsed(false);
+      panelRequest.current = panel;
+      setCollapsed(panel !== null);
       if (!fresh && target) return;
       if (!fresh && conversations[0]) {
         await navigate({ to: "/threads/$threadId", params: { threadId: conversations[0].id } });
@@ -381,346 +364,354 @@ export function ApplicationWorkspace({
     );
   const creating = editing?.revision === 0;
   const firstStep = creating && step === "position";
-  const showFiles = active && filesFor === active.id && !editing;
-  const showChat = target !== null && !collapsed && !editing && !showFiles;
+  const mounted = target && active && routeProject === applicationProject(active.id);
+  const showChat = !!mounted && !collapsed && !editing;
+  const overview = (
+    <main className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both">
+      <div
+        className={
+          active && !editing ? "h-full" : "mx-auto max-w-3xl space-y-6 px-5 pt-14 pb-5 lg:px-9"
+        }
+      >
+        {error && (editing || !active) && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {editing ? (
+          <form
+            className="space-y-6"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (busy || importRequest || !editing.company.trim() || !editing.position.trim())
+                return;
+              if (firstStep) {
+                setStep("details");
+                return;
+              }
+              void submit(editing);
+            }}
+          >
+            {creating ? (
+              <header aria-live="polite">
+                <p className="mb-2 text-xs text-muted-foreground">
+                  {gt("New application")} · {gt("Step {step} of 2", { step: firstStep ? 1 : 2 })}
+                </p>
+                <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
+                  {firstStep
+                    ? gt("What position are you applying for?")
+                    : editing.position + " · " + editing.company}
+                </h1>
+                <p className="mt-1.5 text-sm text-muted-foreground">
+                  {firstStep
+                    ? gt(
+                        "Paste a job link for Codex to fill in missing details, or enter them manually.",
+                      )
+                    : gt("These details are optional. You can add them later.")}
+                </p>
+              </header>
+            ) : (
+              <h2 className="text-xl font-semibold">{gt("Edit application")}</h2>
+            )}
+            {firstStep && (
+              <div className="space-y-2 border-b pb-5">
+                <label htmlFor="posting-url" className="text-sm">
+                  {gt("Job posting link")}
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="min-w-0 flex-1">
+                    <Input
+                      id="posting-url"
+                      inputMode="url"
+                      placeholder="https://…"
+                      maxLength={4096}
+                      disabled={!!importRequest}
+                      value={postingUrl}
+                      onChange={(event) => {
+                        setPostingUrl(event.target.value);
+                        setImported(false);
+                        setError("");
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && !imported) {
+                          event.preventDefault();
+                          void fillFromPosting();
+                        }
+                      }}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!postingUrl.trim() || !!importRequest || imported}
+                    onClick={() => void fillFromPosting()}
+                  >
+                    {importRequest ? <Spinner /> : <ClipboardPenLineIcon />}
+                    {importRequest ? gt("Reading posting…") : gt("Fill with AI")}
+                  </Button>
+                </div>
+                {imported && (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    {gt("Check the suggested details in both steps before saving.")}
+                  </p>
+                )}
+              </div>
+            )}
+            <fieldset
+              key={creating ? step : "edit"}
+              disabled={busy || !!importRequest}
+              className="grid min-w-0 gap-4 text-sm"
+            >
+              {(["company", "position", "contact", "deadline"] as const).map((key) => {
+                const required = key === "company" || key === "position";
+                if (creating && required !== firstStep) return null;
+                return (
+                  <label key={key} className="grid gap-2">
+                    {
+                      {
+                        company: gt("Company"),
+                        position: gt("Position"),
+                        contact: gt("Contact person"),
+                        deadline: gt("Application deadline"),
+                      }[key]
+                    }
+                    <Input
+                      type={key === "deadline" ? "date" : "text"}
+                      required={required}
+                      autoFocus={creating && (key === "company" || key === "contact")}
+                      maxLength={key === "contact" ? 300 : 160}
+                      value={editing[key]}
+                      onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
+                    />
+                  </label>
+                );
+              })}
+              {!firstStep && (
+                <div className="grid gap-2">
+                  {gt("Status")}
+                  <Select
+                    value={editing.status}
+                    onValueChange={(value) => {
+                      if (value) setEditing({ ...editing, status: value });
+                    }}
+                  >
+                    <SelectTrigger aria-label={gt("Status")}>
+                      <SelectValue>{statuses[editing.status]}</SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {Object.entries(statuses).map(([key, label]) => (
+                        <SelectItem key={key} value={key}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                </div>
+              )}
+              {(["posting", "notes"] as const).map((key) => {
+                if (creating && (key === "posting") !== firstStep) return null;
+                return (
+                  <label key={key} className="grid gap-2">
+                    {key === "posting" ? gt("Job posting") : gt("Notes")}
+                    <Textarea
+                      rows={key === "posting" ? 6 : 3}
+                      maxLength={key === "posting" ? 24000 : 12000}
+                      value={editing[key]}
+                      onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
+                    />
+                  </label>
+                );
+              })}
+            </fieldset>
+            <div className="flex flex-wrap justify-end gap-2">
+              {creating && !firstStep && (
+                <div className="mr-auto">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      setError("");
+                      setStep("position");
+                    }}
+                  >
+                    {gt("Back")}
+                  </Button>
+                </div>
+              )}
+              <Button
+                type="button"
+                variant={creating ? "ghost" : "outline"}
+                disabled={busy}
+                onClick={() => {
+                  importRequest?.abort();
+                  setImportRequest(null);
+                  setEditing(null);
+                  setError("");
+                }}
+              >
+                {gt("Cancel")}
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  busy || !!importRequest || !editing.company.trim() || !editing.position.trim()
+                }
+              >
+                {firstStep ? gt("Continue") : creating ? gt("Create application") : gt("Save")}
+              </Button>
+            </div>
+          </form>
+        ) : active ? (
+          <ApplicationNavigation
+            key={active.id}
+            selected={area}
+            setSelected={setArea}
+            controls={
+              mounted ? (
+                <span className="w-16 shrink-0" />
+              ) : (
+                <ApplicationPanelControls
+                  available={ready && !busy}
+                  open={(request) => void chat(active, false, request)}
+                />
+              )
+            }
+            company={active.company}
+            position={active.position}
+            error={error}
+            actions={
+              <>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    const { workspaceRoot: _, ...input } = active;
+                    setEditing(input);
+                  }}
+                >
+                  <PencilIcon />
+                  {gt("Edit")}
+                </Button>
+                {!showChat && (
+                  <Button disabled={busy || !ready} onClick={() => void chat(active)}>
+                    <MessageSquareIcon />
+                    {gt("AI assistant")}
+                  </Button>
+                )}
+              </>
+            }
+          >
+            <section className="space-y-3 rounded-xl border bg-card p-5 text-sm">
+              <h3 className="font-semibold">{gt("Overview")}</h3>
+              {[
+                [gt("Status"), statuses[active.status]],
+                [gt("Application deadline"), active.deadline],
+                [gt("Contact person"), active.contact],
+              ].map(([label, value]) => (
+                <div key={label} className="flex flex-wrap justify-between gap-2">
+                  <span className="text-muted-foreground">{label}</span>
+                  <span>{value || gt("Not set")}</span>
+                </div>
+              ))}
+            </section>
+            {[
+              [gt("Job posting"), active.posting],
+              [gt("Notes"), active.notes],
+            ].map(([label, value]) => (
+              <section key={label} className="space-y-2">
+                <h3 className="font-semibold">{label}</h3>
+                <p className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground wrap-anywhere">
+                  {value || gt("Not set")}
+                </p>
+              </section>
+            ))}
+          </ApplicationNavigation>
+        ) : (
+          <div className="space-y-3 py-20 text-center">
+            <h2 className="text-xl font-semibold">{gt("Applications")}</h2>
+            <p className="text-sm text-muted-foreground">
+              {gt("Create an application for each position you want to apply for.")}
+            </p>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+  const chatHeader = target && active && (
+    <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 border-b p-2 pr-20">
+      <span className="min-w-0 flex-1 truncate px-2 text-sm font-medium">{gt("AI assistant")}</span>
+      {conversations.length > 0 && (
+        <Select
+          value={target.kind === "server" ? target.threadRef.threadId : null}
+          onValueChange={(value) => {
+            if (value) void navigate({ to: "/threads/$threadId", params: { threadId: value } });
+          }}
+        >
+          <SelectTrigger variant="ghost" aria-label={gt("History")}>
+            {gt("History")}
+          </SelectTrigger>
+          <SelectPopup>
+            {conversations.map((thread) => (
+              <SelectItem key={thread.id} value={thread.id}>
+                {thread.title}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      )}
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={gt("New chat")}
+        disabled={busy || target.kind === "draft"}
+        onClick={() => void chat(active, true)}
+      >
+        <PlusIcon />
+      </Button>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={gt("Minimize")}
+        onClick={() => setCollapsed(true)}
+      >
+        <MinusIcon />
+      </Button>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={gt("Close")}
+        disabled={busy}
+        onClick={() => void closeChat()}
+      >
+        <XIcon />
+      </Button>
+    </div>
+  );
   return (
     <div
       className="flex h-dvh w-full min-w-0 flex-col overflow-hidden bg-background md:flex-row"
       inert={background}
     >
       {navigation}
-      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-        <div
-          className={
-            active && !editing ? "h-full" : "mx-auto max-w-3xl space-y-6 px-5 pt-14 pb-5 lg:px-9"
-          }
+      {mounted && target ? (
+        <ApplicationPanel
+          value={{
+            overview,
+            chatHeader,
+            showChat,
+            openChat: () => setCollapsed(false),
+            takeRequest: () => {
+              const request = panelRequest.current;
+              panelRequest.current = null;
+              return request;
+            },
+          }}
         >
-          {error && (editing || !active) && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          {editing ? (
-            <form
-              className="space-y-6"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (busy || importRequest || !editing.company.trim() || !editing.position.trim())
-                  return;
-                if (firstStep) {
-                  setStep("details");
-                  return;
-                }
-                void submit(editing);
-              }}
-            >
-              {creating ? (
-                <header aria-live="polite">
-                  <p className="mb-2 text-xs text-muted-foreground">
-                    {gt("New application")} · {gt("Step {step} of 2", { step: firstStep ? 1 : 2 })}
-                  </p>
-                  <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
-                    {firstStep
-                      ? gt("What position are you applying for?")
-                      : editing.position + " · " + editing.company}
-                  </h1>
-                  <p className="mt-1.5 text-sm text-muted-foreground">
-                    {firstStep
-                      ? gt(
-                          "Paste a job link for Codex to fill in missing details, or enter them manually.",
-                        )
-                      : gt("These details are optional. You can add them later.")}
-                  </p>
-                </header>
-              ) : (
-                <h2 className="text-xl font-semibold">{gt("Edit application")}</h2>
-              )}
-              {firstStep && (
-                <div className="space-y-2 border-b pb-5">
-                  <label htmlFor="posting-url" className="text-sm">
-                    {gt("Job posting link")}
-                  </label>
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <div className="min-w-0 flex-1">
-                      <Input
-                        id="posting-url"
-                        inputMode="url"
-                        placeholder="https://…"
-                        maxLength={4096}
-                        disabled={!!importRequest}
-                        value={postingUrl}
-                        onChange={(event) => {
-                          setPostingUrl(event.target.value);
-                          setImported(false);
-                          setError("");
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" && !imported) {
-                            event.preventDefault();
-                            void fillFromPosting();
-                          }
-                        }}
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={!postingUrl.trim() || !!importRequest || imported}
-                      onClick={() => void fillFromPosting()}
-                    >
-                      {importRequest ? <Spinner /> : <ClipboardPenLineIcon />}
-                      {importRequest ? gt("Reading posting…") : gt("Fill with AI")}
-                    </Button>
-                  </div>
-                  {imported && (
-                    <p role="status" className="text-xs text-muted-foreground">
-                      {gt("Check the suggested details in both steps before saving.")}
-                    </p>
-                  )}
-                </div>
-              )}
-              <fieldset
-                key={creating ? step : "edit"}
-                disabled={busy || !!importRequest}
-                className="grid min-w-0 gap-4 text-sm"
-              >
-                {(["company", "position", "contact", "deadline"] as const).map((key) => {
-                  const required = key === "company" || key === "position";
-                  if (creating && required !== firstStep) return null;
-                  return (
-                    <label key={key} className="grid gap-2">
-                      {
-                        {
-                          company: gt("Company"),
-                          position: gt("Position"),
-                          contact: gt("Contact person"),
-                          deadline: gt("Application deadline"),
-                        }[key]
-                      }
-                      <Input
-                        type={key === "deadline" ? "date" : "text"}
-                        required={required}
-                        autoFocus={creating && (key === "company" || key === "contact")}
-                        maxLength={key === "contact" ? 300 : 160}
-                        value={editing[key]}
-                        onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
-                      />
-                    </label>
-                  );
-                })}
-                {!firstStep && (
-                  <div className="grid gap-2">
-                    {gt("Status")}
-                    <Select
-                      value={editing.status}
-                      onValueChange={(value) => {
-                        if (value) setEditing({ ...editing, status: value });
-                      }}
-                    >
-                      <SelectTrigger aria-label={gt("Status")}>
-                        <SelectValue>{statuses[editing.status]}</SelectValue>
-                      </SelectTrigger>
-                      <SelectPopup>
-                        {Object.entries(statuses).map(([key, label]) => (
-                          <SelectItem key={key} value={key}>
-                            {label}
-                          </SelectItem>
-                        ))}
-                      </SelectPopup>
-                    </Select>
-                  </div>
-                )}
-                {(["posting", "notes"] as const).map((key) => {
-                  if (creating && (key === "posting") !== firstStep) return null;
-                  return (
-                    <label key={key} className="grid gap-2">
-                      {key === "posting" ? gt("Job posting") : gt("Notes")}
-                      <Textarea
-                        rows={key === "posting" ? 6 : 3}
-                        maxLength={key === "posting" ? 24000 : 12000}
-                        value={editing[key]}
-                        onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
-                      />
-                    </label>
-                  );
-                })}
-              </fieldset>
-              <div className="flex flex-wrap justify-end gap-2">
-                {creating && !firstStep && (
-                  <div className="mr-auto">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => {
-                        setError("");
-                        setStep("position");
-                      }}
-                    >
-                      {gt("Back")}
-                    </Button>
-                  </div>
-                )}
-                <Button
-                  type="button"
-                  variant={creating ? "ghost" : "outline"}
-                  disabled={busy}
-                  onClick={() => {
-                    importRequest?.abort();
-                    setImportRequest(null);
-                    setEditing(null);
-                    setError("");
-                  }}
-                >
-                  {gt("Cancel")}
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={
-                    busy || !!importRequest || !editing.company.trim() || !editing.position.trim()
-                  }
-                >
-                  {firstStep ? gt("Continue") : creating ? gt("Create application") : gt("Save")}
-                </Button>
-              </div>
-            </form>
-          ) : active ? (
-            <ApplicationNavigation
-              key={active.id}
-              filesOpen={!!showFiles}
-              filesAvailable={ready && !busy}
-              onToggleFiles={() => void toggleFiles(active)}
-              company={active.company}
-              position={active.position}
-              error={error}
-              actions={
-                <>
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => {
-                      const { workspaceRoot: _, ...input } = active;
-                      setEditing(input);
-                    }}
-                  >
-                    <PencilIcon />
-                    {gt("Edit")}
-                  </Button>
-                  {!showChat && (
-                    <Button disabled={busy || !ready} onClick={() => void chat(active)}>
-                      <MessageSquareIcon />
-                      {gt("AI assistant")}
-                    </Button>
-                  )}
-                </>
-              }
-            >
-              <section className="space-y-3 rounded-xl border bg-card p-5 text-sm">
-                <h3 className="font-semibold">{gt("Overview")}</h3>
-                {[
-                  [gt("Status"), statuses[active.status]],
-                  [gt("Application deadline"), active.deadline],
-                  [gt("Contact person"), active.contact],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex flex-wrap justify-between gap-2">
-                    <span className="text-muted-foreground">{label}</span>
-                    <span>{value || gt("Not set")}</span>
-                  </div>
-                ))}
-              </section>
-              {[
-                [gt("Job posting"), active.posting],
-                [gt("Notes"), active.notes],
-              ].map(([label, value]) => (
-                <section key={label} className="space-y-2">
-                  <h3 className="font-semibold">{label}</h3>
-                  <p className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground wrap-anywhere">
-                    {value || gt("Not set")}
-                  </p>
-                </section>
-              ))}
-            </ApplicationNavigation>
-          ) : (
-            <div className="space-y-3 py-20 text-center">
-              <h2 className="text-xl font-semibold">{gt("Applications")}</h2>
-              <p className="text-sm text-muted-foreground">
-                {gt("Create an application for each position you want to apply for.")}
-              </p>
-            </div>
-          )}
-        </div>
-      </main>
-      {showFiles && (
-        <Suspense fallback={<Spinner />}>
-          <ApplicationFiles
-            key={active.id}
-            cwd={active.workspaceRoot}
-            company={active.company}
-            mobile={isMobile}
-            onClose={() => setFilesFor(null)}
-          />
-        </Suspense>
-      )}
-      {target && active && routeProject === applicationProject(active.id) && (
-        <aside
-          hidden={!showChat}
-          className="fixed inset-0 z-30 flex min-h-0 min-w-0 flex-col border-l bg-background md:static md:z-auto md:w-[44%] md:min-w-96"
-        >
-          <div className="flex items-center gap-1 border-b p-2">
-            <span className="min-w-0 flex-1 truncate px-2 text-sm font-medium">
-              {gt("AI assistant")}
-            </span>
-            {conversations.length > 0 && (
-              <Select
-                value={target.kind === "server" ? target.threadRef.threadId : null}
-                onValueChange={(value) => {
-                  if (value)
-                    void navigate({ to: "/threads/$threadId", params: { threadId: value } });
-                }}
-              >
-                <SelectTrigger variant="ghost" aria-label={gt("History")}>
-                  {gt("History")}
-                </SelectTrigger>
-                <SelectPopup>
-                  {conversations.map((thread) => (
-                    <SelectItem key={thread.id} value={thread.id}>
-                      {thread.title}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            )}
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={gt("New chat")}
-              disabled={busy || target.kind === "draft"}
-              onClick={() => void chat(active, true)}
-            >
-              <PlusIcon />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={gt("Minimize")}
-              onClick={() => setCollapsed(true)}
-            >
-              <MinusIcon />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={gt("Close")}
-              disabled={busy}
-              onClick={() => void closeChat()}
-            >
-              <XIcon />
-            </Button>
-          </div>
-          <div className="flex min-h-0 flex-1 overflow-hidden">
-            <ThreadRouteView target={target} background={background || !showChat} />
-          </div>
-        </aside>
+          <ThreadRouteView target={target} background={background} />
+        </ApplicationPanel>
+      ) : (
+        overview
       )}
     </div>
   );
