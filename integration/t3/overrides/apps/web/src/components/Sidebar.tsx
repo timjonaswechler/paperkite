@@ -1,3 +1,4 @@
+import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
 import type { ServerConfig } from "@t3tools/contracts/single-server";
 import { type ThreadShell } from "@t3tools/client-runtime/single-server/state/models";
 import type { SidebarThreadSummary } from "../types";
@@ -745,7 +746,9 @@ function useSidebarLookups() {
   const projects = useProjects();
   const serverConfig = useServerConfig();
   const providerEntries = useAtomValue(sidebarProviderEntriesAtom);
-  const projectGroups = useSidebarProjectGroups();
+  const projectGroups = useSidebarProjectGroups().filter((group) =>
+    group.memberProjectRefs.some((ref) => !isApplicationProject(ref.projectId)),
+  );
   const projectByKey = new Map(projects.map((project) => [`${project.id}`, project] as const));
   const projectDisplayNameByKey = new Map(
     projectGroups.flatMap((group) =>
@@ -964,7 +967,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             project.memberProjectRefs.map((projectRef) => `${projectRef.projectId}`),
           ),
         );
-  const threads = useQuietThreadShells();
+  const threads = useQuietThreadShells().filter(
+    (thread) => !isApplicationProject(thread.projectId),
+  );
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1019,7 +1024,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Pinning from a row keeps rows in place while the menu is open.
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  // Apply the same boundary to paged, older conversations and their counts.
+  const scopedProjectKeys =
+    (revealWidensScope ? null : chosenScopeProjectKeys) ??
+    (projects.some((project) => isApplicationProject(project.id))
+      ? new Set(
+          projects
+            .filter((project) => !isApplicationProject(project.id))
+            .map((project) => String(project.id)),
+        )
+      : null);
   const threadSearch = useThreadSearch(
     threadSearchQuery,
     scopedProjectGroups.length === 0
@@ -1032,7 +1046,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const visibleDraftSessionCount = useComposerDraftStore((store) => {
     let count = 0;
     for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
-      if (session.promotedTo != null) {
+      if (session.promotedTo != null || isApplicationProject(session.projectId)) {
         continue;
       }
       if (!composerDraftHasUserContent(store.draftsByThreadKey[draftKey])) {

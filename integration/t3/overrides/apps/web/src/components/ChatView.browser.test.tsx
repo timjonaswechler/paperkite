@@ -3,6 +3,7 @@ import { projectRef, threadRef } from "@t3tools/client-runtime/single-server/ref
 import type { CDPSession } from "vite-plus/test/browser-playwright";
 import * as Schema from "effect/Schema";
 import {
+  ProjectId,
   ComposerContextId,
   CheckpointId,
   CheckpointScopeId,
@@ -33,7 +34,11 @@ import { AppRoot } from "~/AppRoot";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
-import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import {
+  DraftId,
+  subscribeDraftThreadPromotion,
+  useComposerDraftStore,
+} from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import stylesheet from "~/index.css?inline";
 import { COMPOSER_CONTEXT_CLIPBOARD_MIME } from "@t3tools/shared/single-server/composerContextClipboard";
@@ -42,7 +47,7 @@ import { usePromptStashStore } from "~/promptStashStore";
 import { selectSelectedRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { threadDetails } from "~/state/threads";
+import { threadDetails, threadShells } from "~/state/threads";
 import {
   PROJECT_ID,
   answerAssetUrls,
@@ -1269,4 +1274,64 @@ it("opening Settings without a page event closes the composer model picker and p
   await act(() => router.navigate({ to: "/settings" }));
   await expect.element(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
   await expect.element(permissions).not.toBeInTheDocument();
+});
+
+it("keeps the first application send in its tab through draft promotion", async () => {
+  using _style = await installStyles();
+  const id = "913b122e-5d1b-4258-afbc-20a3652d811c";
+  const projectId = ProjectId.make("application-" + id);
+  const thread = { ...threadWithHistory("application-send", 1), projectId };
+  await using server = installFakeServer([], {
+    extraProjects: [{ id: projectId, title: "Old title" }],
+    applications: [
+      {
+        id,
+        company: "Nordlicht",
+        position: "Design",
+        revision: 1,
+        posting: "Test",
+        status: "draft",
+        deadline: "",
+        notes: "",
+        contact: "",
+        workspaceRoot: "/workspace/application",
+      },
+    ],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  // AppRoot alone does not install the application startup subscriptions.
+  using _promotion = {
+    [Symbol.dispose]: subscribeDraftThreadPromotion({
+      registry: appAtomRegistry,
+      threadShellAtom: threadShells.quietThreadShellAtom,
+      threadRefsAtom: threadShells.threadRefsAtom,
+    }),
+  };
+  const draftId = DraftId.make("draft-application-send");
+  const drafts = useComposerDraftStore.getState();
+  drafts.setProjectDraftThreadId(projectRef(projectId), draftId, { threadId: thread.id });
+  drafts.setPrompt(draftId, "application-send: question 0");
+  useRightPanelStore.getState().open(threadRef(thread.id), "assistant");
+  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, () => server.launch(thread));
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toHaveTextContent("application-send: question 0");
+  await expect.element(page.getByRole("button", { name: /GPT-5\.4/ })).toBeVisible();
+  expect(document.querySelector('[data-testid="sidebar-draft-row"]')).toBeNull();
+  await expect.element(page.getByText("Context from", { exact: true })).toBeVisible();
+  await editor.click();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/threads/" + thread.id), {
+    timeout: 4000,
+  });
+  await expect.element(editor).toBeVisible();
+  await expect
+    .element(page.getByText("Nordlicht · Design", { exact: false }).first())
+    .toBeVisible();
+  expect(document.querySelector('[data-sidebar-row="application-send"]')).toBeNull();
 });

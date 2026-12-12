@@ -18,7 +18,9 @@ export const Application = Schema.Struct({
   workspaceRoot: Schema.String,
 });
 export type Application = typeof Application.Type;
-export const applicationProject = (id: string) => "application-" + id;
+const applicationPrefix = "application-";
+export const applicationProject = (id: string) => applicationPrefix + id;
+export const isApplicationProject = (id: string) => id.startsWith(applicationPrefix);
 
 export const PostingRequest = Schema.Struct({
   url: Schema.String.check(Schema.isMaxLength(4096)),

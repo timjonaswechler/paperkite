@@ -1,3 +1,6 @@
+import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
+import { BriefcaseBusinessIcon } from "lucide-react";
+import { TimelineSystemDivider } from "./chat/TimelineSystemDivider";
 import { useContext } from "react";
 import { ApplicationPanel } from "~/paperkite/ApplicationPanel";
 import { useDocumentComparisonStore } from "~/paperkite/DocumentComparisonStore";
@@ -1076,7 +1079,8 @@ export default function ChatView(props: ChatViewProps) {
   const [threadPanelPopoverHandle] = useState(PopoverCreateHandle);
   const [chatCanvasStore] = useState(createChatCanvasStore);
   const activeThreadProjectId = activeThread?.projectId;
-  const applicationChat = activeThreadProjectId?.startsWith("application-") === true;
+  const applicationChat =
+    activeThreadProjectId !== undefined && isApplicationProject(activeThreadProjectId);
   const activeProjectRef =
     activeThreadProjectId !== undefined ? makeProjectRef(activeThreadProjectId) : null;
   const activeProject = useProject(activeProjectRef);
@@ -2720,6 +2724,16 @@ export default function ChatView(props: ChatViewProps) {
   const chatColumn =
     workspace && renderedRightPanelSurface?.kind !== "assistant" ? null : (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {application && applicationChat ? (
+          <TimelineSystemDivider
+            label={gt("Context from", {
+              $context: "divider label; the parent thread title follows as a link",
+            })}
+            detail={application.contextTitle}
+            icon={BriefcaseBusinessIcon}
+            wrapDetail
+          />
+        ) : null}
         {embedded || applicationChat ? null : (
           <header
             ref={threadPanelPopoverAnchorRef}

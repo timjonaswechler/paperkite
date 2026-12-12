@@ -1,3 +1,4 @@
+import type { Application } from "@t3tools/contracts/single-server/applications";
 // Product browser fixture at the descriptor/fetch and RpcSessionFactory boundaries.
 // Each installation owns its config, revisions, RPC gates and subscription queues.
 import { AuthEnvironmentMaintainScope } from "@t3tools/contracts";
@@ -226,6 +227,7 @@ function run(
 }
 
 export interface FakeThread {
+  readonly projectId?: ProjectId;
   /** Makes this a side chat of that thread. */
   readonly sideChatOf?: ThreadId;
   /** Makes this a subagent the provider started under that thread, which takes no messages. */
@@ -320,7 +322,7 @@ export function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
   const modelSelection = thread.modelSelection ?? MODEL;
   return {
     id: thread.id,
-    projectId: PROJECT_ID,
+    projectId: thread.projectId ?? PROJECT_ID,
     title: thread.title,
     providerInstanceId: modelSelection.instanceId,
     modelSelection,
@@ -431,6 +433,7 @@ export type ThreadEventInput = {
   [T in ThreadEvent["type"]]: Pick<Extract<ThreadEvent, { readonly type: T }>, "type" | "payload">;
 }[ThreadEvent["type"]];
 export interface FakeServerOptions {
+  readonly applications?: readonly Application[];
   readonly acceptCommands?: boolean;
   readonly serverBrowser?: boolean;
   readonly extraProjects?: ReadonlyArray<Pick<OrchestrationProjectShell, "id" | "title">>;
@@ -470,6 +473,29 @@ class FakeServer implements AsyncDisposable {
   sequence = 1;
   disposed = false;
 
+  launch(thread: FakeThread) {
+    this.threads = [...this.threads, thread];
+    const sequence = ++this.sequence;
+    return Effect.forEach(
+      this.shellSubscribers,
+      (queue) =>
+        Queue.offer(queue, {
+          kind: "thread.updated",
+          sequence,
+          location: "active",
+          thread: shellOf(thread),
+        }),
+      { discard: true },
+    ).pipe(
+      Effect.as({
+        threadId: thread.id,
+        projection: projectionOf(thread),
+        resumed: false,
+        sequence,
+      }),
+    );
+  }
+
   constructor(
     fixtures: ReadonlyArray<FakeThread>,
     readonly options: FakeServerOptions,
@@ -485,6 +511,8 @@ class FakeServer implements AsyncDisposable {
         throw new Error(`Unexpected external test request: ${url.origin}`);
       if (url.origin === window.location.origin) {
         this.httpRequests.push(url.pathname);
+        if (url.pathname === "/api/paperkite/applications" && options.applications)
+          return json(options.applications);
         if (url.pathname === "/.well-known/t3/environment")
           return json(encodeServerInfo(this.config.environment));
         // Real snapshot loaders exercise their documented RPC fallback. No auth/catalog endpoint exists.

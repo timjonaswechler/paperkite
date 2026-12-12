@@ -5,6 +5,7 @@ import {
   ApplicationInput,
   PostingResult,
   applicationProject,
+  isApplicationProject,
 } from "@t3tools/contracts/single-server/applications";
 import { useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
@@ -111,7 +112,12 @@ export function ApplicationWorkspace({
   const openDraft = useNewThreadHandler();
   const ready = useServerShellBootstrapped();
   const threads = useVisibleThreadShells();
-  const shell = useQuietThreadShell(target?.kind === "server" ? target.threadRef : null);
+  // Promotion removes the draft before ThreadRouteView redirects to the server URL.
+  // Keep the route mounted through that handoff so its panel and composer survive.
+  const redirect = useComposerDraftStore((store) =>
+    target?.kind === "draft" ? store.getPromotedDraftRedirect(target.draftId) : null,
+  );
+  const shell = useQuietThreadShell(target?.kind === "server" ? target.threadRef : redirect);
   const draftProject = useComposerDraftStore((store) =>
     target?.kind === "draft" ? store.getDraftSession(target.draftId)?.projectId : undefined,
   );
@@ -333,7 +339,7 @@ export function ApplicationWorkspace({
       </ApplicationSidebar>
     </>
   );
-  if (target && routeProject && !routeProject.startsWith("application-")) {
+  if (target && routeProject && !isApplicationProject(routeProject)) {
     return (
       <>
         {navigation}
@@ -637,6 +643,7 @@ export function ApplicationWorkspace({
         <ApplicationPanel
           value={{
             overview,
+            contextTitle: active.company + " · " + active.position,
             takeRequest: () => {
               const request = panelRequest.current;
               panelRequest.current = null;

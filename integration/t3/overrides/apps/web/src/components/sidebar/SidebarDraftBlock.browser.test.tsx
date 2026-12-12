@@ -89,10 +89,10 @@ it("keeps draft previews current through edits, promotion and removal", async ()
   await expect.element(row).not.toBeInTheDocument();
 });
 
-it("lists application drafts only once they have content", async () => {
+it("keeps application drafts out of the thread list even with unsent content", async () => {
   const store = useComposerDraftStore.getState();
-  const draftId = DraftId.make("application-terminal-draft");
-  const thread = threadRef(ThreadId.make("application-terminal-thread"));
+  const draftId = DraftId.make("application-chat-draft");
+  const thread = threadRef(ThreadId.make("application-chat-thread"));
   using _draft = { [Symbol.dispose]: () => store.clearDraftThread(draftId) };
   store.setProjectDraftThreadId(projectRef(ProjectId.make("application-example")), draftId, {
     threadId: thread.threadId,
@@ -105,5 +105,5 @@ it("lists application drafts only once they have content", async () => {
   const row = screen.getByTestId("sidebar-draft-row");
   await expect.element(row).not.toBeInTheDocument();
   await act(() => store.setPrompt(draftId, "Review my CV"));
-  await expect.element(row).toHaveAccessibleName("Review my CV, Unsent draft");
+  await expect.element(row).not.toBeInTheDocument();
 });
