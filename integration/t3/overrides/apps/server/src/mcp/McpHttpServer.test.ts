@@ -1127,6 +1127,8 @@ it.effect("admits public operators and bound provider credentials without offeri
           dependencies: [McpInvocationContext.McpInvocationContext],
         }),
       );
+      const settingsContext = yield* Layer.build(ServerSettings.layerTest());
+      const settings = Context.get(settingsContext, ServerSettings.ServerSettingsService);
       const serverLayer = McpHttpServer.layerMcpTransport(
         McpHttpServer.toolkitRegistration(
           ProbeToolkit,
@@ -1140,7 +1142,7 @@ it.effect("admits public operators and bound provider credentials without offeri
           }),
         ),
       ).pipe(
-        Layer.provide(ServerSettings.layerTest()),
+        Layer.provide(Layer.succeedContext(settingsContext)),
         Layer.provide(
           Layer.mock(McpSessionRegistry.McpSessionRegistry)({
             resolve: (token) => Effect.succeed(token === providerToken ? providerScope : undefined),
@@ -1159,6 +1161,7 @@ it.effect("admits public operators and bound provider credentials without offeri
         Effect.withTracer(traced.tracer),
       );
       const httpClient = yield* HttpClient.HttpClient;
+      let publicSession: string | undefined;
       const call = (token: string | undefined) =>
         Effect.gen(function* () {
           const headers = {
@@ -1173,6 +1176,7 @@ it.effect("admits public operators and bound provider credentials without offeri
             ),
           });
           if (initialize.status !== 200) return initialize;
+          if (!token) publicSession = initialize.headers["mcp-session-id"];
           return yield* httpClient.post("/mcp", {
             headers: {
               ...headers,
@@ -1273,6 +1277,27 @@ it.effect("admits public operators and bound provider credentials without offeri
       ).toBe(403);
       expect((yield* foreignOrigin("POST", undefined, "null")).status).toBe(403);
       expect(seen).toHaveLength(2);
+
+      yield* settings.updateSettings({ publicMcpEnabled: false });
+      expect((yield* call(undefined)).status).toBe(403);
+      expect(publicSession).toBeDefined();
+      const existing = yield* httpClient.post("/mcp", {
+        headers: {
+          accept: "application/json, text/event-stream",
+          "mcp-session-id": publicSession!,
+          "mcp-protocol-version": "2025-06-18",
+        },
+        body: HttpBody.text(
+          `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"probe","arguments":{}}}`,
+          "application/json",
+        ),
+      });
+      expect(existing.status).toBe(403);
+      expect(seen).toHaveLength(2);
+      expect((yield* call(providerToken)).status).toBe(200);
+      expect((yield* call("deadProviderToken")).status).toBe(401);
+      yield* settings.updateSettings({ publicMcpEnabled: true });
+      expect((yield* call(undefined)).status).toBe(200);
     }),
   ).pipe(Effect.provide(layerHttpTest)),
 );

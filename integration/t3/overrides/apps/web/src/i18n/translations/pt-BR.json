@@ -7891,5 +7891,6 @@
   "60aa1b1bd2558b88": "{count}+ páginas",
   "59dff62c096fda75": "Pré-visualização limitada a 1.000 páginas.",
   "7809e823dd94cd27": "Alterações em arquivos",
-  "f93fa9ead81bd393": "Mostre as alterações empilhadas ou lado a lado."
+  "f93fa9ead81bd393": "Mostre as alterações empilhadas ou lado a lado.",
+  "9c3bbaa41e299e88": "Quando ativado, qualquer pessoa com acesso ao link MCP pode executar comandos e editar arquivos sem fazer login."
 }

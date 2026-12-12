@@ -7892,5 +7892,6 @@
   "60aa1b1bd2558b88": "{count}+ pages",
   "59dff62c096fda75": "Aperçu limité à 1 000 pages.",
   "7809e823dd94cd27": "Modifications de fichiers",
-  "f93fa9ead81bd393": "Afficher les modifications les unes sous les autres ou côte à côte."
+  "f93fa9ead81bd393": "Afficher les modifications les unes sous les autres ou côte à côte.",
+  "9c3bbaa41e299e88": "Si cette option est activée, toute personne ayant accès au lien MCP peut exécuter des commandes et modifier des fichiers sans se connecter."
 }

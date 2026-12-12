@@ -247,9 +247,11 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const runtimeModeCeiling = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
   const settingsFlags = serverSettings.getSettings.pipe(
     Effect.map((settings) => ({
+      publicMcpEnabled: settings.publicMcpEnabled,
       workflows: settings.workflowsEnabled,
     })),
     Effect.orElseSucceed(() => ({
+      publicMcpEnabled: false,
       workflows: false,
     })),
   );
@@ -262,6 +264,10 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
     const flags = yield* settingsFlags;
+    // Check each request, including calls on previously initialized MCP sessions.
+    if (invocation.client?.publicOperator && !flags.publicMcpEnabled) {
+      return HttpServerResponse.empty({ status: 403 });
+    }
     const { workflows } = flags;
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     return {

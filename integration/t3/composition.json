@@ -779,6 +779,13 @@
   ],
   "overrides": [
     {
+      "source": "integration/t3/overrides/packages/contracts/src/settings.ts",
+      "target": "packages/contracts/src/settings.ts",
+      "upstreamSha256": "63208549082f42cd09c18eb06c1502bb833aa39ff8fa1cab04aac1f3234e2c40",
+      "reason": "Persist the external MCP switch through the shared server settings schema and require access management for changes. Preserve existing operator access by default.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
       "source": "integration/t3/overrides/packages/client-runtime/src/state/projectRemoval.ts",
       "target": "packages/client-runtime/src/state/projectRemoval.ts",
       "upstreamSha256": "9ef7cae5980e5e888c0b5959517375f1bbeeb7330850f5edfa2714e1e2563690",

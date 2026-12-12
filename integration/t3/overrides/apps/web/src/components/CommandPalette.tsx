@@ -795,6 +795,9 @@ function OpenCommandPaletteDialog(props: {
       searchTerms: ["mcp", "another app", "connect"],
       title: gt("Use Paperkite in another app (MCP)"),
       icon: <LinkIcon className={ITEM_ICON_CLASS} />,
+      disabled:
+        currentServer?.connection.phase !== "connected" ||
+        currentServer.serverConfig?.settings.publicMcpEnabled !== true,
       run: async () => openUseInAnotherApp(),
     },
   ];

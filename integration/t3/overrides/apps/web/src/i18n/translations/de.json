@@ -7893,5 +7893,6 @@
   "60aa1b1bd2558b88": "{count}+ Seiten",
   "59dff62c096fda75": "Vorschau auf 1.000 Seiten begrenzt.",
   "7809e823dd94cd27": "Dateiänderungen",
-  "f93fa9ead81bd393": "Änderungen untereinander oder nebeneinander anzeigen."
+  "f93fa9ead81bd393": "Änderungen untereinander oder nebeneinander anzeigen.",
+  "9c3bbaa41e299e88": "Wenn aktiviert, kann jeder mit Zugriff auf den MCP-Link ohne Anmeldung Befehle ausführen und Dateien bearbeiten."
 }

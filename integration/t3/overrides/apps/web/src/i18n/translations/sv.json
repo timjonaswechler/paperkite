@@ -7895,5 +7895,6 @@
   "60aa1b1bd2558b88": "{count}+ sidor",
   "59dff62c096fda75": "Förhandsvisningen är begränsad till 1 000 sidor.",
   "7809e823dd94cd27": "Filändringar",
-  "f93fa9ead81bd393": "Visa ändringar under varandra eller sida vid sida."
+  "f93fa9ead81bd393": "Visa ändringar under varandra eller sida vid sida.",
+  "9c3bbaa41e299e88": "När detta är aktiverat kan alla som har åtkomst till MCP-länken köra kommandon och redigera filer utan att logga in."
 }

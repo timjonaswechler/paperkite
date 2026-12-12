@@ -2315,6 +2315,7 @@
   "52459fdbb736ddf2": "Recorded content is truncated.",
   "13905fc7a867e2ae": "Select a recorded file change to compare documents.",
   "708ce398a07306a4": "This server",
+  "9c3bbaa41e299e88": "When enabled, anyone who can reach the MCP link can run commands and edit files without signing in.",
   "90f46dbf8782cfde": "Connect",
   "9c5a2e144cefdf2f": "Read only",
   "12d03e02951725b0": "Read projects and threads. Cannot start, message or change anything.",
