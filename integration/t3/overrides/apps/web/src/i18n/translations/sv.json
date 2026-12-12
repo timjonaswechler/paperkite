@@ -1978,7 +1978,6 @@
   "b2332fb96c0a55fb": "Den snooze-tiden har passerat. Välj en annan tid.",
   "d07ed4990bbb5323": "Trådåtgärden är inte tillgänglig",
   "82e555245a78f961": "Den här anslutningen kan inte ändra en eller flera av de valda trådarna.",
-  "e54720cac68f2adb": "Alla projekt",
   "890241f6fe076db8": "Det gick inte att kopiera sökvägen",
   "4e6305459e784fea": "Det gick inte att kopiera tråd-ID",
   "5a79b7c910831c76": "Trådens titel får inte vara tom",
@@ -2010,10 +2009,8 @@
   "2d1c111e1b4ae0b0": "Ta bort tråden ”{title}”?",
   "c568ab8dad798ec5": "Det här rensar konversationshistoriken för den här tråden permanent.",
   "0fd1c746a0e38003": "Det gick inte att ta bort tråden",
-  "1c8fc3c4a42949ab": "Projekt: {projects}",
   "165511761be2855c": "Sök projekt",
   "a46a6467883575a4": "Sök projekt...",
-  "fdc0e086438a3045": "Projektinställningar för {project}",
   "4c1197b422538300": "Sökresultat för trådar",
   "792fd010fcd31023": "Kunde inte söka i trådmeddelanden",
   "c1ebd6fc41cec538": "Inga trådar hittades",
@@ -7885,5 +7882,8 @@
   "6f7a040ff9765c38": "De markerade cellerna kunde inte kopieras.",
   "628799e25f2ae9fd": "Blad",
   "60aa1b1bd2558b88": "{count}+ sidor",
-  "59dff62c096fda75": "Förhandsvisningen är begränsad till 1 000 sidor."
+  "59dff62c096fda75": "Förhandsvisningen är begränsad till 1 000 sidor.",
+  "817b98ccab9fecf7": "Alla ansökningar",
+  "d196f08f56ed5d27": "Sök ansökningar",
+  "5c8d181d1e9664f6": "Sök ansökningar…"
 }

@@ -14,7 +14,7 @@ import { useGT } from "gt-react";
 import { BriefcaseBusinessIcon, ClipboardPenLineIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useRef, useEffect, useState } from "react";
 import { ApplicationNavigation } from "./ApplicationNavigation";
-import { ApplicationSidebar } from "./ApplicationSidebar";
+import { ApplicationPicker, ApplicationSidebar } from "./ApplicationSidebar";
 import {
   SidebarGroup,
   SidebarMenu,
@@ -104,6 +104,7 @@ export function ApplicationWorkspace({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const panelRequest = useRef<PanelRequest | null>(null);
+  const [scopeId, setScopeId] = useState<string | null>(null);
   const [area, setArea] = useState("overview");
   const [request, setRequest] = useState(() => load);
   const createProject = useAtomCommand(projectCommands.create, { reportFailure: false });
@@ -211,7 +212,10 @@ export function ApplicationWorkspace({
       }
       setRecords((current) => [row, ...(current ?? []).filter((item) => item.id !== row.id)]);
       setEditing(null);
-      if (!record.revision) select(row.id);
+      if (!record.revision) {
+        setScopeId(null);
+        select(row.id);
+      }
     } catch {
       setError(gt("Could not save the application."));
     } finally {
@@ -258,57 +262,76 @@ export function ApplicationWorkspace({
       setBusy(false);
     }
   }
+  function addApplication() {
+    setError("");
+    setStep("position");
+    setPostingUrl("");
+    setImported(false);
+    setEditing(blank());
+    if (isMobile) setOpenMobile(false);
+    if (target) void navigate({ to: "/" });
+  }
+  const scope = active?.id === scopeId ? scopeId : null;
   const navigation = records && (
-    <ApplicationSidebar>
-      <SidebarGroup role="navigation" aria-label={gt("Applications")}>
-        <SidebarMenu>
-          {records.map((row) => (
-            <SidebarMenuItem key={row.id}>
-              <SidebarMenuButton
-                size="lg"
-                isActive={active?.id === row.id && editing?.revision !== 0}
-                aria-current={active?.id === row.id && editing?.revision !== 0 ? "page" : undefined}
-                disabled={busy || !!editing}
-                onClick={() => {
-                  if (isMobile) setOpenMobile(false);
-                  if (active?.id !== row.id || target) select(row.id);
-                }}
-              >
-                <BriefcaseBusinessIcon />
-                <span className="min-w-0">
-                  <span className="block truncate">{row.company}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {row.position}
-                  </span>
-                </span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          ))}
-        </SidebarMenu>
-        <div
-          className={`flex flex-col items-center gap-2 px-2 text-center text-xs text-muted-foreground/60 ${records.length === 0 ? "py-6" : "py-2"}`}
-        >
-          {records.length === 0 && <span>{gt("No applications yet")}</span>}
-          <button
-            type="button"
-            disabled={busy || !!editing}
-            onClick={() => {
-              setError("");
-              setStep("position");
-              setPostingUrl("");
-              setImported(false);
-              setEditing(blank());
-              if (isMobile) setOpenMobile(false);
-              if (target) void navigate({ to: "/" });
-            }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground disabled:cursor-default disabled:opacity-64"
+    <>
+      <ApplicationPicker
+        records={records}
+        disabled={busy || !!editing}
+        scope={scope}
+        onAdd={addApplication}
+        onScope={(id) => {
+          setScopeId(id);
+          if (id && id !== active?.id) select(id);
+          if (id && isMobile) setOpenMobile(false);
+        }}
+      />
+      <ApplicationSidebar>
+        <SidebarGroup role="navigation" aria-label={gt("Applications")}>
+          <SidebarMenu>
+            {records
+              .filter((row) => !scope || row.id === scope)
+              .map((row) => (
+                <SidebarMenuItem key={row.id}>
+                  <SidebarMenuButton
+                    size="lg"
+                    isActive={active?.id === row.id && editing?.revision !== 0}
+                    aria-current={
+                      active?.id === row.id && editing?.revision !== 0 ? "page" : undefined
+                    }
+                    disabled={busy || !!editing}
+                    onClick={() => {
+                      if (isMobile) setOpenMobile(false);
+                      if (active?.id !== row.id || target) select(row.id);
+                    }}
+                  >
+                    <BriefcaseBusinessIcon />
+                    <span className="min-w-0">
+                      <span className="block truncate">{row.company}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {row.position}
+                      </span>
+                    </span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+          </SidebarMenu>
+          <div
+            className={`flex flex-col items-center gap-2 px-2 text-center text-xs text-muted-foreground/60 ${records.length === 0 ? "py-6" : "py-2"}`}
           >
-            <PlusIcon className="-mx-0.5 size-3" />
-            {gt("Add application")}
-          </button>
-        </div>
-      </SidebarGroup>
-    </ApplicationSidebar>
+            {records.length === 0 && <span>{gt("No applications yet")}</span>}
+            <button
+              type="button"
+              disabled={busy || !!editing}
+              onClick={addApplication}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground disabled:cursor-default disabled:opacity-64"
+            >
+              <PlusIcon className="-mx-0.5 size-3" />
+              {gt("Add application")}
+            </button>
+          </div>
+        </SidebarGroup>
+      </ApplicationSidebar>
+    </>
   );
   if (target && routeProject && !routeProject.startsWith("application-")) {
     return (

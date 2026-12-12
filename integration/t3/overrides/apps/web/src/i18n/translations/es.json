@@ -1978,7 +1978,6 @@
   "b2332fb96c0a55fb": "Esa hora para posponer ya pasó. Elige otra.",
   "d07ed4990bbb5323": "Acción de hilo no disponible",
   "82e555245a78f961": "Esta conexión no puede cambiar uno o más de los hilos seleccionados.",
-  "e54720cac68f2adb": "Todos los proyectos",
   "890241f6fe076db8": "No se pudo copiar la ruta",
   "4e6305459e784fea": "No se pudo copiar el ID del hilo",
   "5a79b7c910831c76": "El título del hilo no puede estar vacío",
@@ -2010,10 +2009,8 @@
   "2d1c111e1b4ae0b0": "¿Eliminar el hilo \"{title}\"?",
   "c568ab8dad798ec5": "Esto borra de forma permanente el historial de conversación de este hilo.",
   "0fd1c746a0e38003": "No se pudo eliminar el hilo",
-  "1c8fc3c4a42949ab": "Proyectos: {projects}",
   "165511761be2855c": "Buscar proyectos",
   "a46a6467883575a4": "Buscar proyectos...",
-  "fdc0e086438a3045": "Ajustes del proyecto {project}",
   "4c1197b422538300": "Resultados de búsqueda de hilos",
   "792fd010fcd31023": "No se pudo buscar en los mensajes de los hilos",
   "c1ebd6fc41cec538": "No se encontraron hilos",
@@ -7881,5 +7878,8 @@
   "6f7a040ff9765c38": "No se pudieron copiar las celdas seleccionadas.",
   "628799e25f2ae9fd": "Hojas",
   "60aa1b1bd2558b88": "Más de {count} páginas",
-  "59dff62c096fda75": "La vista previa se limita a 1000 páginas."
+  "59dff62c096fda75": "La vista previa se limita a 1000 páginas.",
+  "817b98ccab9fecf7": "Todas las candidaturas",
+  "d196f08f56ed5d27": "Buscar candidaturas",
+  "5c8d181d1e9664f6": "Buscar candidaturas…"
 }

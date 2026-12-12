@@ -1978,7 +1978,6 @@
   "b2332fb96c0a55fb": "Cette heure de report est passée. Choisissez-en une autre.",
   "d07ed4990bbb5323": "Action sur le fil indisponible",
   "82e555245a78f961": "Cette connexion ne peut pas modifier un ou plusieurs des fils sélectionnés.",
-  "e54720cac68f2adb": "Tous les projets",
   "890241f6fe076db8": "Échec de la copie du chemin",
   "4e6305459e784fea": "Échec de la copie de l’ID du fil",
   "5a79b7c910831c76": "Le titre du fil ne peut pas être vide",
@@ -2010,10 +2009,8 @@
   "2d1c111e1b4ae0b0": "Supprimer le fil « {title} » ?",
   "c568ab8dad798ec5": "Cela efface définitivement l’historique de conversation de ce fil.",
   "0fd1c746a0e38003": "Échec de la suppression du fil",
-  "1c8fc3c4a42949ab": "Projets : {projects}",
   "165511761be2855c": "Rechercher des projets",
   "a46a6467883575a4": "Rechercher des projets...",
-  "fdc0e086438a3045": "Paramètres du projet {project}",
   "4c1197b422538300": "Résultats de la recherche de fils",
   "792fd010fcd31023": "Impossible de rechercher dans les messages des fils",
   "c1ebd6fc41cec538": "Aucun fil trouvé",
@@ -7882,5 +7879,8 @@
   "6f7a040ff9765c38": "Les cellules sélectionnées n’ont pas pu être copiées.",
   "628799e25f2ae9fd": "Feuilles",
   "60aa1b1bd2558b88": "{count}+ pages",
-  "59dff62c096fda75": "Aperçu limité à 1 000 pages."
+  "59dff62c096fda75": "Aperçu limité à 1 000 pages.",
+  "817b98ccab9fecf7": "Toutes les candidatures",
+  "d196f08f56ed5d27": "Rechercher des candidatures",
+  "5c8d181d1e9664f6": "Rechercher des candidatures…"
 }

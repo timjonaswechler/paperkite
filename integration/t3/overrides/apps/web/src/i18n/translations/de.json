@@ -1978,7 +1978,6 @@
   "b2332fb96c0a55fb": "Dieser Zeitpunkt ist bereits vorbei. Wähle einen anderen.",
   "d07ed4990bbb5323": "Thread-Aktion nicht verfügbar",
   "82e555245a78f961": "Diese Verbindung kann einen oder mehrere der ausgewählten Threads nicht ändern.",
-  "e54720cac68f2adb": "Alle Projekte",
   "890241f6fe076db8": "Pfad konnte nicht kopiert werden",
   "4e6305459e784fea": "Thread-ID konnte nicht kopiert werden",
   "5a79b7c910831c76": "Der Thread-Titel darf nicht leer sein",
@@ -2010,10 +2009,8 @@
   "2d1c111e1b4ae0b0": "Thread „{title}“ löschen?",
   "c568ab8dad798ec5": "Dadurch wird der Gesprächsverlauf dieses Threads dauerhaft gelöscht.",
   "0fd1c746a0e38003": "Thread konnte nicht gelöscht werden",
-  "1c8fc3c4a42949ab": "Projekte: {projects}",
   "165511761be2855c": "Projekte durchsuchen",
   "a46a6467883575a4": "Projekte durchsuchen...",
-  "fdc0e086438a3045": "Projekteinstellungen für {project}",
   "4c1197b422538300": "Suchergebnisse für Threads",
   "792fd010fcd31023": "Thread-Nachrichten konnten nicht durchsucht werden",
   "c1ebd6fc41cec538": "Keine Threads gefunden",
@@ -7883,5 +7880,8 @@
   "6f7a040ff9765c38": "Die ausgewählten Zellen konnten nicht kopiert werden.",
   "628799e25f2ae9fd": "Tabellenblätter",
   "60aa1b1bd2558b88": "{count}+ Seiten",
-  "59dff62c096fda75": "Vorschau auf 1.000 Seiten begrenzt."
+  "59dff62c096fda75": "Vorschau auf 1.000 Seiten begrenzt.",
+  "817b98ccab9fecf7": "Alle Bewerbungen",
+  "d196f08f56ed5d27": "Bewerbungen durchsuchen",
+  "5c8d181d1e9664f6": "Bewerbungen durchsuchen…"
 }

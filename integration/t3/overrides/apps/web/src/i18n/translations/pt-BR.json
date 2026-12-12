@@ -1978,7 +1978,6 @@
   "b2332fb96c0a55fb": "Esse horário já passou. Escolha outro horário.",
   "d07ed4990bbb5323": "Ação de thread indisponível",
   "82e555245a78f961": "Esta conexão não pode alterar uma ou mais das threads selecionadas.",
-  "e54720cac68f2adb": "Todos os projetos",
   "890241f6fe076db8": "Falha ao copiar o caminho",
   "4e6305459e784fea": "Falha ao copiar o ID da thread",
   "5a79b7c910831c76": "O título da thread não pode ficar vazio",
@@ -2010,10 +2009,8 @@
   "2d1c111e1b4ae0b0": "Excluir a thread \"{title}\"?",
   "c568ab8dad798ec5": "Isso apaga permanentemente o histórico de conversa desta thread.",
   "0fd1c746a0e38003": "Falha ao excluir a thread",
-  "1c8fc3c4a42949ab": "Projetos: {projects}",
   "165511761be2855c": "Pesquisar projetos",
   "a46a6467883575a4": "Pesquisar projetos...",
-  "fdc0e086438a3045": "Configurações do projeto {project}",
   "4c1197b422538300": "Resultados da pesquisa de threads",
   "792fd010fcd31023": "Não foi possível pesquisar nas mensagens das threads",
   "c1ebd6fc41cec538": "Nenhuma thread encontrada",
@@ -7881,5 +7878,8 @@
   "6f7a040ff9765c38": "Não foi possível copiar as células selecionadas.",
   "628799e25f2ae9fd": "Planilhas",
   "60aa1b1bd2558b88": "{count}+ páginas",
-  "59dff62c096fda75": "Pré-visualização limitada a 1.000 páginas."
+  "59dff62c096fda75": "Pré-visualização limitada a 1.000 páginas.",
+  "817b98ccab9fecf7": "Todas as candidaturas",
+  "d196f08f56ed5d27": "Pesquisar candidaturas",
+  "5c8d181d1e9664f6": "Pesquisar candidaturas…"
 }
