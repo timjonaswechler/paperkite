@@ -292,11 +292,11 @@ export function TemplateImport({
     setSaved("");
     const ext = file.name.split(".").pop()?.toLowerCase();
     if (
-      (ext !== "docx" && ext !== "tex") ||
+      (ext !== "docx" && ext !== "odt" && ext !== "tex") ||
       !file.size ||
       file.size > (ext === "tex" ? 300000 : 5242880)
     ) {
-      setError(gt("Choose a DOCX up to 5 MB or a UTF-8 TEX file up to 300 KB."));
+      setError(gt("Choose a DOCX or ODT file up to 5 MiB, or a UTF-8 TEX file up to 300 KB."));
       return;
     }
     setReading(true);
@@ -320,7 +320,7 @@ export function TemplateImport({
         type="file"
         ref={input}
         hidden
-        accept=".docx,.tex"
+        accept=".docx,.odt,.tex"
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
@@ -374,7 +374,7 @@ export function DocumentSetup() {
       <h2 className="font-medium">{gt("Document templates (optional)")}</h2>
       <p className="text-sm text-muted-foreground">
         {gt(
-          "Import a Word or LaTeX file now or later in an application. Original files, templates and profile details are shared with everyone who has server access.",
+          "Import a Word, LibreOffice or LaTeX file now or later in an application. Original files, templates and profile details are shared with everyone who has server access.",
         )}
       </p>
       <div className="flex flex-wrap gap-2">

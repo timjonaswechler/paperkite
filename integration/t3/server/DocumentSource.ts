@@ -3,6 +3,7 @@ import { editsFor, type Edit } from "@paperkite/core/Documents";
 import JSZip from "jszip";
 import { SaxesParser } from "saxes";
 import * as Yauzl from "yauzl";
+import { isOdtPart, odtMime, odtParagraphs, odtWhitespace } from "./OpenDocument.ts";
 
 type Span = { start: number; end: number; text: string };
 const utf8 = new TextDecoder("utf-8", { fatal: true });
@@ -122,7 +123,7 @@ function wordParagraphs(xml: string) {
   return paragraphs;
 }
 
-function replaceRuns(runs: Span[], edits: Edit[]) {
+function replaceRuns(runs: Span[], edits: Edit[], odt: boolean) {
   const changes: Edit[] = [];
   let offset = 0;
   for (const run of runs) {
@@ -135,11 +136,13 @@ function replaceRuns(runs: Span[], edits: Edit[]) {
         value: e.start >= offset ? e.value : "",
       }));
     if (local.length) {
-      const value = splice(run.text, local)
+      const escaped = splice(run.text, local)
         .replaceAll("&", "&amp;")
         .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replace(/\r?\n/g, '</w:t><w:br/><w:t xml:space="preserve">');
+        .replaceAll(">", "&gt;");
+      const value = odt
+        ? odtWhitespace(escaped)
+        : escaped.replace(/\r?\n/g, '</w:t><w:br/><w:t xml:space="preserve">');
       changes.push({ start: run.start, end: run.end, value });
     }
     offset = limit;
@@ -147,13 +150,16 @@ function replaceRuns(runs: Span[], edits: Edit[]) {
   return changes;
 }
 
-async function word(bytes: Buffer) {
+async function office(bytes: Buffer, format: "docx" | "odt") {
+  const odt = format === "odt";
   const zip = await Yauzl.fromBufferPromise(bytes, {
     lazyEntries: true,
     strictFileNames: true,
     validateEntrySizes: true,
   });
   const files = new JSZip();
+  // OpenDocument readers expect the first entry to be the uncompressed media type.
+  if (odt) files.file("mimetype", odtMime, { compression: "STORE" });
   const names = new Set<string>();
   const paragraphs: Span[][] = [];
   const stories: { name: string; xml: string; start: number; end: number }[] = [];
@@ -164,6 +170,7 @@ async function word(bytes: Buffer) {
     for await (const entry of zip.eachEntry()) {
       const name = entry.fileName;
       if (name.endsWith("/")) continue;
+      if (odt && !isOdtPart(name)) throw new Error("Unsupported ODT part");
       total += entry.uncompressedSize;
       if (
         total > 24 * 1024 * 1024 ||
@@ -181,7 +188,11 @@ async function word(bytes: Buffer) {
       const buffers: Buffer[] = [];
       for await (const chunk of stream) buffers.push(chunk);
       const data = Buffer.concat(buffers);
-      if (/\.(?:xml|rels)$/i.test(name)) {
+      if (odt && name === "mimetype") {
+        documentType = data.equals(Buffer.from(odtMime));
+        continue;
+      }
+      if ((odt && name === "manifest.rdf") || /\.(?:xml|rels)$/i.test(name)) {
         const xml = utf8.decode(data);
         if (
           /<!DOCTYPE|<!ENTITY|macroEnabled|vbaProject|oleObject|altChunk|DDEAUTO|INCLUDETEXT/i.test(
@@ -193,10 +204,11 @@ async function word(bytes: Buffer) {
           documentType = xml.includes(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
           );
-        if (/^word\/(?:document|header\d+|footer\d+)\.xml$/.test(name)) {
+        if (odt || /^word\/(?:document|header\d+|footer\d+)\.xml$/.test(name)) {
           const start = paragraphs.length;
-          for (const paragraph of wordParagraphs(xml)) paragraphs.push(paragraph);
-          stories.push({ name, xml, start, end: paragraphs.length });
+          const parsed = odt ? odtParagraphs(name, xml) : wordParagraphs(xml);
+          for (const paragraph of parsed) paragraphs.push(paragraph);
+          if (parsed.length) stories.push({ name, xml, start, end: paragraphs.length });
         }
       }
       files.file(name, data, { createFolders: false });
@@ -204,8 +216,12 @@ async function word(bytes: Buffer) {
   } finally {
     zip.close();
   }
-  if (!documentType || !stories.some((s) => s.name === "word/document.xml"))
-    throw new Error("Not DOCX");
+  if (
+    !documentType ||
+    !files.file(odt ? "content.xml" : "word/document.xml") ||
+    (odt && !files.file("META-INF/manifest.xml"))
+  )
+    throw new Error("Invalid office document");
   const segments = paragraphs.map((p) => p.map((run) => run.text).join(""));
   return {
     segments,
@@ -214,7 +230,7 @@ async function word(bytes: Buffer) {
         const changes: Edit[] = [];
         for (const [index, list] of edits)
           if (index >= story.start && index < story.end)
-            changes.push(...replaceRuns(paragraphs[index]!, list));
+            changes.push(...replaceRuns(paragraphs[index]!, list, odt));
         files.file(story.name, splice(story.xml, changes), { createFolders: false });
       }
       return files.generateAsync({ type: "uint8array" });
@@ -226,7 +242,7 @@ export async function readSource(original: Original) {
   const bytes = Buffer.from(original.data, "base64");
   if (bytes.length > 5242880 || bytes.toString("base64") !== original.data)
     throw new Error("Invalid input");
-  const source = original.format === "tex" ? tex(bytes) : await word(bytes);
+  const source = original.format === "tex" ? tex(bytes) : await office(bytes, original.format);
   const segments = source.segments;
   if (
     !segments.length ||

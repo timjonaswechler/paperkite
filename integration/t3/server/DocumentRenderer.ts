@@ -3,8 +3,12 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+const writer = (extension: "docx" | "odt") =>
+  `cat > input.${extension} && /usr/lib/libreoffice/program/soffice --headless --norestore --nodefault --nolockcheck -env:UserInstallation=file:///tmp/office --convert-to pdf --outdir /tmp input.${extension}`;
+
 const convert = {
-  docx: "cat > input.docx && /usr/lib/libreoffice/program/soffice --headless --norestore --nodefault --nolockcheck -env:UserInstallation=file:///tmp/office --convert-to pdf --outdir /tmp input.docx",
+  docx: writer("docx"),
+  odt: writer("odt"),
   tex: "cat > input.tex && pdflatex -no-shell-escape -halt-on-error -interaction=batchmode input.tex && pdflatex -no-shell-escape -halt-on-error -interaction=batchmode input.tex",
 };
 

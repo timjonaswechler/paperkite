@@ -53,7 +53,7 @@ export function useDocumentActions() {
       setError(
         {
           invalid: gt(
-            "Check the file and field assignments. Use a self-contained DOCX or UTF-8 TEX file without macros or embedded objects.",
+            "Check the file and field assignments. Use a self-contained DOCX, ODT or UTF-8 TEX file without macros or embedded objects.",
           ),
           conflict: gt("This document or profile changed in another window. Reload before saving."),
           renderer: gt(

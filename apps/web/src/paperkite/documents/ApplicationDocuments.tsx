@@ -270,7 +270,7 @@ function Editor({
             {templates.length
               ? gt("Select a template to create a separate version for this application.")
               : gt(
-                  "Import a Word or LaTeX document and mark the fields you want to reuse. The original, template and profile are shared on this server.",
+                  "Import a Word, LibreOffice or LaTeX document and mark the fields you want to reuse. The original, template and profile are shared on this server.",
                 )}
           </p>
         </div>

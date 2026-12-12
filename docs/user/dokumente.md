@@ -4,13 +4,19 @@ Du kannst bei der Einrichtung einen Lebenslauf und ein Anschreiben importieren. 
 
 ## Vorlage und Profil anlegen
 
-1. Wähle eine eigenständige Word-Datei im DOCX-Format bis 5 MiB oder eine UTF-8-kodierte LaTeX-Datei bis 300 kB. Prüfe die Vorschau und gib der Vorlage einen Namen.
+1. Wähle eine Word-Datei (`.docx`) oder eine LibreOffice-Writer-Datei (`.odt`) bis 5 MiB. Auch eine eigenständige LaTeX-Datei (`.tex`, UTF-8) bis 300 kB ist möglich. Prüfe die Vorschau und gib der Vorlage einen Namen.
 2. **Felder mit Codex erkennen** schickt den ausgelesenen Text zur Analyse an Codex. Dabei können Kosten entstehen. Wenn du das vermeiden möchtest, nutze **Alle Textstellen anzeigen** und das Plus neben einer Textstelle. Paperkite erkennt auch einfache Platzhalter wie `{{Firma}}` lokal.
 3. Bestimme für jedes Feld, welchen Text Paperkite ersetzen soll. Bei „Bewerbung bei Nordlicht GmbH“ kannst du beispielsweise nur „Nordlicht GmbH“ auswählen und dem Feld **Unternehmen** zuordnen. Der Wortlaut muss in dieser Textstelle genau einmal vorkommen. Für unabhängige Freitexte vergib unterschiedliche Feldnamen.
 4. Ordne jeder beruflichen Station die Quelle **Berufserfahrung** zu. So entsteht eine Liste. **Ausbildung** und **Kenntnisse** funktionieren genauso. Bei mehrteiligen Tabellen oder komplexen LaTeX-Befehlen prüfe die Zuordnung besonders sorgfältig.
 5. Prüfe das Profil. Schon vorhandene Angaben haben Vorrang. Ergänze fehlende Werte und ersetze noch leere Platzhalter durch deine Daten. **Vorlage und Profil speichern** übernimmt beides zusammen.
 
 Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die gespeicherten Angaben und Dokumente zugreifen. Auch das Original bleibt auf dem Server. Importiere nur Dateien, die du dort ablegen möchtest.
+
+## Vorlagen aus LibreOffice Writer
+
+Lade die ODT-Datei direkt hoch. Paperkite befüllt eine Kopie im selben Format und erstellt die PDF auf dem Server. Auf deinem Gerät brauchst du dafür kein LibreOffice. Wenn dein Name etwa im Briefkopf und in der Grußzeile vorkommt, ordne beide Stellen demselben Profilfeld zu.
+
+Verwende ein unverschlüsseltes Textdokument. Bilder kannst du zum Beispiel als PNG oder JPEG einbetten. Makros, eingebettete Objekte wie Tabellenkalkulationen, verknüpfte Bilder und signierte Dokumente werden beim Import abgewiesen. Speichere bei Bedarf eine separate Kopie ohne diese Bestandteile.
 
 ## Eine Fassung für eine Stelle erstellen
 
