@@ -184,9 +184,6 @@ function Editor({
           {gt("My profile")}
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {gt("Imports are saved on this server until you approve or delete them.")}
-      </p>
       {suggestion && draft && (
         <Dialog
           open
@@ -332,15 +329,13 @@ function Editor({
         <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-16 text-center">
           {busy ? <Spinner /> : <FileText className="size-8 text-muted-foreground" />}
           <h2 className="text-lg font-medium">{title}</h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-balance text-muted-foreground">
             {templates.length
-              ? gt("Select a template to create a separate version for this application.")
-              : gt(
-                  "Import a Word, LibreOffice or LaTeX document and mark the fields you want to reuse. The original, template and profile are shared on this server.",
-                )}{" "}
-            {gt(
-              "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
-            )}
+              ? gt("Choose a template for this application.")
+              : gt("Import a DOCX, ODT or TEX file, or a LaTeX project as a ZIP.")}
+          </p>
+          <p className="text-xs text-balance text-muted-foreground">
+            {gt("Anyone with server access can see imports and your profile.")}
           </p>
         </div>
       )}
