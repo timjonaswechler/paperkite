@@ -21,6 +21,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ApplicationNavigation } from "./ApplicationNavigation";
 import { ApplicationSidebar } from "./ApplicationSidebar";
 import {
   SidebarGroup,
@@ -358,8 +359,12 @@ export function ApplicationWorkspace({
     >
       {navigation}
       <main className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-        <div className="mx-auto max-w-3xl space-y-6 px-5 pt-14 pb-5 lg:px-9">
-          {error && (
+        <div
+          className={
+            active && !editing ? "h-full" : "mx-auto max-w-3xl space-y-6 px-5 pt-14 pb-5 lg:px-9"
+          }
+        >
+          {error && (editing || !active) && (
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
@@ -549,13 +554,13 @@ export function ApplicationWorkspace({
               </div>
             </form>
           ) : active ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm text-muted-foreground">{active.company}</p>
-                  <h2 className="text-2xl font-semibold wrap-anywhere">{active.position}</h2>
-                </div>
-                <div className="flex flex-wrap gap-2">
+            <ApplicationNavigation
+              key={active.id}
+              company={active.company}
+              position={active.position}
+              error={error}
+              actions={
+                <>
                   <Button
                     variant="outline"
                     disabled={busy}
@@ -573,8 +578,9 @@ export function ApplicationWorkspace({
                       {gt("AI assistant")}
                     </Button>
                   )}
-                </div>
-              </div>
+                </>
+              }
+            >
               <section className="space-y-3 rounded-xl border bg-card p-5 text-sm">
                 <h3 className="font-semibold">{gt("Overview")}</h3>
                 {[
@@ -599,7 +605,7 @@ export function ApplicationWorkspace({
                   </p>
                 </section>
               ))}
-            </>
+            </ApplicationNavigation>
           ) : (
             <div className="space-y-3 py-20 text-center">
               <h2 className="text-xl font-semibold">{gt("Applications")}</h2>
