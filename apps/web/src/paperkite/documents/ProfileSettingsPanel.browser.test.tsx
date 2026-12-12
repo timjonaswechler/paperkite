@@ -1,12 +1,16 @@
 import "~/index.css";
 import type { Library } from "@paperkite/contracts/documents";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { AppRouteModal, AppRouteModalClose } from "../../components/AppRouteModal";
 import { searchSettings } from "../../components/settings/settingsSearch";
 import { requestDocument } from "./documentApi";
 import { ProfileSettingsPanel } from "./ProfileSettingsPanel";
 
+vi.mock("../../components/chat/GlobalVoiceInputIndicator", () => ({
+  GlobalVoiceInputIndicator: () => null,
+}));
 vi.mock(import("./documentApi"), () => ({ requestDocument: vi.fn() }));
 
 it("edits imported profile entries without an application and preserves a newer revision", async () => {
@@ -52,5 +56,56 @@ it("edits imported profile entries without an application and preserves a newer 
   await expect.element(page.getByRole("alert")).toBeVisible();
   await expect.element(work).toHaveValue("Local edit");
   await button("Reload").click();
+  await button("Keep editing").click();
+  await expect.element(work).toHaveValue("Local edit");
+  await button("Reload").click();
+  await button("Discard changes").click();
   await expect.element(work).toHaveValue("Newer");
 });
+
+it.each(["save", "discard"])(
+  "guards the settings modal and completes navigation after %s",
+  async (action) => {
+    await page.viewport(1280, 900);
+    using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
+      if (body.action === "imports") return { type: "imports", items: [] };
+      if (body.action === "library")
+        return {
+          type: "library",
+          library: { profile: { revision: 0, fields: [] }, templates: [], document: null },
+        };
+      return { type: "saved" };
+    });
+    await using screen = await render(
+      <AppRouteModal label="Settings">
+        <AppRouteModalClose />
+        <ProfileSettingsPanel />
+      </AppRouteModal>,
+      { router: "/settings/profile" },
+    );
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const name = page.getByRole("textbox", { name: "Full name" });
+    await name.fill("Alex Example");
+    await button("Close").click();
+    const warning = page.getByRole("alertdialog");
+    await expect.element(warning).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(warning).not.toBeInTheDocument();
+    await expect.element(name).toHaveValue("Alex Example");
+    const router = screen.router!;
+    void router.navigate({ to: "/settings/general" });
+    await button("Keep editing").click();
+    await expect.element(warning).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/settings/profile");
+    await expect.element(name).toHaveValue("Alex Example");
+    if (action === "save") {
+      await button("Save profile").click();
+      await expect.element(button("Save profile")).toBeDisabled();
+    }
+    await userEvent.keyboard("{Escape}");
+    if (action === "discard") await button("Discard changes").click();
+    await expect.element(page.getByRole("dialog", { name: "Settings" })).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    await expect.element(warning).not.toBeInTheDocument();
+  },
+);

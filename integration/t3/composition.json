@@ -9221,6 +9221,13 @@
       "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions."
     },
     {
+      "source": "integration/t3/overrides/apps/web/src/components/AppRouteModal.tsx",
+      "target": "apps/web/src/components/AppRouteModal.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e01a5516f24610d45254081f7b1a884bd201c3d9bd494d78a8f388c31d4150de",
+      "reason": "Let a settings form guard dismissal before the modal unmounts its draft. Router blockers alone run after the closing animation."
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/components/AppSidebarLayout.tsx",
       "target": "apps/web/src/components/AppSidebarLayout.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",

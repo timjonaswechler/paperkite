@@ -1,6 +1,7 @@
 import type { Library } from "@paperkite/contracts/documents";
 import { useGT } from "gt-react";
 import { useState } from "react";
+import { useAppRouteModalCloseGuard } from "../../components/AppRouteModal";
 import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
@@ -12,6 +13,7 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
   const gt = useGT();
   const [profile, setProfile] = useState(initial);
   const form = useProfileForm(profile);
+  useAppRouteModalCloseGuard(form.requestLeave);
   const { busy, dirty, error, labels } = form;
   const save = async () => {
     const fields = await form.save();
@@ -59,7 +61,12 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
           </p>
         )}
         {error ? (
-          <Button size="sm" variant="outline" disabled={busy} onClick={reload}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => form.requestLeave(reload)}
+          >
             {gt("Reload")}
           </Button>
         ) : dirty ? (
@@ -72,6 +79,7 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
           {gt("Save profile")}
         </Button>
       </div>
+      {form.confirmation}
     </>
   );
 }

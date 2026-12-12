@@ -1,6 +1,6 @@
 import "~/index.css";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { SidebarProvider } from "../../components/ui/sidebar";
 import { ProfileEditor } from "./ProfileEditor";
@@ -18,16 +18,24 @@ vi.mock(import("./Controls"), async (original) => ({
 it("keeps edits across profile sections without adding unused fields to the profile", async () => {
   await page.viewport(1280, 900);
   const onSave = vi.fn();
+  const onClose = vi.fn();
   const work = { key: "experience", label: "Position", entries: ["Studio"] };
   await using _screen = await render(
     <SidebarProvider>
-      <ProfileEditor profile={{ revision: 1, fields: [work] }} onSave={onSave} onClose={vi.fn()} />
+      <ProfileEditor profile={{ revision: 1, fields: [work] }} onSave={onSave} onClose={onClose} />
     </SidebarProvider>,
   );
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const name = page.getByRole("textbox", { name: "Full name" });
   await expect.element(button("Save profile")).toBeDisabled();
   await name.fill("Alex Example");
+  await userEvent.keyboard("{Escape}");
+  const warning = page.getByRole("alertdialog");
+  await expect.element(warning).toBeVisible();
+  await button("Keep editing").click();
+  await expect.element(warning).not.toBeInTheDocument();
+  expect(onClose).not.toHaveBeenCalled();
+  await expect.element(name).toHaveValue("Alex Example");
   await button("Skills").click();
   await button("Add entry").click();
   const entry = page.getByRole("textbox", { name: "Skills 1" });
@@ -83,4 +91,19 @@ it("moves and clears background notes with their own entry even when two labels 
       ],
     },
   ]);
+});
+
+it("only discards a profile draft when leaving is confirmed", async () => {
+  const onClose = vi.fn();
+  const onSave = vi.fn();
+  await using _screen = await render(
+    <SidebarProvider>
+      <ProfileEditor profile={{ revision: 0, fields: [] }} onClose={onClose} onSave={onSave} />
+    </SidebarProvider>,
+  );
+  await page.getByRole("textbox", { name: "Full name" }).fill("Alex Example");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(onSave).not.toHaveBeenCalled();
 });

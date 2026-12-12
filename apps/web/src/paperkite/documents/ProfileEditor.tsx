@@ -1,5 +1,6 @@
 import type { ProfileField, ProfileEntry, Library } from "@paperkite/contracts/documents";
 import { entryText } from "@paperkite/core/Documents";
+import { useBlocker } from "@tanstack/react-router";
 import * as Equal from "effect/Equal";
 import { useGT } from "gt-react";
 import {
@@ -15,6 +16,14 @@ import {
 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../components/ui/collapsible";
 import {
@@ -281,6 +290,57 @@ function ProfileEntries({
   );
 }
 
+function useProfileLeave(dirty: boolean, busy: boolean, resetDraft: () => void) {
+  const gt = useGT();
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  const route = useBlocker({
+    disabled: !dirty,
+    enableBeforeUnload: true,
+    withResolver: true,
+    // A settings search result can jump to another section of this same form.
+    shouldBlockFn: ({ current, next }) =>
+      current.pathname !== next.pathname || !Equal.equals(current.search, next.search),
+  });
+  const requestLeave = (leave: () => void) => {
+    if (busy) return;
+    if (dirty) setPending(() => leave);
+    else leave();
+  };
+  const resolve = (discard: boolean) => {
+    setPending(null);
+    // The settings modal navigates after its closing animation, while the
+    // form's router blocker can still be mounted. Release it on confirmation.
+    if (discard) resetDraft();
+    if (route.status === "blocked") {
+      if (discard) route.proceed();
+      else route.reset();
+    } else if (discard) pending?.();
+  };
+  const confirmation = (
+    <AlertDialog
+      open={pending !== null || route.status === "blocked"}
+      onOpenChange={(open) => {
+        if (!open) resolve(false);
+      }}
+    >
+      <AlertDialogPopup>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{gt("Discard unsaved profile changes?")}</AlertDialogTitle>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogAction variant="outline" onClick={() => resolve(false)}>
+            {gt("Keep editing")}
+          </AlertDialogAction>
+          <Button variant="destructive" onClick={() => resolve(true)}>
+            {gt("Discard changes")}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogPopup>
+    </AlertDialog>
+  );
+  return { requestLeave, confirmation };
+}
+
 export function useProfileForm(profile: Library["profile"]) {
   const gt = useGT();
   const labels = { ...useFieldLabels(), personal: gt("Personal details") };
@@ -314,7 +374,8 @@ export function useProfileForm(profile: Library["profile"]) {
     setFields(profile.fields);
     setError("");
   };
-  return { labels, fields, entries, change, error, busy, dirty, save, discard };
+  const leave = useProfileLeave(dirty, busy, discard);
+  return { labels, fields, entries, change, error, busy, dirty, save, discard, ...leave };
 }
 
 export function ProfileFields({
@@ -360,9 +421,9 @@ export function ProfileEditor({
   return (
     <Dialog
       open
-      disablePointerDismissal={dirty || busy}
+      disablePointerDismissal={busy}
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open) form.requestLeave(onClose);
       }}
     >
       <DialogPopup className="h-[min(40rem,100dvh-3rem)] max-w-[53rem] overflow-hidden max-sm:h-[calc(100dvh-3rem)]">
@@ -437,7 +498,7 @@ export function ProfileEditor({
             )}
           </div>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" disabled={busy} onClick={onClose}>
+            <Button variant="outline" disabled={busy} onClick={() => form.requestLeave(onClose)}>
               {gt("Cancel")}
             </Button>
             <Button disabled={busy || !dirty} onClick={() => void save()}>
@@ -446,6 +507,7 @@ export function ProfileEditor({
             </Button>
           </div>
         </DialogFooter>
+        {form.confirmation}
       </DialogPopup>
     </Dialog>
   );

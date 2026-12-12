@@ -25,7 +25,9 @@ Unter **Einstellungen → Mein Profil** kannst du deine persönlichen Daten, Ber
 
 Unter **Berufserfahrung**, **Ausbildung** und **Kenntnisse** kannst du zu jedem Eintrag **Hintergrundnotizen** ergänzen, etwa „Team aus fünf Personen geleitet“. Die Notiz gehört auch nach dem Umbenennen oder Verschieben zur selben Station. Leere das Notizfeld, um die Notiz zu entfernen.
 
-Wähle **Profil speichern**, bevor du die Seite verlässt oder die neuen Angaben im nächsten KI-Auftrag verwenden willst. Solange **Ungespeicherte Änderungen** angezeigt wird, gilt der zuletzt gespeicherte Stand. In den Reitern **Lebenslauf** und **Anschreiben** öffnet **Mein Profil** dieselben Angaben. Vorhandene Bewerbungsfassungen bleiben unverändert.
+Wähle **Profil speichern**, damit der nächste KI-Auftrag deine Änderungen berücksichtigt. In den Reitern **Lebenslauf** und **Anschreiben** öffnet **Mein Profil** dieselben Angaben. Vorhandene Bewerbungsfassungen bleiben unverändert.
+
+Wenn du das Profil mit ungespeicherten Änderungen verlässt, fragt Paperkite nach. **Weiter bearbeiten** behält deine Eingaben im Formular. Mit **Änderungen verwerfen** verlässt du es und der zuletzt gespeicherte Stand bleibt erhalten. Beim Neuladen oder Schließen des Tabs kann dein Browser eine eigene Warnung anzeigen.
 
 ## Was erhält die KI?
 
