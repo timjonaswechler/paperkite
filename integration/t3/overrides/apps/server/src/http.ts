@@ -281,7 +281,11 @@ export const layerApiBodyLimit = HttpRouter.middleware((effect) =>
       effect,
       HttpIncomingMessage.MaxBodySize,
       ByteSize.bytes(
-        request.url === "/api/paperkite/documents" ? 8 * 1024 * 1024 : API_MAX_BODY_BYTES,
+        request.url === "/api/paperkite/attachments"
+          ? 14 * 1024 * 1024
+          : request.url === "/api/paperkite/documents"
+            ? 8 * 1024 * 1024
+            : API_MAX_BODY_BYTES,
       ),
     ),
   ),

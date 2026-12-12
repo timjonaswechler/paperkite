@@ -228,6 +228,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/profile",
     searchTerms: [msg("Import CV"), msg("Import cover letter")],
   },
+  { id: "attachment-library", title: msg("Attachment library"), to: "/settings/profile" },
   { id: "profile-signature", title: msg("Signature"), to: "/settings/profile" },
   { id: "profile-experience", title: msg("Work experience"), to: "/settings/profile" },
   { id: "profile-education", title: msg("Education"), to: "/settings/profile" },

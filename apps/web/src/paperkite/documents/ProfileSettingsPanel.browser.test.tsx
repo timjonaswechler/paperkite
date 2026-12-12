@@ -35,6 +35,7 @@ it("edits imported profile entries without an application and preserves a newer 
   const save = button("Save profile");
   await expect.element(work).toHaveValue("Studio");
   for (const query of [
+    "Attachment library",
     "Import CV",
     "CV",
     "Signature",

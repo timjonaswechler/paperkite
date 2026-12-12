@@ -1,3 +1,5 @@
+import { AttachmentRequest, AttachmentResult } from "@paperkite/contracts/attachments";
+import * as Attachments from "./Attachments.ts";
 import { DocumentRequest, DocumentResult } from "@paperkite/contracts/documents";
 import * as Documents from "./Documents.ts";
 import {
@@ -26,6 +28,10 @@ import * as Runtime from "./Runtime.ts";
 
 const api = HttpApi.make("paperkite").add(
   HttpApiGroup.make("runtime").add(
+    HttpApiEndpoint.post("attachment", "/api/paperkite/attachments", {
+      payload: AttachmentRequest,
+      success: AttachmentResult,
+    }),
     HttpApiEndpoint.post("document", "/api/paperkite/documents", {
       payload: DocumentRequest,
       success: DocumentResult,
@@ -52,6 +58,7 @@ const handlers = HttpApiBuilder.group(
   "runtime",
   Effect.fnUntraced(function* (group) {
     const policy = yield* RuntimePolicy.RuntimePolicy;
+    const attachments = yield* Attachments.Attachments;
     const documents = yield* Documents.Documents;
     const browser = yield* ServerBrowser;
     const sql = yield* SqlClient.SqlClient;
@@ -62,6 +69,7 @@ const handlers = HttpApiBuilder.group(
       workspaceRoot: path.join(config.cwd, applicationProject(row.id)),
     });
     return group
+      .handle("attachment", ({ payload }) => attachments.execute(payload))
       .handle("document", ({ payload }) => documents.execute(payload))
       .handle("importPosting", ({ payload }) => importPosting(payload.url, browser.offlinePage))
       .handle("applications", () =>
@@ -92,7 +100,9 @@ export const layer = Layer.unwrap(
       : Layer.mergeAll(
           HttpApiBuilder.layer(api).pipe(
             Layer.provide(
-              handlers.pipe(Layer.provide([RuntimePolicy.layer(profile), Documents.layer])),
+              handlers.pipe(
+                Layer.provide([RuntimePolicy.layer(profile), Documents.layer, Attachments.layer]),
+              ),
             ),
           ),
           // Unknown API URLs must not fall through to the web app's HTML fallback.

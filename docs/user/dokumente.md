@@ -95,3 +95,16 @@ Wähle vor dem Wechsel der Bewerbung oder des Reiters **Änderungen speichern**.
 Die Vorschau aktualisiert sich nach Eingabepausen. **PDF erstellen** verwendet die gespeicherte Fassung. Über **PDF herunterladen** erhältst du die Datei. Änderungen an Feldern und PDF-Erzeugung funktionieren ohne KI.
 
 Die Gestaltung kommt aus der Originaldatei. Prüfe insbesondere Seitenumbrüche, Schriften und Listen. Bei Lebensläufen mit Profiltabellen erhalten zusätzliche Stationen eigene Layoutblöcke. Bei anderen Vorlagen werden weitere Listeneinträge am letzten zugeordneten Platz mit Zeilenumbrüchen ergänzt. Freie Layoutbearbeitung, der Austausch beliebiger Bilder, alte DOC-Dateien und Office-Makros werden nicht unterstützt. Fehlende Schriftarten oder Pakete können die Darstellung verändern oder die PDF-Erzeugung verhindern.
+
+## Zeugnisse und andere Anlagen
+
+Für wiederverwendbare Dateien öffne **Einstellungen → Mein Profil → Anlagenbibliothek → Anlagen verwalten**. Unter **Anlagen → Aus Bibliothek auswählen** kannst du auch direkt in einer Bewerbung Dateien in die Bibliothek hochladen. Wähle anschließend bei jeder gewünschten Datei **Hinzufügen**. Über **Nur für diese Bewerbung hochladen** landen Dateien direkt in der aktuellen Auswahl und bleiben aus der Bibliothek heraus.
+
+Du kannst mehrere Dateien auf einmal wählen. Pro Bewerbung sind bis zu 50 Anlagen möglich. Unterstützt werden unverschlüsselte PDFs mit bis zu 100 Seiten sowie PNG- und JPEG-Bilder mit bis zu 24 Megapixeln. Jede Datei darf höchstens 10 MiB groß sein.
+
+- Mit den Pfeilen änderst du die Reihenfolge. Paperkite speichert sie sofort für diese Bewerbung.
+- Öffne bei einem mehrseitigen PDF **Seiten wählen**. Für Seite 4 gefolgt von den Seiten 1 und 2 gib `4, 1–2` ein. Jede Seite darf nur einmal vorkommen. Für alle Seiten in Originalreihenfolge lass das Feld leer.
+- **Auswahl anzeigen** zeigt die gewählten Seiten. **PDF herunterladen** lädt die gerade angezeigte Fassung. Über **Original anzeigen** kannst du das vollständige PDF prüfen. Übernimm deine Eingabe mit **Seitenauswahl speichern**. Andere Bewerbungen und das Original bleiben unverändert.
+- Mit dem Kreuz entfernst du eine Bibliotheksdatei aus der Bewerbung. Löschen kannst du das Original unter **Mein Profil**, sobald es keine Bewerbung mehr verwendet. Bei einer Einzeldatei löscht der Papierkorb nach Bestätigung auch die gespeicherte Datei.
+
+Die Seitenauswahl erzeugt eine neue PDF-Datei. Wenn du eine digitale Signatur im Original erhalten möchtest, verwende die vollständige Originaldatei. Alle Personen mit Zugang zu diesem Paperkite-Server können die vollständigen Dateien einsehen. Die Zuordnung zu einer Bewerbung regelt die Ablage. Das Zusammenstellen der Anlagen löst keinen Versand aus.

@@ -26,7 +26,7 @@ const convert = {
 };
 
 // Only the immutable tool image and stdin enter the namespace.
-const isolated = (image: string, command: string, bytes: Uint8Array) =>
+export const isolated = (image: string, command: string, bytes: Uint8Array) =>
   ChildProcess.make(
     "/usr/bin/prlimit",
     [

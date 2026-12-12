@@ -1,6 +1,7 @@
+import { ApplicationAttachments } from "./documents/Attachments";
 import { ApplicationDocuments } from "./documents/ApplicationDocuments";
 import { useGT } from "gt-react";
-import { FolderDown, LayoutDashboard, Mail, UserRound } from "lucide-react";
+import { FolderDown, LayoutDashboard, Mail, Paperclip, UserRound } from "lucide-react";
 import { type ReactNode } from "react";
 import { ProjectMonogram } from "../components/ProjectMonogram";
 import {
@@ -47,6 +48,7 @@ export function ApplicationNavigation({
       label: gt("Cover letter"),
       icon: Mail,
     },
+    { id: "attachments", label: gt("Application attachments"), icon: Paperclip },
     {
       id: "package",
       label: gt("Application package"),
@@ -78,7 +80,7 @@ export function ApplicationNavigation({
         {controls}
       </WorkspacePageHeader>
       <div className="shrink-0 border-b p-3">
-        <div className="min-w-0 @min-[36rem]/application:hidden">
+        <div className="min-w-0 @min-[45rem]/application:hidden">
           <Select
             value={area.id}
             onValueChange={(value) => {
@@ -101,7 +103,7 @@ export function ApplicationNavigation({
             </SelectPopup>
           </Select>
         </div>
-        <div className="hidden min-w-0 @min-[36rem]/application:block">
+        <div className="hidden min-w-0 @min-[45rem]/application:block">
           <ToggleGroup
             className="max-w-full flex-wrap"
             aria-label={gt("Application sections")}
@@ -137,6 +139,8 @@ export function ApplicationNavigation({
             children
           ) : area.id === "cv" || area.id === "cover" ? (
             <ApplicationDocuments applicationId={applicationId} kind={area.id} />
+          ) : area.id === "attachments" ? (
+            <ApplicationAttachments key={applicationId} applicationId={applicationId} />
           ) : (
             <section className="flex flex-col items-center gap-3 py-16 text-center">
               <area.icon className="size-7 text-muted-foreground" aria-hidden="true" />
