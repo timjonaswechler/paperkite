@@ -59,11 +59,9 @@ function trackpad() {
 }
 
 const surfaces: RightPanelSurface[] = Array.from({ length: 16 }, (_, index) => ({
-  id: `terminal:${index}`,
-  kind: "terminal",
+  id: `browser:${index}`,
+  kind: "preview",
   resourceId: `${index}`,
-  terminalIds: [`${index}`],
-  activeTerminalId: `${index}`,
 }));
 
 describe("RightPanelTabs", () => {
@@ -94,7 +92,6 @@ describe("RightPanelTabs", () => {
           pendingSurfaceIds={new Set()}
           previewSessions={{}}
           desktopByTabId={{}}
-          terminalLabelsById={new Map(surfaces.map((surface) => [surface.id, "Terminal"]))}
           onActivate={noop}
           onCloseSurface={noop}
           onCloseOtherSurfaces={noop}
@@ -103,11 +100,9 @@ describe("RightPanelTabs", () => {
           onCopyFilePath={noop}
           onAddBrowser={noop}
           onAddBrowserInProfile={noop}
-          onAddTerminal={noop}
           onAddDiff={noop}
           onAddFiles={noop}
           browserAvailable={false}
-          terminalAvailable
           diffAvailable={false}
           filesAvailable={false}
         >
@@ -170,7 +165,6 @@ function panel(
     pendingSurfaceIds: new Set(),
     previewSessions: {},
     desktopByTabId: {},
-    terminalLabelsById: new Map(),
     onActivate: noop,
     onCloseSurface: noop,
     onCloseOtherSurfaces: noop,
@@ -179,11 +173,9 @@ function panel(
     onCopyFilePath: noop,
     onAddBrowser: noop,
     onAddBrowserInProfile: noop,
-    onAddTerminal: noop,
     onAddDiff: noop,
     onAddFiles: noop,
     browserAvailable: true,
-    terminalAvailable: true,
     diffAvailable: true,
     filesAvailable: true,
     children: (
@@ -208,6 +200,7 @@ it("ignores a restored PR surface without deleting the other panels", async () =
         activeSurfaceId: "pull-requests",
         surfaces: [
           { id: "pull-requests", kind: "pull-requests" },
+          { id: "terminal:1", kind: "terminal", resourceId: "1" },
           { id: "files", kind: "files" },
           BROWSER_SURFACE,
           DIFF_SURFACE,
@@ -226,10 +219,10 @@ it("ignores a restored PR surface without deleting the other panels", async () =
   await expect.element(page.getByRole("button", { name: /^Files/ })).toBeVisible();
 });
 
-it("keeps Files and Terminal available without PR surfaces", async () => {
+it("keeps Files available without terminal or PR surfaces", async () => {
   await using _screen = await render(panel(null));
   await expect.element(page.getByRole("button", { name: /^Files/ })).toBeVisible();
-  await expect.element(page.getByRole("button", { name: /^Terminal/ })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Terminal/ })).not.toBeInTheDocument();
   await expect
     .element(page.getByRole("button", { name: /Pull requests?|Linked items/i }))
     .not.toBeInTheDocument();
@@ -298,7 +291,7 @@ it("opens the application surface chooser before selecting files or a side chat"
     }),
   );
   await expect.element(page.getByRole("button", { name: /^Browser/ })).toBeVisible();
-  await expect.element(page.getByRole("button", { name: /^Terminal/ })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Terminal/ })).not.toBeInTheDocument();
   expect(
     page.getByText("Diff", { exact: true }).element().closest('[aria-disabled="true"]'),
   ).not.toBeNull();

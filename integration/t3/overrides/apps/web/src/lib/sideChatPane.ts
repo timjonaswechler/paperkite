@@ -25,7 +25,6 @@ export interface SideChatParentPanel {
   /** The thread whose panel shows the embedded one. */
   readonly hostRef: ThreadRef;
   readonly openToolDiff: (target: ToolCallDiffTarget) => void;
-  readonly runShellCommand: (command: string) => void;
 }
 
 /**

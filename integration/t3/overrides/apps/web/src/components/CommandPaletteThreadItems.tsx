@@ -28,7 +28,7 @@ import { formatRelativeTimeLabel } from "../timestampFormat";
 import { buildThreadActionItems, ITEM_ICON_CLASS } from "./CommandPalette.logic";
 import { useProjectLookups } from "./CommandPaletteLookups";
 import { ThreadCommandSubtitle } from "./ThreadCommandSubtitle";
-import { ThreadRowLeadingStatus, ThreadRowTrailingStatus } from "./ThreadStatusIndicators";
+import { ThreadRowLeadingStatus } from "./ThreadStatusIndicators";
 function useProviderEntryByInstanceId() {
   const providers = useServerProviders();
   const config = useServerConfig();
@@ -72,11 +72,6 @@ export function useCommandPaletteThreadItems(input: {
       projectByKey,
       icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
       renderLeadingContent: (thread) => <ThreadRowLeadingStatus thread={thread} />,
-      renderTrailingContent: (thread) => (
-        <>
-          <ThreadRowTrailingStatus thread={thread} />
-        </>
-      ),
       renderDescription: (thread, { projectTitle }) => {
         const modelInstanceId =
           thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;

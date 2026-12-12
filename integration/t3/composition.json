@@ -4797,13 +4797,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/PersistentThreadTerminals.tsx",
-      "target": "apps/web/src/components/PersistentThreadTerminals.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "033f8432597d230b4b736d9190a972219a3fec2d12ad7b9aca75c29d9c174240",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/ProjectFavicon.tsx",
       "target": "apps/web/src/components/ProjectFavicon.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -5581,13 +5574,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/terminal/useThreadTerminalActions.ts",
-      "target": "apps/web/src/components/terminal/useThreadTerminalActions.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "b785a88e0b067f87d01cf572eec764a61c6f91cccfc2b395353cf5efd8d8ca83",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/ui/toast.logic.ts",
       "target": "apps/web/src/components/ui/toast.logic.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -6155,13 +6141,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/chat/useChatTerminalActions.ts",
-      "target": "apps/web/src/components/chat/useChatTerminalActions.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "1aac40ee4883d00fca3648e3e39ecb0f65165a5b768a38fe7d4582b0c1839b2b",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/chat/useComposerProviderModel.ts",
       "target": "apps/web/src/components/chat/useComposerProviderModel.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -6215,13 +6194,6 @@
       "target": "apps/web/src/components/chat/usePendingThreadRequests.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "25252acf62a847725557f223f95182a6f5ff6f0b6f0722394b21d440c71ef727",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/chat/useProjectScriptEditing.ts",
-      "target": "apps/web/src/components/chat/useProjectScriptEditing.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "a121b3f05c2aaa6c0cd4585bcb0012bc31ed30dc323178a4874dfcbe9b0000b1",
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
@@ -6628,13 +6600,6 @@
       "target": "apps/web/src/components/chat/ChatMarkdownMedia.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "36331b263a106e37e5e0f32a8774595fff18407a8b71272173c60d33aa519aed",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/chat/ChatTerminalDrawers.tsx",
-      "target": "apps/web/src/components/chat/ChatTerminalDrawers.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "1f04b50588e24b4bf513ecdfed3f2392a5b44e8b269ceecbf040465798ed4ebe",
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
@@ -9263,6 +9228,20 @@
       "reason": "Stop PR previews and context interception without removing normal Markdown, links or document rendering."
     },
     {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/TypographySettings.browser.test.tsx",
+      "target": "apps/web/src/components/settings/TypographySettings.browser.test.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "a0bcd5058eb62978be8a65f1027a7262c9331f5b407188c0bdc1bbdcbf64c61f",
+      "reason": "Exercise advanced typography deep links with the prompt font and verify the terminal setting is absent."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/TypographySettings.tsx",
+      "target": "apps/web/src/components/settings/TypographySettings.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "1cc32d63da338ac48368546bdb14c6c250a6b13ec67f07616ed22fe19255ac4c",
+      "reason": "Keep typography settings and previews focused on the interface, prompt and documents."
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/components/ChatView.tsx",
       "target": "apps/web/src/components/ChatView.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -9999,6 +9978,36 @@
     }
   ],
   "removals": [
+    {
+      "target": "apps/web/src/components/terminal/useThreadTerminalActions.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "b785a88e0b067f87d01cf572eec764a61c6f91cccfc2b395353cf5efd8d8ca83",
+      "reason": "Retire the interactive workspace terminal and its dedicated controls and actions from Paperkite."
+    },
+    {
+      "target": "apps/web/src/components/PersistentThreadTerminals.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "033f8432597d230b4b736d9190a972219a3fec2d12ad7b9aca75c29d9c174240",
+      "reason": "Retire the interactive workspace terminal and its dedicated controls and actions from Paperkite."
+    },
+    {
+      "target": "apps/web/src/components/chat/useProjectScriptEditing.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "a121b3f05c2aaa6c0cd4585bcb0012bc31ed30dc323178a4874dfcbe9b0000b1",
+      "reason": "Retire the interactive workspace terminal and its dedicated controls and actions from Paperkite."
+    },
+    {
+      "target": "apps/web/src/components/chat/useChatTerminalActions.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "1aac40ee4883d00fca3648e3e39ecb0f65165a5b768a38fe7d4582b0c1839b2b",
+      "reason": "Retire the interactive workspace terminal and its dedicated controls and actions from Paperkite."
+    },
+    {
+      "target": "apps/web/src/components/chat/ChatTerminalDrawers.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "1f04b50588e24b4bf513ecdfed3f2392a5b44e8b269ceecbf040465798ed4ebe",
+      "reason": "Retire the interactive workspace terminal and its dedicated controls and actions from Paperkite."
+    },
     {
       "target": "apps/web/src/connection/runtime.browser.test.ts",
       "reason": "B08: the whole original file contains exactly one exclusive guest-page no-environment-connection case, no mixed ordinary connection cases. Guest route is absent. Retain genuine opened-origin target/security and single-server connection lifecycle unit regressions plus actual ClientTracer runtime coverage; no Chromium needed solely for this retirement.",

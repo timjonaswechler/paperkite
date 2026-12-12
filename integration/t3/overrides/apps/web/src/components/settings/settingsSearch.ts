@@ -14,7 +14,7 @@ import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/uti
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
 import type { MessageResolver } from "../../i18n/messages";
-import { isRetiredGitShortcut } from "../../keybindings";
+import { isRetiredShortcut } from "../../keybindings";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
 export type SettingsPath =
@@ -360,16 +360,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("typography family size monospace code blocks diffs file previews")],
   },
   {
-    id: "terminal-font",
-    title: msg("Terminal font"),
-    to: "/settings/appearance",
-    searchTerms: [msg("typography family size monospace output")],
-  },
-  {
     id: "separate-fonts",
     title: msg("Separate fonts"),
     to: "/settings/appearance",
-    searchTerms: [msg("typography advanced prompt code terminal font family size individually")],
+    searchTerms: [msg("typography advanced prompt code font family size individually")],
   },
   {
     id: "font-smoothing",
@@ -779,12 +773,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Delete confirmation"),
     to: "/settings/general",
     searchTerms: [msg("ask before thread chat history")],
-  },
-  {
-    id: "terminal-close-confirmation",
-    title: msg("Terminal close confirmation"),
-    to: "/settings/general",
-    searchTerms: ["ask before delete stop process shell console history"],
   },
   {
     id: "quit-confirmation",
@@ -1312,7 +1300,7 @@ export function filterAvailableSettingsSearchItems(
         "load-balancing",
       ].includes(item.id) &&
       item.to !== "/settings/source-control" &&
-      !isRetiredGitShortcut(item.id.replace("keybinding-", "")) &&
+      !isRetiredShortcut(item.id.replace("keybinding-", "")) &&
       (!item.cloudOnly || availability.hasCloudPublicConfig) &&
       (!item.environmentOnly || availability.hasEnvironment) &&
       (!item.providerSettingsOnly || availability.hasProviderSettingsEnvironment) &&
@@ -1387,17 +1375,13 @@ export function searchSettings(
     .map(({ item }) => item);
 }
 // These rows only exist with separate fonts on, so a search jump to one turns them on.
-const ADVANCED_TYPOGRAPHY_TARGET_IDS: ReadonlySet<string> = new Set([
-  "prompt-font",
-  "terminal-font",
-]);
+const ADVANCED_TYPOGRAPHY_TARGET_IDS: ReadonlySet<string> = new Set(["prompt-font"]);
 export function isAdvancedTypographyTarget(targetId: string): boolean {
   return ADVANCED_TYPOGRAPHY_TARGET_IDS.has(targetId);
 }
 /**
  * Opens the persisted section a search result lives in before jumping to it, so
- * its row is mounted to scroll to. The terminal reads the same flag, so it must
- * stay on after the jump.
+ * its row is mounted to scroll to.
  */
 export function revealSettingsSearchTarget(targetId: string): void {
   if (isAdvancedTypographyTarget(targetId)) {

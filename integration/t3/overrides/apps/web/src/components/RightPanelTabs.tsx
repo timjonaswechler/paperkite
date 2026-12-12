@@ -12,7 +12,6 @@ import { m, type MessageResolver } from "../i18n/messages";
 import { threadRef as makeThreadRef } from "@t3tools/client-runtime/single-server/references";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/single-server/state/shell";
 import { useQuietThreadShell } from "~/state/entities";
-import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
   closestCenter,
@@ -35,7 +34,6 @@ import {
   Globe2,
   MessagesSquare,
   Plus,
-  TerminalSquare,
   Volume2Icon,
   VolumeOffIcon,
 } from "lucide-react";
@@ -98,7 +96,6 @@ export interface RightPanelTabsProps {
   desktopByTabId: Readonly<Record<string, DesktopPreviewOverlay>>;
   /** Maps server-local session ids to desktop runtime ids; session ids cannot address desktop operations. */
   previewRuntimeTabId?: ((tabId: string) => string) | undefined;
-  terminalLabelsById: ReadonlyMap<string, string>;
   onActivate: (surface: RightPanelSurface) => void;
   onCloseSurface: (surface: RightPanelSurface) => void;
   /** Moves a subagent or side chat tab to the main screen. */
@@ -119,13 +116,11 @@ export interface RightPanelTabsProps {
   onAddBrowser: () => void;
   /** Keep separate from the DOM click handler so a MouseEvent cannot become a profile id. */
   onAddBrowserInProfile: (profileId: string) => void;
-  onAddTerminal: () => void;
   onAddDiff?: (() => void) | undefined;
   onAddFiles: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
-  terminalAvailable: boolean;
   diffAvailable: boolean;
   filesAvailable: boolean;
   sideChatAvailable?: boolean;
@@ -138,7 +133,6 @@ function shouldOpenDefaultBrowserProfileFromMenuClick(pointerType: string | unde
 }
 const SURFACE_DISABLED_REASONS = {
   browser: msg("Browser previews are only available in the T3 Code desktop app."),
-  terminal: msg("Terminal surfaces are only available from a project thread."),
   files: msg("Files are only available when a project is open."),
   diff: msg("Document comparisons are available after a file edit."),
   sideChat: msg("Side chats start after the first message."),
@@ -159,7 +153,6 @@ const LAUNCHER_SHORTCUT_BLOCKING_LAYERS = [
   .join(",");
 const SURFACE_UNAVAILABLE_HINTS = {
   browser: msg("Only available in the desktop app."),
-  terminal: msg("Available when a project is open."),
   files: msg("Available when a project is open."),
   diff: msg("Available after a file edit."),
   sideChat: msg("Available after the first message."),
@@ -278,13 +271,11 @@ function RightPanelEmptyState(props: {
     readonly id: string;
     readonly name: string;
   }>;
-  onAddTerminal: () => void;
   onAddDiff?: (() => void) | undefined;
   onAddFiles: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
-  terminalAvailable: boolean;
   diffAvailable: boolean;
   filesAvailable: boolean;
   sideChatAvailable: boolean;
@@ -301,14 +292,6 @@ function RightPanelEmptyState(props: {
       available: props.browserAvailable,
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.browser),
       onClick: props.onAddBrowser,
-    },
-    {
-      label: msg("Terminal"),
-      icon: TerminalSquare,
-      shortcut: "T",
-      available: props.terminalAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.terminal),
-      onClick: props.onAddTerminal,
     },
     {
       label: msg("Files"),
@@ -501,7 +484,6 @@ function RightPanelEmptyState(props: {
 function surfaceTitle(
   surface: RightPanelSurface,
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
-  terminalLabelsById: ReadonlyMap<string, string>,
   resolve: MessageResolver = m,
 ): string {
   switch (surface.kind) {
@@ -514,10 +496,7 @@ function surfaceTitle(
         Math.max(surface.relativePath.lastIndexOf("/"), surface.relativePath.lastIndexOf("\\")) + 1,
       );
     case "terminal":
-      return (
-        terminalLabelsById.get(surface.activeTerminalId) ??
-        getTerminalLabel(surface.activeTerminalId, resolve)
-      );
+      return "";
     case "thread":
       // Until the thread's own title loads.
       return resolve(msg("Thread"));
@@ -596,7 +575,7 @@ function SurfaceIcon({
         />
       );
     case "terminal":
-      return <TerminalSquare className="size-3 shrink-0" />;
+      return null;
     case "thread":
       return <SideChatTabIcon threadId={surface.threadId} />;
   }
@@ -917,14 +896,6 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       onClick: props.onAddBrowser,
     },
     {
-      label: msg("Terminal"),
-      icon: TerminalSquare,
-      shortcut: "T",
-      available: props.terminalAvailable,
-      disabledReason: messages(SURFACE_DISABLED_REASONS.terminal),
-      onClick: props.onAddTerminal,
-    },
-    {
       label: msg("Files"),
       icon: Files,
       shortcut: "F",
@@ -1141,12 +1112,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       workspaceLabel={
         focusedSurface
           ? gt("Workspace panel: {title}", {
-              title: surfaceTitle(
-                focusedSurface,
-                props.previewSessions,
-                props.terminalLabelsById,
-                messages,
-              ),
+              title: surfaceTitle(focusedSurface, props.previewSessions, messages),
             })
           : gt("Workspace panel")
       }
@@ -1221,12 +1187,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                     dragDisabled={!props.onMoveSurface}
                     active={surface.id === props.activeSurfaceId}
                     pending={props.pendingSurfaceIds.has(surface.id)}
-                    title={surfaceTitle(
-                      surface,
-                      props.previewSessions,
-                      props.terminalLabelsById,
-                      messages,
-                    )}
+                    title={surfaceTitle(surface, props.previewSessions, messages)}
                     audio={tabAudioState(
                       previewTabId ? (props.desktopByTabId[previewTabId] ?? null) : null,
                     )}
@@ -1386,12 +1347,10 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             onAddBrowser={props.onAddBrowser}
             onAddBrowserInProfile={props.onAddBrowserInProfile}
             browserProfiles={browserProfiles}
-            onAddTerminal={props.onAddTerminal}
             onAddDiff={props.onAddDiff}
             onAddFiles={props.onAddFiles}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}
-            terminalAvailable={props.terminalAvailable}
             diffAvailable={props.diffAvailable}
             filesAvailable={props.filesAvailable}
             sideChatAvailable={props.sideChatAvailable === true}

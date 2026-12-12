@@ -344,7 +344,7 @@ describe("rightPanelStore", () => {
     });
   });
 
-  it("repairs a saved terminal surface missing split-pane metadata", () => {
+  it("discards saved terminal surfaces", () => {
     expect(
       decodePersistedRightPanelState({
         byThreadKey: {
@@ -358,17 +358,9 @@ describe("rightPanelStore", () => {
     ).toEqual({
       byThreadKey: {
         "thread-A": {
-          isOpen: true,
-          activeSurfaceId: "terminal:term-1",
-          surfaces: [
-            {
-              id: "terminal:term-1",
-              kind: "terminal",
-              resourceId: "term-1",
-              terminalIds: ["term-1"],
-              activeTerminalId: "term-1",
-            },
-          ],
+          isOpen: false,
+          activeSurfaceId: null,
+          surfaces: [],
         },
       },
       threadPanelVisibilityByThreadKey: {},

@@ -2335,7 +2335,8 @@ it.effect("ACP session RPCs list a thread missing its history and repair it on i
   ),
 );
 
-const workflowTags = [
+const workspaceRpcTags = [
+  WS_METHODS.terminalOpen,
   WS_METHODS.workflowsGet,
   WS_METHODS.workflowsAnswer,
   WS_METHODS.workflowsResume,
@@ -2345,8 +2346,10 @@ const workflowRpcs = WsRpcGroup.omit(
   ...[...WsRpcGroup.requests.keys()].filter(
     (
       tag,
-    ): tag is Exclude<RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"], (typeof workflowTags)[number]> =>
-      !(workflowTags as ReadonlyArray<string>).includes(tag),
+    ): tag is Exclude<
+      RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"],
+      (typeof workspaceRpcTags)[number]
+    > => !(workspaceRpcTags as ReadonlyArray<string>).includes(tag),
   ),
 );
 const nativeWorkflowRpcs = NativeWsRpcGroup.omit(
@@ -2355,8 +2358,8 @@ const nativeWorkflowRpcs = NativeWsRpcGroup.omit(
       tag,
     ): tag is Exclude<
       RpcGroup.Rpcs<typeof NativeWsRpcGroup>["_tag"],
-      (typeof workflowTags)[number]
-    > => !(workflowTags as ReadonlyArray<string>).includes(tag),
+      (typeof workspaceRpcTags)[number]
+    > => !(workspaceRpcTags as ReadonlyArray<string>).includes(tag),
   ),
 );
 const workflowRun: WorkflowRun = {
@@ -2605,5 +2608,18 @@ it.effect("the native SDK still lets a read-only client see a workflow but not s
       Array.from({ length: 3 }, () => "EnvironmentAuthorizationError"),
     );
     assert.deepEqual(calls, []);
+  }).pipe(Effect.provide(layerWorkflowRpcTest), Effect.scoped),
+);
+
+it.effect("rejects workspace terminal requests even with full access", () =>
+  Effect.gen(function* () {
+    const client = yield* makeWorkflowClient([]);
+    const error = yield* client[WS_METHODS.terminalOpen]({
+      threadId: ThreadId.make("application"),
+      terminalId: "test",
+      cwd: "/tmp",
+    }).pipe(Effect.flip);
+    assert.equal(error._tag, "EnvironmentAuthorizationError");
+    assert.include(error.message, "Paperkite");
   }).pipe(Effect.provide(layerWorkflowRpcTest), Effect.scoped),
 );

@@ -36,6 +36,3 @@ export function useT3ProjectFileState(cwd: string | null): T3ProjectFileState {
     scripts: file.scripts ?? NO_SCRIPTS,
   } as const;
 }
-export function useT3ProjectFileScripts(cwd: string | null): ReadonlyArray<T3ProjectFileScript> {
-  return useT3ProjectFileState(cwd).scripts;
-}

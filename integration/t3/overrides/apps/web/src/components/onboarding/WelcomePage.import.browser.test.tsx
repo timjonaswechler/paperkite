@@ -688,7 +688,7 @@ it("offers Update for a signed-in agent whose version is broken, and keeps Start
   expect(button("Import 2 projects and start").disabled).toBe(true);
 });
 
-it("checks an agent again once its install command finishes in the setup terminal", async () => {
+it("opens provider settings for agent setup without starting a terminal", async () => {
   using _now = setup();
   appAtomRegistry.set(required(state.config), {
     ...makeServerConfig(),
@@ -699,18 +699,14 @@ it("checks an agent again once its install command finishes in the setup termina
     { ...readyClaude, installed: false, status: "error", auth: { status: "unknown" } },
   ]);
   await using _screen = await mountWelcome();
-  await vi.waitFor(() => button("Install"));
-  await click("Install");
-  await vi.waitFor(() => expect(state.writeTerminal).toHaveBeenCalledOnce());
-  const { terminalId } = state.openTerminal.mock.calls[0]![0];
-  const runningTerminalIds = required(state.runningTerminalIds);
-  const recheck = { instanceId: readyClaude.instanceId };
-
-  await act(async () => appAtomRegistry.set(runningTerminalIds, [terminalId]));
-  expect(state.refreshProviders).not.toHaveBeenCalledWith(recheck);
-  // The shell stays open at its prompt after the install, so only the command exits.
-  await act(async () => appAtomRegistry.set(runningTerminalIds, []));
-  expect(state.refreshProviders).toHaveBeenCalledWith(recheck);
+  await vi.waitFor(() => {
+    const link = [...document.querySelectorAll("a")].find(
+      (item) => item.textContent?.trim() === "Set up",
+    );
+    expect(link?.getAttribute("href")).toContain("/settings/providers");
+  });
+  expect(state.openTerminal).not.toHaveBeenCalled();
+  expect(state.writeTerminal).not.toHaveBeenCalled();
   expect(state.closeTerminal).not.toHaveBeenCalled();
 });
 

@@ -49,7 +49,6 @@ export default function WorkflowThreadPane({ threadRef }: { readonly threadRef: 
   const panel: SideChatParentPanel = {
     hostRef: threadRef,
     openToolDiff: openFull,
-    runShellCommand: openFull,
   };
   return shell === null ? (
     <p className="p-3 text-xs text-muted-foreground" role="status">

@@ -11,10 +11,6 @@ import { threadKey as threadRefKey } from "@t3tools/client-runtime/single-server
 import { lazy, Suspense } from "react";
 import SideThreadPane from "./SideThreadPane";
 import { useRightPanelStore, type RightPanelSurface } from "../../rightPanelStore";
-import {
-  PersistentThreadTerminalPanel,
-  type PersistentThreadTerminalPanelProps,
-} from "../PersistentThreadTerminals";
 const PreviewPanel = lazy(() =>
   import("../preview/PreviewPanel").then((module) => ({
     default: module.PreviewPanel,
@@ -22,10 +18,6 @@ const PreviewPanel = lazy(() =>
 );
 const DocumentComparisonPanel = lazy(() => import("../../paperkite/DocumentComparisonPanel"));
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
-type RightPanelTerminalProps = Omit<
-  PersistentThreadTerminalPanelProps,
-  "visible" | "threadRef" | "surface"
->;
 interface RightPanelFileProps {
   readonly projectId?: ProjectId | undefined;
   readonly projectName: string | null;
@@ -52,7 +44,6 @@ export function RightPanelSurfaceContent(props: {
     image: ComposerImageAttachment | null,
   ) => void;
   readonly onCloseSurface: (surface: RightPanelSurface) => void;
-  readonly terminal: RightPanelTerminalProps;
   readonly files: RightPanelFileProps;
   readonly sideChatParentPanel: SideChatParentPanel;
 }) {
@@ -73,14 +64,7 @@ export function RightPanelSurfaceContent(props: {
         </Suspense>
       );
     case "terminal":
-      return (
-        <PersistentThreadTerminalPanel
-          {...props.terminal}
-          visible={visible}
-          threadRef={threadRef}
-          surface={surface}
-        />
-      );
+      return null;
     case "diff":
       return (
         <Suspense fallback={null}>

@@ -205,7 +205,6 @@ function Panel({
   draftEnvMode?: "local" | "worktree";
 }) {
   const noop = () => {};
-  const scriptResult = async () => ({ ok: true }) as never;
   return (
     <ChatCanvasContext
       value={{
@@ -229,8 +228,6 @@ function Panel({
         worktreePath={draftEnvMode === undefined ? state.folder : null}
         isServerThread={draftEnvMode === undefined}
         activeProjectName={state.workspaceRoot === SCRATCH_ROOT ? "No project" : "plain"}
-        activeProjectScripts={undefined}
-        preferredScriptId={null}
         keybindings={[]}
         availableEditors={[]}
         showOpenInPicker={false}
@@ -244,10 +241,6 @@ function Panel({
         startFromOrigin={false}
         onStartFromOriginChange={noop}
         onComposerFocusRequest={noop}
-        onRunProjectScript={noop}
-        onAddProjectScript={scriptResult}
-        onUpdateProjectScript={scriptResult}
-        onDeleteProjectScript={scriptResult}
         usage={{} as never}
       />
     </ChatCanvasContext>

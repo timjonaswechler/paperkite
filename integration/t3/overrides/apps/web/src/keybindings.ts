@@ -34,8 +34,12 @@ const RETIRED_GIT_SHORTCUTS = new Set([
   "pullRequest.copyNumber",
 ]);
 
-export function isRetiredGitShortcut(command: string): boolean {
-  return RETIRED_GIT_SHORTCUTS.has(command);
+export function isRetiredShortcut(command: string): boolean {
+  return (
+    command.startsWith("terminal.") ||
+    command.startsWith("script.") ||
+    RETIRED_GIT_SHORTCUTS.has(command)
+  );
 }
 
 export type { ShortcutModifierStateLike } from "@t3tools/shared/keybindings";
@@ -169,7 +173,7 @@ export function effectiveShortcutsForCommand(
 
   for (let index = keybindings.length - 1; index >= 0; index -= 1) {
     const binding = keybindings[index];
-    if (!binding || isRetiredGitShortcut(binding.command)) continue;
+    if (!binding || isRetiredShortcut(binding.command)) continue;
     if (!matchesWhenClause(binding.whenAst, context)) continue;
 
     const shortcut = shortcutForContext(binding, context);
@@ -217,7 +221,7 @@ export function resolveShortcutCommand(
 
   for (let index = keybindings.length - 1; index >= 0; index -= 1) {
     const binding = keybindings[index];
-    if (!binding || isRetiredGitShortcut(binding.command)) continue;
+    if (!binding || isRetiredShortcut(binding.command)) continue;
     if (!matchesWhenClause(binding.whenAst, context)) continue;
     if (
       !matchesKeybindingShortcut(

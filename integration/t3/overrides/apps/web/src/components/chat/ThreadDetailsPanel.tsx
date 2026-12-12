@@ -1,16 +1,11 @@
 import type { EditorId } from "@t3tools/contracts/single-server";
 import type { ProjectId } from "@t3tools/contracts/single-server";
-import type { ProjectScript } from "@t3tools/contracts/single-server";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/single-server";
 import type { ThreadId } from "@t3tools/contracts/single-server";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { DraftId } from "../../composerDraftStore";
 import type { EnvMode } from "../../paperkite/WorkspacePresentation";
-import { useT3ProjectFileScripts } from "../../hooks/useT3ProjectFileScripts";
-import ProjectScriptsControl, {
-  type NewProjectScriptInput,
-  type ProjectScriptActionResult,
-} from "../ProjectScriptsControl";
+
 import { T, useGT } from "gt-react";
 import { useState, type ComponentProps } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
@@ -47,8 +42,6 @@ interface ThreadDetailsPanelProps extends Pick<
   draftId?: DraftId;
   composerDraftTarget: ComposerThreadTarget;
   activeProjectName: string | undefined;
-  activeProjectScripts: ReadonlyArray<ProjectScript> | undefined;
-  preferredScriptId: string | null;
   keybindings: ResolvedKeybindingsConfig;
   availableEditors: ReadonlyArray<EditorId>;
   showOpenInPicker: boolean;
@@ -67,13 +60,6 @@ interface ThreadDetailsPanelProps extends Pick<
   onCheckoutPullRequestRequest?: (reference: string) => void;
   onComposerFocusRequest?: () => void;
   onOpenChanges?: () => void;
-  onRunProjectScript: (script: ProjectScript) => void;
-  onAddProjectScript: (input: NewProjectScriptInput) => Promise<ProjectScriptActionResult>;
-  onUpdateProjectScript: (
-    scriptId: string,
-    input: NewProjectScriptInput,
-  ) => Promise<ProjectScriptActionResult>;
-  onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
 }
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
@@ -83,9 +69,6 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     x: number;
     y: number;
   } | null>(null);
-  const fileScripts = useT3ProjectFileScripts(
-    props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
-  );
   return (
     <ThreadDetailsCard
       threadRef={{
@@ -123,12 +106,11 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         const show = {
           environment: false,
           openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
-          scripts: visible.scripts && props.activeProjectScripts !== undefined,
         };
         return (
           <>
             <div className="group/details-items">
-              {show.environment || show.openIn || show.scripts ? (
+              {show.environment || show.openIn ? (
                 <ThreadDetailsSection
                   headingId="thread-details-workspace-heading"
                   title={gt("Workspace")}
@@ -143,19 +125,6 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                         openInCwd={props.gitCwd}
                         enableShortcut={props.openInShortcutEnabled}
                         displayMode="panel"
-                      />
-                    ) : null}
-
-                    {show.scripts && props.activeProjectScripts ? (
-                      <ProjectScriptsControl
-                        displayMode="panel"
-                        scripts={props.activeProjectScripts}
-                        fileScripts={fileScripts}
-                        preferredScriptId={props.preferredScriptId}
-                        onRunScript={props.onRunProjectScript}
-                        onAddScript={props.onAddProjectScript}
-                        onUpdateScript={props.onUpdateProjectScript}
-                        onDeleteScript={props.onDeleteProjectScript}
                       />
                     ) : null}
                   </div>

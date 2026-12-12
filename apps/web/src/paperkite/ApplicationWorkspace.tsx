@@ -568,7 +568,7 @@ export function ApplicationWorkspace({
             setSelected={setArea}
             controls={
               mounted ? (
-                <span className="w-16 shrink-0" />
+                <span className="w-8 shrink-0" />
               ) : (
                 <ApplicationPanelControls
                   available={ready && !busy}
@@ -632,7 +632,7 @@ export function ApplicationWorkspace({
     </main>
   );
   const chatHeader = target && active && (
-    <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 border-b p-2 pr-20">
+    <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 border-b p-2 pr-12">
       <span className="min-w-0 flex-1 truncate px-2 text-sm font-medium">{gt("AI assistant")}</span>
       {conversations.length > 0 && (
         <Select

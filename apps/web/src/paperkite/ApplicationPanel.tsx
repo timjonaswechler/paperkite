@@ -6,7 +6,7 @@ import {
 } from "react";
 import { PanelLayoutControls } from "../components/chat/PanelLayoutControls";
 
-export type PanelRequest = "terminal" | "panel";
+export type PanelRequest = "panel";
 
 export const ApplicationPanel = createContext<{
   overview: ReactNode;
@@ -31,10 +31,11 @@ export function ApplicationPanelControls({
       threadPanelPresentation="inline"
       threadPanelShortcutLabel={null}
       onToggleThreadPanel={() => {}}
-      terminalAvailable={available}
+      showTerminalControl={false}
+      terminalAvailable={false}
       terminalOpen={false}
       terminalShortcutLabel={null}
-      onToggleTerminal={() => open("terminal")}
+      onToggleTerminal={() => {}}
       rightPanelAvailable={available}
       rightPanelOpen={false}
       rightPanelShortcutLabel={null}
@@ -46,11 +47,9 @@ export function ApplicationPanelControls({
 export function ApplicationPanelBody({
   workspace,
   children,
-  drawer,
   ...props
 }: ComponentPropsWithoutRef<"div"> & {
   workspace: ContextType<typeof ApplicationPanel>;
-  drawer: ReactNode;
 }) {
   return (
     <div {...props}>
@@ -68,7 +67,6 @@ export function ApplicationPanelBody({
       ) : (
         children
       )}
-      {drawer}
     </div>
   );
 }

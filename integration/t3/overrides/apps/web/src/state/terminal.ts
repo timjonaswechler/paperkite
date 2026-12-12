@@ -30,7 +30,6 @@ import {
 import { terminalOutputText } from "@t3tools/client-runtime/single-server/state/terminal-output";
 import {
   applyTerminalAttachStreamEvent,
-  applyTerminalMetadataStreamEvent,
   EMPTY_TERMINAL_BUFFER_STATE,
   nextTerminalAttachSeedState,
   type TerminalBufferState,
@@ -51,17 +50,7 @@ export function createTerminalAtoms<R, E>(runtime: Atom.AtomRuntime<ServerConnec
   const metadataFeed = createSubscriptionAtomFamily(runtime, {
     label: "server-data:terminal:metadata",
     subscribe: (_input: null) =>
-      subscribe(WS_METHODS.subscribeTerminalMetadata, {}).pipe(
-        Stream.scan(
-          (): TerminalMetadataFeed => ({ terminals: [], snapshotId: Symbol() }),
-          (feed, event): TerminalMetadataFeed => ({
-            terminals: applyTerminalMetadataStreamEvent(feed.terminals, event),
-            snapshotId: event.type === "snapshot" ? (event.managerId ?? Symbol()) : feed.snapshotId,
-          }),
-        ),
-        // The scan seed is not an authoritative empty server snapshot.
-        Stream.drop(1),
-      ),
+      Stream.succeed<TerminalMetadataFeed>({ terminals: [], snapshotId: Symbol() }),
   });
   const terminalMetadataSummaries = Atom.family((feed: ReturnType<typeof metadataFeed>) =>
     Atom.mapResult(feed, ({ terminals }) => terminals),

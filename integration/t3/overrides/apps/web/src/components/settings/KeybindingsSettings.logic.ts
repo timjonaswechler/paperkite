@@ -18,7 +18,7 @@ import { msg } from "gt-react";
 import { m, type MessageResolver } from "../../i18n/messages";
 import {
   formatShortcutLabel,
-  isRetiredGitShortcut,
+  isRetiredShortcut,
   shortcutConflictKey,
   shortcutForContext,
   shortcutKeyFromEvent,
@@ -274,7 +274,6 @@ const KEYBINDING_GROUPS = [
   },
   { id: "threads", title: msg("Threads"), prefixes: ["thread", "chat", "pullRequest"] },
   { id: "composer", title: msg("Composer"), prefixes: ["composer", "modelPicker"] },
-  { id: "terminal", title: msg("Terminal"), prefixes: ["terminal"] },
   { id: "preview", title: msg("Preview & diff"), prefixes: ["preview", "diff"] },
   {
     id: "appearance",
@@ -323,7 +322,7 @@ export function buildKeybindingRowStructure(
   platform = navigator.platform,
   sendShortcut: ClientSettings["sendShortcut"] = "enter",
 ): ReadonlyArray<KeybindingRowStructure> {
-  const keybindings = allKeybindings.filter((binding) => !isRetiredGitShortcut(binding.command));
+  const keybindings = allKeybindings.filter((binding) => !isRetiredShortcut(binding.command));
   // Multiline sending can use either shortcut; settings have no active composer prompt.
   const modifierModes =
     sendShortcut === "mod-enter-multiline" ? [false, true] : [sendShortcut === "mod-enter"];
@@ -479,7 +478,7 @@ export function buildKeybindingCommandOptions(
     commands.add(binding.command);
   }
   return [...commands]
-    .filter((command) => !isRetiredGitShortcut(command))
+    .filter((command) => !isRetiredShortcut(command))
     .toSorted((left, right) =>
       compareCommands(left, right, (command) => commandLabel(command, resolve)),
     );
@@ -498,11 +497,6 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "sidebar.toggle": msg("Sidebar: Toggle"),
   "navigation.back": msg("Navigation: Back"),
   "navigation.forward": msg("Navigation: Forward"),
-  "terminal.toggle": msg("Terminal: Toggle"),
-  "terminal.split": msg("Terminal: Split"),
-  "terminal.splitVertical": msg("Terminal: Split Vertical"),
-  "terminal.new": msg("Terminal: New"),
-  "terminal.close": msg("Terminal: Close"),
   "rightPanel.toggle": msg("Right Panel: Toggle"),
   "rightPanel.new": msg("Right Panel: New"),
   "threadPanel.toggle": msg("Thread Panel: Toggle"),

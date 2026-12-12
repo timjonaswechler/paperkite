@@ -267,7 +267,7 @@ describe("thread undo shortcut", () => {
 });
 
 describe("split/new/close terminal shortcuts", () => {
-  it("supports when expressions", () => {
+  it("ignores retired commands even when their conditions match", () => {
     const keybindings = compile([
       {
         shortcut: modShortcut("\\"),
@@ -281,7 +281,7 @@ describe("split/new/close terminal shortcuts", () => {
       },
       { shortcut: modShortcut("j"), command: "terminal.toggle" },
     ]);
-    assert.isTrue(
+    assert.isFalse(
       isTerminalSplitShortcut(event({ key: "\\", ctrlKey: true }), keybindings, {
         platform: "Win32",
         context: { terminalOpen: true, terminalFocus: false },
@@ -293,7 +293,7 @@ describe("split/new/close terminal shortcuts", () => {
         context: { terminalOpen: false, terminalFocus: false },
       }),
     );
-    assert.isTrue(
+    assert.isFalse(
       isTerminalNewShortcut(event({ key: "n", ctrlKey: true, shiftKey: true }), keybindings, {
         platform: "Win32",
         context: { terminalOpen: true, terminalFocus: false },
@@ -318,7 +318,7 @@ describe("shortcutLabelForCommand", () => {
       { shortcut: modShortcut("d"), command: "preview.toggle" },
       {
         shortcut: modShortcut("d"),
-        command: "terminal.split",
+        command: "rightPanel.toggle",
         whenAst: whenIdentifier("terminalFocus"),
       },
     ]);
@@ -337,7 +337,7 @@ describe("shortcutLabelForCommand", () => {
       }),
     );
     assert.strictEqual(
-      shortcutLabelForCommand(bindings, "terminal.split", {
+      shortcutLabelForCommand(bindings, "rightPanel.toggle", {
         platform: "Linux",
         context: { terminalFocus: true },
       }),
@@ -483,12 +483,12 @@ describe("cross-command precedence", () => {
       { shortcut: modShortcut("n"), command: "chat.new" },
       {
         shortcut: modShortcut("n"),
-        command: "terminal.new",
+        command: "rightPanel.toggle",
         whenAst: whenIdentifier("terminalFocus"),
       },
     ]);
 
-    assert.isTrue(
+    assert.isFalse(
       isTerminalNewShortcut(event({ key: "n", metaKey: true }), keybindings, {
         platform: "MacIntel",
         context: { terminalFocus: true },
@@ -499,7 +499,7 @@ describe("cross-command precedence", () => {
         platform: "MacIntel",
         context: { terminalFocus: true },
       }),
-      "terminal.new",
+      "rightPanel.toggle",
     );
     assert.isFalse(
       isTerminalNewShortcut(event({ key: "n", metaKey: true }), keybindings, {
@@ -520,7 +520,7 @@ describe("cross-command precedence", () => {
     const keybindings = compile([
       {
         shortcut: modShortcut("n"),
-        command: "terminal.new",
+        command: "rightPanel.toggle",
         whenAst: whenIdentifier("terminalFocus"),
       },
       { shortcut: modShortcut("n"), command: "chat.new" },
@@ -543,7 +543,7 @@ describe("cross-command precedence", () => {
 });
 
 describe("resolveChatShortcutCommand", () => {
-  it("runs the active environment's script shortcut instead of the primary environment's", () => {
+  it("ignores saved script shortcuts for both environments", () => {
     const primary = compile([{ shortcut: modShortcut("r"), command: "script.setup.run" }]);
     const active = compile([{ shortcut: modShortcut("t"), command: "script.setup.run" }]);
 
@@ -551,7 +551,7 @@ describe("resolveChatShortcutCommand", () => {
       resolveChatShortcutCommand(event({ key: "t", ctrlKey: true }), primary, active, {
         platform: "Linux",
       }),
-      "script.setup.run",
+      null,
     );
     assert.isNull(
       resolveChatShortcutCommand(event({ key: "r", ctrlKey: true }), primary, active, {
@@ -583,14 +583,14 @@ describe("resolveChatShortcutCommand", () => {
   });
 
   it("keeps app shortcuts on the primary environment when the active environment remaps them", () => {
-    const primary = compile([{ shortcut: modShortcut("j"), command: "terminal.toggle" }]);
-    const active = compile([{ shortcut: modShortcut("t"), command: "terminal.toggle" }]);
+    const primary = compile([{ shortcut: modShortcut("j"), command: "rightPanel.toggle" }]);
+    const active = compile([{ shortcut: modShortcut("t"), command: "rightPanel.toggle" }]);
 
     assert.strictEqual(
       resolveChatShortcutCommand(event({ key: "j", ctrlKey: true }), primary, active, {
         platform: "Linux",
       }),
-      "terminal.toggle",
+      "rightPanel.toggle",
     );
     assert.isNull(
       resolveChatShortcutCommand(event({ key: "t", ctrlKey: true }), primary, active, {
@@ -614,10 +614,7 @@ describe("resolveChatShortcutCommand", () => {
       const options = { platform: "Linux", context: { terminalFocus } };
       const shortcut = event({ key: "r", ctrlKey: true });
 
-      assert.strictEqual(
-        resolveChatShortcutCommand(shortcut, primary, active, options),
-        terminalFocus ? null : "script.deploy.run",
-      );
+      assert.strictEqual(resolveChatShortcutCommand(shortcut, primary, active, options), null);
       assert.strictEqual(
         resolveChatShortcutCommand(shortcut, active, active, options),
         resolveShortcutCommand(shortcut, active, options),
@@ -627,14 +624,14 @@ describe("resolveChatShortcutCommand", () => {
 });
 
 describe("resolveShortcutCommand", () => {
-  it("routes mod+w to the terminal while focused and to the right panel otherwise", () => {
+  it("keeps the right panel close shortcut and ignores retired terminal close", () => {
     const closeEvent = event({ key: "w", metaKey: true });
     assert.strictEqual(
       resolveShortcutCommand(closeEvent, DEFAULT_BINDINGS, {
         platform: "MacIntel",
         context: { terminalFocus: true },
       }),
-      "terminal.close",
+      null,
     );
     assert.strictEqual(
       resolveShortcutCommand(closeEvent, DEFAULT_BINDINGS, {
@@ -716,20 +713,20 @@ describe("resolveShortcutCommand", () => {
         compile([
           {
             shortcut: modShortcut("]", { modKey: false, altKey: true }),
-            command: "terminal.toggle",
+            command: "rightPanel.toggle",
           },
         ]),
         { platform: "Linux" },
       ),
-      "terminal.toggle",
+      "rightPanel.toggle",
     );
     assert.strictEqual(
       resolveShortcutCommand(
         event({ key: "+", code: "Equal", ctrlKey: true, shiftKey: true }),
-        compile([{ shortcut: modShortcut("=", { shiftKey: true }), command: "terminal.toggle" }]),
+        compile([{ shortcut: modShortcut("=", { shiftKey: true }), command: "rightPanel.toggle" }]),
         { platform: "Linux" },
       ),
-      "terminal.toggle",
+      "rightPanel.toggle",
     );
   });
 
@@ -913,7 +910,7 @@ describe("isSidebarToggleShortcut", () => {
 });
 
 describe("composer and pull request shortcuts", () => {
-  it("uses the dictation chord outside the terminal and preserves terminal split", () => {
+  it("uses the dictation chord outside the terminal and ignores retired terminal split", () => {
     const chord = event({ key: "d", ctrlKey: true, shiftKey: true });
     assert.strictEqual(
       resolveShortcutCommand(chord, DEFAULT_RESOLVED_KEYBINDINGS, {
@@ -927,7 +924,7 @@ describe("composer and pull request shortcuts", () => {
         platform: "Linux",
         context: { terminalFocus: true },
       }),
-      "terminal.splitVertical",
+      null,
     );
   });
   it("ignores a retired PR shortcut while preserving the saved thread reference shortcut", () => {
