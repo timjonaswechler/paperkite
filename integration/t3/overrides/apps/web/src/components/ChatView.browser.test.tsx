@@ -1305,6 +1305,10 @@ it("keeps open applications ungrouped and collapses inactive applications by sta
   await expect.element(list.getByText("Offer")).not.toBeInTheDocument();
   const submitted = list.getByRole("button", { name: /Submitted/ });
   await expect.element(submitted.getByText("2")).toBeVisible();
+  const openRow = list.getByText("Studio 0").element().getBoundingClientRect();
+  const firstGroup = submitted.element().getBoundingClientRect();
+  expect(openRow.bottom).toBeLessThan(window.innerHeight / 2);
+  expect(firstGroup.top).toBeGreaterThan(window.innerHeight / 2);
   await submitted.click();
   await expect.element(list.getByText("Studio 1")).not.toBeInTheDocument();
   await expect.element(list.getByText("Studio 3")).not.toBeInTheDocument();

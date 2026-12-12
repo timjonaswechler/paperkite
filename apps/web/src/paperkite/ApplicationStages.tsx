@@ -4,6 +4,7 @@ import { BriefcaseBusinessIcon } from "lucide-react";
 import { useState } from "react";
 import { CollapsibleSectionHeader } from "../components/ui/collapsible-section-header";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../components/ui/sidebar";
+import { cn } from "../lib/utils";
 import { readLocalApi } from "../localApi";
 
 type Stage = Application["status"];
@@ -45,14 +46,19 @@ export function ApplicationStages({
       onChange(row, result.value);
     }
   }
-  // Keep the existing drop targets under the pointer when the drag starts.
   const groups = stages.map((stage) => ({
     stage,
     rows: records.filter((row) => row.status === stage),
   }));
-  if (dragged) groups.sort((a, b) => Number(!a.rows.length) - Number(!b.rows.length));
-  return groups.map(({ stage, rows }) => {
-    if (!rows.length && !dragged) return null;
+  // Reveal empty drop targets in the gap so populated groups stay under the pointer.
+  const visible = groups.filter((group) => group.rows.length || dragged);
+  if (dragged) {
+    const rank = (group: (typeof groups)[number]) =>
+      group.stage === "draft" ? 0 : group.rows.length ? 2 : 1;
+    visible.sort((a, b) => rank(a) - rank(b));
+  }
+  const firstGroup = visible.find((group) => group.stage !== "draft");
+  return visible.map(({ stage, rows }) => {
     const open = stage === "draft";
     const folded =
       !open &&
@@ -62,9 +68,11 @@ export function ApplicationStages({
     return (
       <div
         key={stage}
-        className={
-          over === stage ? "mb-1 rounded-lg bg-sidebar-row-hover last:mb-0" : "mb-1 last:mb-0"
-        }
+        className={cn(
+          "mb-1 last:mb-0",
+          stage === firstGroup?.stage && "mt-auto",
+          over === stage && "rounded-lg bg-sidebar-row-hover",
+        )}
         onDragOver={(event) => {
           if (!dragged || disabled || dragged.status === stage) return;
           event.preventDefault();

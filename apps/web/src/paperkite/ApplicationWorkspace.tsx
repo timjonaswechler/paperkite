@@ -301,7 +301,7 @@ export function ApplicationWorkspace({
         }}
       />
       <ApplicationSidebar>
-        <SidebarGroup role="navigation" aria-label={gt("Applications")}>
+        <SidebarGroup className="grow" role="navigation" aria-label={gt("Applications")}>
           <ApplicationStages
             records={scope ? records.filter((row) => row.id === scope) : records}
             labels={statuses}
