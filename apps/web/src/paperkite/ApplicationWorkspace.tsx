@@ -19,8 +19,14 @@ import {
   XIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { SidebarProfileMenu } from "./SidebarProfileMenu";
-import { SidebarMenu } from "../components/ui/sidebar";
+import { ApplicationSidebar } from "./ApplicationSidebar";
+import {
+  SidebarGroup,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from "../components/ui/sidebar";
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -89,6 +95,7 @@ export function ApplicationWorkspace({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
+  const { isMobile, setOpenMobile } = useSidebar();
   const [records, setRecords] = useState<readonly Application[] | null>(null);
   const [selection, setSelection] = useState(() =>
     getLocalStorageItem(selectionKey, Schema.String),
@@ -215,8 +222,57 @@ export function ApplicationWorkspace({
     select(active.id);
   }
 
+  const navigation = records && (
+    <ApplicationSidebar>
+      <SidebarGroup role="navigation" aria-label={gt("Applications")}>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              disabled={busy || !!editing}
+              onClick={() => {
+                setError("");
+                setEditing(blank());
+                if (isMobile) setOpenMobile(false);
+                if (target) void navigate({ to: "/" });
+              }}
+            >
+              <PlusIcon />
+              <span>{gt("New application")}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          {records.map((row) => (
+            <SidebarMenuItem key={row.id}>
+              <SidebarMenuButton
+                size="lg"
+                isActive={active?.id === row.id && editing?.revision !== 0}
+                aria-current={active?.id === row.id && editing?.revision !== 0 ? "page" : undefined}
+                disabled={busy || !!editing}
+                onClick={() => {
+                  if (isMobile) setOpenMobile(false);
+                  if (active?.id !== row.id || target) select(row.id);
+                }}
+              >
+                <BriefcaseBusinessIcon />
+                <span className="min-w-0">
+                  <span className="block truncate">{row.company}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {row.position}
+                  </span>
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroup>
+    </ApplicationSidebar>
+  );
   if (target && routeProject && !routeProject.startsWith("application-")) {
-    return <ThreadRouteView target={target} background={background} />;
+    return (
+      <>
+        {navigation}
+        <ThreadRouteView target={target} background={background} />
+      </>
+    );
   }
   if (!records)
     return (
@@ -241,50 +297,9 @@ export function ApplicationWorkspace({
       className="flex h-dvh w-full min-w-0 flex-col overflow-hidden bg-background md:flex-row"
       inert={background}
     >
-      <aside className="flex max-h-[40dvh] min-h-44 shrink-0 flex-col gap-2 md:gap-3 border-b bg-sidebar p-3 md:max-h-none md:w-64 md:border-r md:border-b-0">
-        <div className="flex items-center justify-between px-2 py-1">
-          <h1 className="flex items-center gap-2 font-semibold">
-            <BriefcaseBusinessIcon className="size-4" />
-            {gt("Applications")}
-          </h1>
-        </div>
-        <Button
-          variant="outline"
-          disabled={busy || !!editing}
-          onClick={() => {
-            setError("");
-            setEditing(blank());
-          }}
-        >
-          <PlusIcon />
-          {gt("New application")}
-        </Button>
-        <nav className="min-h-0 space-y-1 overflow-y-auto" aria-label={gt("Applications")}>
-          {records.map((row) => (
-            <button
-              key={row.id}
-              type="button"
-              disabled={busy || !!editing}
-              aria-current={row.id === active?.id ? "page" : undefined}
-              onClick={() => {
-                if (active?.id !== row.id) select(row.id);
-              }}
-              className="block w-full cursor-pointer rounded-lg px-3 py-2 text-left hover:bg-sidebar-row-hover aria-[current=page]:bg-sidebar-row-selected disabled:cursor-default"
-            >
-              <span className="block truncate text-sm font-medium">{row.company}</span>
-              <span className="block truncate text-xs text-muted-foreground">{row.position}</span>
-            </button>
-          ))}
-        </nav>
-        <SidebarMenu className="mt-auto shrink-0 flex-row">
-          <SidebarProfileMenu
-            onSettings={() => void navigate({ to: "/settings/general" })}
-            onUsage={() => void navigate({ to: "/usage" })}
-          />
-        </SidebarMenu>
-      </aside>
+      {navigation}
       <main className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-        <div className="mx-auto max-w-3xl space-y-6 p-5 lg:p-9">
+        <div className="mx-auto max-w-3xl space-y-6 px-5 pt-14 pb-5 lg:px-9">
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

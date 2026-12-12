@@ -1,6 +1,6 @@
 import { PRODUCT_NAME } from "../../paperkite/productName";
-import { SidebarProfileMenu } from "../../paperkite/SidebarProfileMenu";
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
@@ -186,9 +186,34 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
     </span>
   );
 }
+function SidebarUtilityItem({
+  icon,
+  label,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <SidebarMenuItem className="shrink-0">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
+              {icon}
+            </SidebarMenuButton>
+          }
+        />
+        <TooltipPopup side="top">{label}</TooltipPopup>
+      </Tooltip>
+    </SidebarMenuItem>
+  );
+}
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
+  const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebar();
   const isOnUtilityPage = useLocation({
     select: (location) => isSidebarUtilityPage(location.pathname),
@@ -205,7 +230,9 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     });
   };
   const handleUsageClick = () => {
-    closeMobileSidebar();
+    if (isMobile) {
+      setOpenMobile(false);
+    }
     void navigate({
       to: "/usage",
     });
@@ -226,7 +253,18 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           </SidebarMenuButton>
         </SidebarMenuItem>
       ) : (
-        <SidebarProfileMenu onSettings={handleSettingsClick} onUsage={handleUsageClick} />
+        <>
+          <SidebarUtilityItem
+            icon={<SettingsIcon />}
+            label={gt("Settings")}
+            onClick={handleSettingsClick}
+          />
+          <SidebarUtilityItem
+            icon={<ChartNoAxesColumnIcon />}
+            label={gt("Usage")}
+            onClick={handleUsageClick}
+          />
+        </>
       )}
       <SidebarThreadUndoNotice />
       <SidebarUpdatePill />

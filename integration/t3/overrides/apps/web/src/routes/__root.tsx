@@ -14,6 +14,7 @@ import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
+import { ApplicationSidebarProvider } from "../paperkite/ApplicationSidebar";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { CommandPalette } from "../components/CommandPalette";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
@@ -103,17 +104,11 @@ function RootRouteBranch() {
   );
   const appShell = (
     <CommandPalette>
-      <AppSidebarLayout
-        showSidebar={
-          !isWelcome &&
-          pathname !== "/" &&
-          !pathname.startsWith("/draft/") &&
-          !pathname.startsWith("/threads/") &&
-          !pathname.startsWith("/settings")
-        }
-      >
-        <Outlet />
-      </AppSidebarLayout>
+      <ApplicationSidebarProvider>
+        <AppSidebarLayout showSidebar={!isWelcome}>
+          <Outlet />
+        </AppSidebarLayout>
+      </ApplicationSidebarProvider>
     </CommandPalette>
   );
 
