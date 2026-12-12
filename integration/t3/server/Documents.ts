@@ -12,7 +12,6 @@ import {
   suggestions,
   validFields,
   validProfile,
-  reviewFields,
 } from "@paperkite/core/Documents";
 import { makeStore } from "@paperkite/core/DocumentStore";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -24,7 +23,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import { analyzeDocument, tailorDocument } from "./DocumentAnalysis.ts";
-import { renderDocument } from "./DocumentRenderer.ts";
+import { renderDocument, unavailableFonts } from "./DocumentRenderer.ts";
 import { readSource } from "./DocumentSource.ts";
 import { ProjectQuestion } from "./TexDependencies.ts";
 import * as Runtime from "./Runtime.ts";
@@ -58,13 +57,13 @@ const make = (renderer: Renderer) =>
     const profile = yield* Runtime.Profile;
     const gate = yield* Semaphore.make(2);
     const agentGate = yield* Semaphore.make(1);
+    const image = env.PAPERKITE_ROOT
+      ? path.join(env.PAPERKITE_ROOT, ".local/t3/document-renderer")
+      : undefined;
     const render = Effect.fn("Documents.render")(function* (
       format: Original["format"],
       bytes: Uint8Array,
     ) {
-      const image = env.PAPERKITE_ROOT
-        ? path.join(env.PAPERKITE_ROOT, ".local/t3/document-renderer")
-        : undefined;
       return yield* renderer(image, format, bytes).pipe(
         Effect.scoped,
         Effect.timeout("25 seconds"),
@@ -87,27 +86,48 @@ const make = (renderer: Renderer) =>
           library: yield* store.library(request.applicationId, request.kind),
         } as const;
       if (request.action === "imports")
-        return { type: "imports", items: yield* store.imports(request.kind) } as const;
+        return {
+          type: "imports",
+          items: yield* store.imports(request.kind),
+          templates: yield* store.templates(request.kind),
+        } as const;
+      if (request.action === "template")
+        return { type: "template", ...(yield* store.details(request.id)) } as const;
+      if (request.action === "original") {
+        const { format, data } = yield* store.original(request.id);
+        return { type: "original", original: { format, data } } as const;
+      }
       if (
         request.action === "beginImport" ||
+        request.action === "reviseTemplate" ||
         request.action === "selectRoot" ||
         request.action === "replaceImport" ||
         request.action === "resumeImport"
       ) {
         const { id } = request;
-        const previous = request.action === "beginImport" ? null : yield* store.pending(id);
+        const base =
+          request.action === "reviseTemplate"
+            ? {
+                ...(yield* store.template(request.baseId)),
+                ...(yield* store.original(request.baseId)),
+                baseId: request.baseId,
+              }
+            : null;
+        const previous = request.action === "beginImport" || base ? null : yield* store.pending(id);
         if (
           "revision" in request &&
           (request.revision === 0 || request.revision !== previous?.revision)
         )
           return yield* Effect.fail("conflict" as const);
-        const { format, data } = "original" in request ? request.original : previous!;
+        const { format, data } = "original" in request ? request.original : (base ?? previous!);
         const chosen =
           request.action === "selectRoot"
             ? request.main
             : request.action === "resumeImport"
               ? previous!.main
-              : null;
+              : base
+                ? (base.main ?? undefined)
+                : null;
         if (request.action === "selectRoot" && format !== "zip") return yield* invalid;
         const source = yield* sourceFor({ format, data }, chosen).pipe(
           Effect.catch((cause) =>
@@ -117,6 +137,7 @@ const make = (renderer: Renderer) =>
                   roots: cause.roots,
                   files: cause.files,
                   missing: cause.missing,
+                  fonts: [],
                   segments: [],
                   mappings: [],
                 })
@@ -124,27 +145,33 @@ const make = (renderer: Renderer) =>
           ),
         );
         const { main, roots, files, segments } = source;
-        const name = request.action === "beginImport" ? request.name : previous!.draft.name;
-        const kind = request.action === "beginImport" ? request.kind : previous!.kind;
+        const name =
+          request.action === "beginImport" ? request.name : (base?.name ?? previous!.draft.name);
+        const kind =
+          request.action === "beginImport" ? request.kind : (base?.kind ?? previous!.kind);
+        const baseId = base?.baseId ?? previous?.baseId ?? null;
         const resume = request.action === "resumeImport";
         const draft: ImportDraft = resume
           ? previous!.draft
           : {
               name,
-              mappings: source.mappings ?? suggestions(segments),
+              mappings: base?.mappings ?? source.mappings ?? suggestions(segments),
               reviewing: false,
               profile: null,
             };
         const revision = previous?.revision ?? 0;
-        if (!resume) yield* store.putImport({ id, revision, kind, format, data, main, draft });
+        if (!resume)
+          yield* store.putImport({ id, revision, kind, format, data, main, draft, baseId });
         return {
           type: "session",
           id,
+          baseId,
           revision: resume ? revision : revision + 1,
           format,
           main,
           roots,
           files,
+          unavailableFonts: yield* unavailableFonts(image, source.fonts),
           missing: "missing" in source ? source.missing : [],
           segments,
           draft,
@@ -175,19 +202,18 @@ const make = (renderer: Renderer) =>
         if (check) {
           if (
             !name.trim() ||
-            !reviewing ||
-            !proposed ||
-            !validProfile(proposed.fields) ||
+            (!entry.baseId && (!reviewing || !proposed || !validProfile(proposed.fields))) ||
+            (entry.baseId && proposed) ||
             !isMappings(mappings) ||
             !mappings.length ||
             !checkMappings(source.segments, mappings) ||
             !validFields(defaults)
           )
             return yield* invalid;
-          if ((yield* store.readProfile()).revision !== proposed.revision)
+          if (proposed && (yield* store.readProfile()).revision !== proposed.revision)
             return yield* Effect.fail("conflict" as const);
         }
-        const fields = reviewFields(mappings, proposed?.fields ?? []);
+        const fields = check ? yield* store.checkFields(entry) : [];
         const bytes = yield* Effect.tryPromise({
           try: () => source.populate(mappings, fields),
           catch: () => "invalid" as const,

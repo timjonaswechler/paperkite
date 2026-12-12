@@ -17,6 +17,7 @@ import { DocumentLibrary, FieldsForm, Pdf, useDocumentActions } from "./Controls
 import { requestDocument } from "./documentApi";
 import { ProfileEditor } from "./ProfileEditor";
 import { TemplateImport } from "./TemplateImport";
+import { useVersionLabel } from "./TemplateVersions";
 
 function Preview({
   document,
@@ -89,6 +90,7 @@ function Editor({
 }) {
   const gt = useGT();
   const [templates, setTemplates] = useState(initial.templates);
+  const versionLabel = useVersionLabel();
   const [editingProfile, setEditingProfile] = useState<Library["profile"] | null>(null);
   const [draft, setDraft] = useState(initial.document);
   const [stored, setStored] = useState(initial.document);
@@ -123,7 +125,7 @@ function Editor({
     const result = await run({ action: "library", ...target });
     if (result.type !== "library") return;
     setTemplates(result.library.templates);
-    await open(item.id);
+    if (!draft) await open(item.id);
   };
   const save = async () => {
     if (!draft) return;
@@ -166,19 +168,25 @@ function Editor({
             >
               <SelectTrigger aria-label={gt("Template")}>
                 <FileText />
-                <span className="truncate">{template?.name ?? gt("Choose a template")}</span>
+                <span className="truncate">
+                  {template ? versionLabel(template) : gt("Choose a template")}
+                </span>
               </SelectTrigger>
               <SelectPopup>
                 {templates.map((t) => (
                   <SelectItem key={t.id} value={t.id}>
-                    {t.name} · {t.format.toUpperCase()}
+                    {versionLabel(t)} · {t.format.toUpperCase()}
                   </SelectItem>
                 ))}
               </SelectPopup>
             </Select>
           </div>
         )}
-        <TemplateImport kind={target.kind} onSaved={(item) => void imported(item)} />
+        <TemplateImport
+          kind={target.kind}
+          selectedId={draft?.templateId}
+          onSaved={(item) => void imported(item)}
+        />
         <Button variant="outline" disabled={busy} onClick={() => void editProfile()}>
           <UserRound />
           {gt("My profile")}

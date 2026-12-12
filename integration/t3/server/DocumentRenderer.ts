@@ -25,7 +25,99 @@ const convert = {
   zip: project,
 };
 
-// Only the immutable tool image and stdin enter the namespace. Repaint the pages to drop PDF actions and attachments.
+// Only the immutable tool image and stdin enter the namespace.
+const isolated = (image: string, command: string, bytes: Uint8Array) =>
+  ChildProcess.make(
+    "/usr/bin/prlimit",
+    [
+      "--as=1610612736",
+      "--fsize=25165824",
+      "--cpu=15",
+      "--nofile=256",
+      "--core=0",
+      "--",
+      "/usr/bin/bwrap",
+      "--unshare-all",
+      "--unshare-user",
+      "--disable-userns",
+      "--die-with-parent",
+      "--new-session",
+      "--cap-drop",
+      "ALL",
+      "--clearenv",
+      "--ro-bind",
+      image,
+      "/",
+      "--dev",
+      "/dev",
+      "--proc",
+      "/proc",
+      "--size",
+      "134217728",
+      "--tmpfs",
+      "/tmp",
+      "--chdir",
+      "/tmp",
+      "--setenv",
+      "HOME",
+      "/tmp",
+      "--setenv",
+      "PATH",
+      "/usr/bin:/bin",
+      "--setenv",
+      "LANG",
+      "C.UTF-8",
+      "--setenv",
+      "SAL_USE_VCLPLUGIN",
+      "svp",
+      "--setenv",
+      "openin_any",
+      "p",
+      "--setenv",
+      "openout_any",
+      "p",
+      "/bin/sh",
+      "-c",
+      command,
+    ],
+    { stdin: { stream: Stream.make(bytes) }, forceKillAfter: "1 second" },
+  );
+
+// Writer can silently substitute a font. Probe the same isolated image, never the host.
+export const unavailableFonts = Effect.fn("DocumentRenderer.unavailableFonts")(
+  function* (image: string | undefined, fonts: readonly string[]) {
+    if (!fonts.length) return [];
+    if (!image) return null;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const child = yield* spawner.spawn(isolated(image, "fc-list : family", new Uint8Array()));
+    let size = 0;
+    const [code, output] = yield* Effect.all(
+      [
+        child.exitCode,
+        child.stdout.pipe(
+          Stream.takeUntil((chunk) => (size += chunk.length) > 1024 * 1024),
+          Stream.mkUint8Array,
+        ),
+        Stream.runDrain(child.stderr),
+      ],
+      { concurrency: "unbounded" },
+    );
+    if (code !== 0 || !size || size > 1024 * 1024) return null;
+    const available = new Set(
+      new TextDecoder()
+        .decode(output)
+        .toLowerCase()
+        .split(/[,\n]/)
+        .map((s) => s.trim()),
+    );
+    return fonts.filter((name) => !available.has(name.trim().toLowerCase()));
+  },
+  Effect.scoped,
+  Effect.timeout("5 seconds"),
+  Effect.orElseSucceed(() => null),
+);
+
+// Repaint the pages to drop PDF actions and attachments.
 export const renderDocument = Effect.fn("DocumentRenderer.render")(function* (
   image: string | undefined,
   format: Original["format"],
@@ -36,65 +128,15 @@ export const renderDocument = Effect.fn("DocumentRenderer.render")(function* (
   const input = format === "zip" ? "project/paperkite-main.pdf" : "input.pdf";
   const diagnostics =
     format === "zip" || format === "tex"
-      ? " || { grep -h -E 'File .+ not found|font .+ cannot be found' input.log project/paperkite-main.log project/paperkite-xe.log 2>/dev/null | head -c 2048 >&2; exit 1; }"
+      ? " || { grep -h -E 'File .+ not found|font .+ cannot be found|Font .+ at [0-9]+ not found' input.log project/paperkite-main.log project/paperkite-xe.log 2>/dev/null | head -c 2048 >&2; exit 1; }"
       : "";
   const child = yield* spawner.spawn(
-    ChildProcess.make(
-      "/usr/bin/prlimit",
-      [
-        "--as=1610612736",
-        "--fsize=25165824",
-        "--cpu=15",
-        "--nofile=256",
-        "--core=0",
-        "--",
-        "/usr/bin/bwrap",
-        "--unshare-all",
-        "--unshare-user",
-        "--disable-userns",
-        "--die-with-parent",
-        "--new-session",
-        "--cap-drop",
-        "ALL",
-        "--clearenv",
-        "--ro-bind",
-        image,
-        "/",
-        "--dev",
-        "/dev",
-        "--proc",
-        "/proc",
-        "--size",
-        "134217728",
-        "--tmpfs",
-        "/tmp",
-        "--chdir",
-        "/tmp",
-        "--setenv",
-        "HOME",
-        "/tmp",
-        "--setenv",
-        "PATH",
-        "/usr/bin:/bin",
-        "--setenv",
-        "LANG",
-        "C.UTF-8",
-        "--setenv",
-        "SAL_USE_VCLPLUGIN",
-        "svp",
-        "--setenv",
-        "openin_any",
-        "p",
-        "--setenv",
-        "openout_any",
-        "p",
-        "/bin/sh",
-        "-c",
-        "(" +
-          convert[format] +
-          `) >/dev/null 2>&1${diagnostics} && pdftocairo -pdf ${input} output.pdf >/dev/null 2>&1 && cat output.pdf`,
-      ],
-      { stdin: { stream: Stream.make(bytes) }, forceKillAfter: "1 second" },
+    isolated(
+      image,
+      "(" +
+        convert[format] +
+        `) >/dev/null 2>&1${diagnostics} && pdftocairo -pdf ${input} output.pdf >/dev/null 2>&1 && cat output.pdf`,
+      bytes,
     ),
   );
   let size = 0;
@@ -113,7 +155,9 @@ export const renderDocument = Effect.fn("DocumentRenderer.render")(function* (
     // Surface only a bounded dependency name, never the TeX log or source text.
     const message = new TextDecoder().decode(errors.subarray(0, 2048));
     const file = /File .([\p{L}\p{N}_ ./-]{1,240}). not found/u.exec(message)?.[1];
-    const font = /font "([\p{L}\p{N}_ .-]{1,120})" cannot be found/u.exec(message)?.[1];
+    const font =
+      /font "([\p{L}\p{N}_ .-]{1,120})" cannot be found/u.exec(message)?.[1] ??
+      /Font ([\w.-]{1,120}) at \d+ not found/.exec(message)?.[1];
     if (file || font)
       return yield* new ProjectQuestion({
         main: null,

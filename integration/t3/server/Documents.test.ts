@@ -1,8 +1,13 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import type { Mapping } from "@paperkite/contracts/documents";
+import type { Mapping, Original } from "@paperkite/contracts/documents";
 import { checkMappings, defaultFields, suggestions } from "@paperkite/core/Documents";
-import { createDocuments, createImports, makeStore } from "@paperkite/core/DocumentStore";
+import {
+  createDocuments,
+  createImports,
+  createTemplateVersions,
+  makeStore,
+} from "@paperkite/core/DocumentStore";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -86,6 +91,20 @@ it("rejects active, invalid and oversized inputs before rendering", async () => 
   await expect(readSource({ format: "docx", data: "invalid" })).rejects.toThrow();
 });
 
+it("reports explicit Word fonts and missing image relationships before PDF approval", async () => {
+  const doc = await word(
+    '<w:p><w:r><w:rPr><w:rFonts w:ascii="Atlas" w:hAnsi="Atlas"/></w:rPr><w:t>Alex</w:t></w:r></w:p>',
+  );
+  expect((await readSource(doc)).fonts).toEqual(["Atlas"]);
+  const archive = await JSZip.loadAsync(doc.data, { base64: true });
+  archive.file(
+    "word/_rels/document.xml.rels",
+    '<Relationships><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/avatar.png"/></Relationships>',
+  );
+  const original = { ...doc, data: await archive.generateAsync({ type: "base64" }) };
+  await expect(readSource(original)).rejects.toMatchObject({ missing: ["word/media/avatar.png"] });
+});
+
 it("preserves order and hides individual experience entries when filling a separate copy", async () => {
   const source = await readSource(tex("Entry A\nEntry B"));
   const mappings = source.segments.map((match, index) => ({
@@ -109,6 +128,7 @@ it.effect(
       yield* createApplications;
       yield* createDocuments;
       yield* createImports;
+      yield* createTemplateVersions;
       const service = yield* Documents.Documents;
       const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
       const second = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
@@ -117,6 +137,8 @@ it.effect(
         format: "tex",
         kind: "cv",
         name: "Basis",
+        version: 1,
+        baseId: null,
       } as const;
       for (const applicationId of [id, second]) {
         yield* saveApplication({
@@ -189,6 +211,7 @@ it.effect(
       expect(yield* service.execute({ action: "imports", kind: "cv" })).toEqual({
         type: "imports",
         items: [{ id: second, revision: 3, name: "Basis" }],
+        templates: [template],
       });
       expect(yield* service.execute({ action: "discardImport", id: second, revision: 3 })).toEqual({
         type: "saved",
@@ -248,6 +271,7 @@ it.effect(
       yield* createApplications;
       yield* createDocuments;
       yield* createImports;
+      yield* createTemplateVersions;
       const service = yield* Documents.Documents;
       const applicationId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
       yield* saveApplication({
@@ -269,7 +293,14 @@ it.effect(
         revision: 0,
         fields: [{ key: "experience", label: "Roles", entries: rows }],
       };
-      const template = { id: applicationId, format: "tex", kind: "cv", name: "A" } as const;
+      const template = {
+        id: applicationId,
+        format: "tex",
+        kind: "cv",
+        name: "A",
+        version: 1,
+        baseId: null,
+      } as const;
       const original = tex("{{Berufserfahrung}}");
       const mappings = suggestions(["{{Berufserfahrung}}"]);
       const { id, kind, name } = template;
@@ -344,4 +375,160 @@ it.effect(
         ),
       ),
     ),
+);
+
+async function example(format: Original["format"]): Promise<Original> {
+  const zip = new JSZip();
+  if (format === "docx") return word("<w:p><w:r><w:t>Mara Beispiel</w:t></w:r></w:p>");
+  if (format === "tex") return tex("Mara Beispiel");
+  if (format === "zip") {
+    zip.file("letter.tex", Buffer.from(tex("Mara Beispiel").data, "base64"));
+  } else {
+    const mime = "application/vnd.oasis.opendocument.text";
+    zip.file("mimetype", mime);
+    zip.file(
+      "META-INF/manifest.xml",
+      '<m:manifest xmlns:m="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">' +
+        '<m:file-entry m:full-path="/" m:media-type="' +
+        mime +
+        '"/></m:manifest>',
+    );
+    zip.file(
+      "content.xml",
+      '<o:document-content xmlns:o="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:t="urn:oasis:names:tc:opendocument:xmlns:text:1.0">' +
+        "<o:body><o:text><t:p>Mara Beispiel</t:p></o:text></o:body></o:document-content>",
+    );
+  }
+  return { format, data: await zip.generateAsync({ type: "base64" }) };
+}
+
+it.effect.each(["docx", "odt", "tex", "zip"] as const)(
+  "keeps %s originals and saved applications intact across failed checks and new releases",
+  (format) => {
+    let fail = false;
+    return Effect.gen(function* () {
+      yield* createApplications;
+      yield* createDocuments;
+      yield* createImports;
+      yield* createTemplateVersions;
+      const { execute } = yield* Documents.Documents;
+      const original = yield* Effect.promise(() => example(format));
+      const hash = (file: Original) =>
+        Effect.promise(
+          async () =>
+            new Uint8Array(await crypto.subtle.digest("SHA-256", Buffer.from(file.data, "base64"))),
+        );
+      const digest = yield* hash(original);
+      const verify = Effect.fn("test.verifyOriginal")(function* (id: string) {
+        const response = yield* execute({ action: "original", id });
+        if (response.type !== "original") throw new Error("Missing original");
+        expect(yield* hash(response.original)).toEqual(digest);
+      });
+      const baseId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+      const id = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+      const kind = "cv";
+      const initial = { action: "beginImport", id: baseId, original, kind, name: "CV" } as const;
+      const fields = [{ ...name, entries: ["Archived sample"] }];
+      const draft = {
+        name: "CV",
+        reviewing: true,
+        mappings: [mapping],
+        profile: { revision: 0, fields },
+      };
+      expect((yield* execute(initial)).type).toBe("session");
+      yield* execute({ action: "editImport", id: baseId, revision: 1, draft });
+      yield* execute({ action: "checkImport", id: baseId, revision: 2 });
+      expect((yield* execute({ action: "approveImport", id: baseId, revision: 3 })).type).toBe(
+        "approved",
+      );
+      yield* verify(baseId);
+      for (const applicationId of [baseId, id]) {
+        yield* saveApplication({
+          id: applicationId,
+          revision: 0,
+          company: "Dawn",
+          position: "Designer",
+          status: "draft",
+          deadline: "",
+          posting: "",
+          contact: "",
+          notes: "",
+        });
+      }
+      const target = { applicationId: baseId, kind } as const;
+      const document = { templateId: baseId, revision: 0, fields };
+      expect(yield* execute({ action: "save", ...target, document })).toEqual({ type: "saved" });
+      const pdf = { action: "pdf", ...target, revision: 1 } as const;
+      const before = yield* execute(pdf);
+      expect(before.type).toBe("pdf");
+      const profile = { revision: 1, fields: [{ ...name, entries: ["Changed profile"] }] };
+      yield* execute({ action: "profile", profile });
+      const start = yield* execute({ action: "reviseTemplate", id, baseId });
+      if (start.type !== "session") throw new Error("Revision missing");
+      expect(start.draft.mappings).toEqual([mapping]);
+      const revised = {
+        ...start.draft,
+        mappings: [{ ...mapping, match: "Mara", label: "Applicant" }],
+      };
+      yield* execute({ action: "editImport", id, revision: 1, draft: revised });
+      fail = true;
+      expect(yield* execute({ action: "checkImport", id, revision: 2 })).toEqual({
+        type: "error",
+        reason: "renderer",
+      });
+      const release = { action: "approveImport", id, revision: 2, comparedWith: baseId } as const;
+      expect(yield* execute(release)).toEqual({ type: "error", reason: "conflict" });
+      yield* verify(baseId);
+      fail = false;
+      expect((yield* execute({ action: "checkImport", id, revision: 2 })).type).toBe("pdf");
+      expect(yield* execute({ action: "approveImport", id, revision: 3 })).toEqual({
+        type: "error",
+        reason: "conflict",
+      });
+      expect(yield* execute({ ...release, revision: 3 })).toMatchObject({
+        type: "approved",
+        template: { id, version: 2, baseId },
+      });
+      yield* verify(baseId);
+      yield* verify(id);
+      expect(yield* execute({ action: "template", id })).toMatchObject({
+        type: "template",
+        mappings: revised.mappings,
+        fields: [{ ...fields[0], label: "Applicant" }],
+        sourceChanged: false,
+      });
+      expect(yield* execute({ action: "library", ...target })).toMatchObject({
+        library: {
+          document: { ...document, revision: 1 },
+          profile: { ...profile, revision: 2 },
+        },
+      });
+      expect(yield* execute(pdf)).toEqual(before);
+      const next = yield* execute({ action: "open", applicationId: id, kind, templateId: id });
+      if (next.type !== "fields") throw new Error("No fields");
+      expect(next.fields[0]).toMatchObject({ label: "Applicant", entries: ["Changed profile"] });
+      expect(
+        yield* execute({
+          action: "save",
+          applicationId: id,
+          kind,
+          document: { templateId: id, revision: 0, fields: next.fields },
+        }),
+      ).toEqual({ type: "saved" });
+      expect(yield* execute({ action: "library", applicationId: id, kind })).toMatchObject({
+        library: { document: { templateId: id } },
+      });
+    }).pipe(
+      Effect.provide(
+        Documents.layerWithRenderer((_image, _format, bytes) =>
+          fail
+            ? Effect.fail("renderer" as const)
+            : Effect.succeed(Buffer.from(bytes).toString("base64")),
+        ).pipe(
+          Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
+          Layer.provide(NodeServices.layer),
+        ),
+      ),
+    );
+  },
 );

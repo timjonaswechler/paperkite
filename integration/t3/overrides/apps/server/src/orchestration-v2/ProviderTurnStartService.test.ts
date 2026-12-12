@@ -2728,6 +2728,7 @@ effectIt.effect(
       yield* saveApplication(first);
       yield* saveApplication(second);
       yield* store.putImport({
+        baseId: null,
         id: first.id,
         kind: "cv",
         format: "tex",

@@ -99,6 +99,20 @@ it("fills placeholders and repeated entries inside ODT tables, lists and links",
   ]);
 });
 
+it("reports a missing ODT image and resolves the declared font family", async () => {
+  const body =
+    '<t:p>Text</t:p><s:font-face xmlns:s="urn:oasis:names:tc:opendocument:xmlns:style:1.0" s:name="Atlas1" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" svg:font-family="Atlas"/>' +
+    '<s:text-properties xmlns:s="urn:oasis:names:tc:opendocument:xmlns:style:1.0" s:font-name="Atlas1"/>' +
+    '<d:image xmlns:d="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:l="http://www.w3.org/1999/xlink" l:href="./Pictures/logo.png"/>';
+  await expect(readSource(await odt(body))).rejects.toMatchObject({
+    missing: ["Pictures/logo.png"],
+  });
+  const source = await readSource(
+    await odt(body, (z) => z.file("Pictures/logo.png", Uint8Array.of(1, 2))),
+  );
+  expect(source.fonts).toEqual(["Atlas"]);
+});
+
 it("rejects ODT active content, external resources, invalid packages and unbounded text expansion", async () => {
   const p = "<t:p>Test</t:p>";
   for (const fragment of [

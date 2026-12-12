@@ -20,7 +20,7 @@ it("edits imported profile entries without an application and preserves a newer 
     fields: [{ key: "experience", label: "Role", entries: ["Studio"] }],
   };
   using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
-    if (body.action === "imports") return { type: "imports", items: [] };
+    if (body.action === "imports") return { type: "imports", templates: [], items: [] };
     if (body.action === "library" && body.applicationId === null)
       return { type: "library", library: { profile, templates: [], document: null } };
     if (body.action === "profile" && body.profile.revision === profile.revision) {
@@ -68,7 +68,7 @@ it.each(["save", "discard"])(
   async (action) => {
     await page.viewport(1280, 900);
     using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
-      if (body.action === "imports") return { type: "imports", items: [] };
+      if (body.action === "imports") return { type: "imports", templates: [], items: [] };
       if (body.action === "library")
         return {
           type: "library",

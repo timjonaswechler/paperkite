@@ -43,10 +43,11 @@ function checkElement(tag: SaxesTagNS) {
 
 type Span = { start: number; end: number; text: string };
 
-export function odtParagraphs(name: string, xml: string) {
+export function odtParagraphs(name: string, xml: string, images: Set<string>, fonts: Set<string>) {
   const parser = new SaxesParser({ xmlns: true });
   const paragraphs: Span[][] = [];
   const parents: SaxesTagNS[] = [];
+  const families = new Map<string, string>();
   const blocks: Span[][] = [];
   let cursor = 0;
   let elements = 0;
@@ -70,6 +71,19 @@ export function odtParagraphs(name: string, xml: string) {
   parser.on("opentag", (tag) => {
     if (parents.length >= 80 || ++elements > 100000) throw new Error("ODT markup budget");
     checkElement(tag);
+    if (tag.local === "image") {
+      const href = attribute(tag, "http://www.w3.org/1999/xlink", "href");
+      if (href) images.add(href.replace(/^\.\//, ""));
+    }
+    if (tag.uri === styleNs && tag.local === "font-face") {
+      const id = attribute(tag, styleNs, "name");
+      const family = attribute(tag, ns + "svg-compatible:1.0", "font-family");
+      if (id && family) families.set(id, family.replace(/^['"]|['"]$/g, ""));
+    }
+    if (name === "content.xml" && tag.uri === styleNs && tag.local === "text-properties") {
+      const id = attribute(tag, styleNs, "font-name");
+      if (id) fonts.add(families.get(id) ?? id);
+    }
     const parent = parents.at(-1);
     if (!parent && name !== "manifest.rdf") {
       const manifest = name === "META-INF/manifest.xml";

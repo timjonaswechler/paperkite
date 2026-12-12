@@ -19,6 +19,16 @@ Mit **Löschen** und der anschließenden Bestätigung entfernst du den Entwurf s
 
 Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die gespeicherten Angaben und Dokumente zugreifen. Auch das Original bleibt auf dem Server. Importiere nur Dateien, die du dort ablegen möchtest.
 
+## Eine Vorlage überarbeiten und vergleichen
+
+Öffne **Lebenslauf-Versionen** oder **Anschreiben-Versionen** in der Bewerbung oder unter **Einstellungen → Mein Profil → Dokumentvorlagen**. Wähle die gewünschte Version aus. Dort findest du ihre Feldzuordnungen und die Prüf-PDF. **Original herunterladen** liefert die unveränderte hochgeladene Datei, bei einem LaTeX-Projekt das ganze ZIP.
+
+1. Wähle **Neue Version erstellen**. Du kannst direkt die Feldzuordnungen bearbeiten. Für ein geändertes Layout wähle **Überarbeitete Datei hochladen** und prüfe die Zuordnungen neu. Die bisherigen Versionen bleiben erhalten.
+2. Wähle **PDF prüfen**. Gemeinsame Felder verwenden dieselben Beispielwerte wie bei der gewählten Ausgangsversion. Für neue Felder gilt der Text in der Datei. Bei älteren Vorlagen ohne archivierte PDF kannst du die Vergleichs-PDF aus den ursprünglichen Feldwerten erstellen.
+3. Paperkite öffnet die erste geänderte Seite und markiert Unterschiede in beiden Fassungen. Im Seitenmenü findest du auch hinzugefügte und entfernte Seiten. Mit **Vergrößern** und **Änderungen markieren** kannst du kleine Abweichungen genauer prüfen. Unter den Seiten stehen die geänderten Zuordnungen. Auch eine unveränderte PDF kann andere Feldzuordnungen haben.
+4. Prüfe Schriften, Bilder und Seitenumbrüche. Bei einer fehlenden Office-Schrift kann LibreOffice eine Ersatzschrift verwenden. Scheitert die PDF-Erstellung oder der Vergleich, behebe die Ursache und wiederhole die Prüfung. Sie startet keine KI-Anfrage.
+5. Wähle **Neue Version freigeben**, wenn die Änderungen beabsichtigt sind. Dein Profil und bestehende Bewerbungen bleiben unverändert. Um eine Bewerbung umzustellen, wähle im Dokumentreiter die neue Version, prüfe die übernommenen Inhalte und wähle **Änderungen speichern**. Mit **Verwerfen** kehrst du vorher zur gespeicherten Fassung zurück.
+
 ## Profil bearbeiten
 
 Unter **Einstellungen → Mein Profil** kannst du deine persönlichen Daten, Berufserfahrung, Ausbildung und Kenntnisse auch ohne geöffnete Bewerbung bearbeiten. Hier siehst du die Angaben, die du beim Import ins Profil übernommen hast. Du kannst dein Profil auch von Hand anlegen.

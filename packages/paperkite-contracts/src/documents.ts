@@ -49,7 +49,14 @@ const original = Schema.Struct({
   data: Schema.String.check(Schema.isMaxLength(6990508)),
 });
 export type Original = typeof original.Type;
-const template = Schema.Struct({ id, name: label, kind, format: original.fields.format });
+const template = Schema.Struct({
+  id,
+  name: label,
+  kind,
+  format: original.fields.format,
+  version: Schema.Int.check(Schema.isGreaterThan(0)),
+  baseId: Schema.NullOr(id),
+});
 export type Template = typeof template.Type;
 const target = { applicationId: id, kind };
 const snapshot = Schema.Struct({ templateId: id, revision, fields: Fields });
@@ -68,6 +75,16 @@ export type ProfileField = typeof profileField.Type;
 export const ProfileFields = Schema.Array(profileField).check(Schema.isMaxLength(160));
 const profile = Schema.Struct({ revision, fields: ProfileFields });
 const path = text(240);
+const templateDetails = Schema.Struct({
+  type: Schema.Literal("template"),
+  template,
+  main: Schema.NullOr(path),
+  mappings: Mappings,
+  fields: Fields,
+  proof: Schema.NullOr(Schema.String),
+  sourceChanged: Schema.Boolean,
+});
+export type TemplateDetails = typeof templateDetails.Type;
 const ticket = { id, revision };
 export const ImportDraft = Schema.Struct({
   name: text(120),
@@ -88,6 +105,7 @@ export type ImportSummary = typeof importSummary.Type;
 const importSession = Schema.Struct({
   type: Schema.Literal("session"),
   ...ticket,
+  baseId: Schema.NullOr(id),
   draft: ImportDraft,
   format: original.fields.format,
   main: Schema.NullOr(path),
@@ -95,6 +113,7 @@ const importSession = Schema.Struct({
   files: Schema.Array(path),
   missing: Schema.Array(text(480)),
   segments: Schema.Array(Schema.String),
+  unavailableFonts: Schema.NullOr(Schema.Array(label)),
   profile,
   proof: Schema.NullOr(Schema.String),
 });
@@ -115,6 +134,9 @@ export const DocumentRequest = Schema.Union([
     kind,
   }),
   Schema.Struct({ action: Schema.Literal("imports"), kind }),
+  Schema.Struct({ action: Schema.Literal("template"), id }),
+  Schema.Struct({ action: Schema.Literal("original"), id }),
+  Schema.Struct({ action: Schema.Literal("reviseTemplate"), id, baseId: id }),
   Schema.Struct({ action: Schema.Literal("beginImport"), id, kind, name: label, original }),
   Schema.Struct({ action: Schema.Literal("resumeImport"), id }),
   Schema.Struct({ action: Schema.Literal("selectRoot"), ...ticket, main: path }),
@@ -123,7 +145,11 @@ export const DocumentRequest = Schema.Union([
   Schema.Struct({ action: Schema.Literal("previewImport"), ...ticket }),
   Schema.Struct({ action: Schema.Literal("checkImport"), ...ticket }),
   Schema.Struct({ action: Schema.Literal("discardImport"), ...ticket }),
-  Schema.Struct({ action: Schema.Literal("approveImport"), ...ticket }),
+  Schema.Struct({
+    action: Schema.Literal("approveImport"),
+    ...ticket,
+    comparedWith: Schema.optionalKey(id),
+  }),
   Schema.Struct({ action: Schema.Literal("profile"), profile }),
   Schema.Struct({ action: Schema.Literal("save"), ...target, document: snapshot }),
   Schema.Struct({ action: Schema.Literal("preview"), templateId: id, fields: Fields }),
@@ -134,7 +160,13 @@ export const DocumentRequest = Schema.Union([
 export type DocumentRequest = typeof DocumentRequest.Type;
 export const DocumentResult = Schema.Union([
   importSession,
-  Schema.Struct({ type: Schema.Literal("imports"), items: Schema.Array(importSummary) }),
+  templateDetails,
+  Schema.Struct({ type: Schema.Literal("original"), original }),
+  Schema.Struct({
+    type: Schema.Literal("imports"),
+    items: Schema.Array(importSummary),
+    templates: Schema.Array(template),
+  }),
   Schema.Struct({ type: Schema.Literal("approved"), template }),
   Schema.Struct({
     type: Schema.Literal("question"),

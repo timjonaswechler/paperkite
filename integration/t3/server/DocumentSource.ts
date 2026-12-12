@@ -12,7 +12,7 @@ type Span = { start: number; end: number; text: string };
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 const wordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-function wordParagraphs(xml: string) {
+function wordParagraphs(xml: string, fonts: Set<string>) {
   const parser = new SaxesParser({ xmlns: true });
   const paragraphs: Span[][] = [];
   let paragraph: Span[] | undefined;
@@ -27,6 +27,10 @@ function wordParagraphs(xml: string) {
     if (++depth > 80 || ++count > 100000) throw new Error("Word markup budget");
     if (tag.uri !== wordNamespace) return;
     if (tag.local === "del") deleted++;
+    if (tag.local === "rFonts" && !deleted)
+      for (const attr of Object.values(tag.attributes))
+        if (attr.uri === wordNamespace && ["ascii", "hAnsi"].includes(attr.local))
+          fonts.add(attr.value);
     if (tag.local === "p") {
       if (paragraph) throw new Error("Nested Word paragraph");
       paragraph = [];
@@ -53,6 +57,19 @@ function wordParagraphs(xml: string) {
   });
   parser.write(xml).close();
   return paragraphs;
+}
+
+function wordImages(xml: string, images: Set<string>) {
+  const parser = new SaxesParser({ xmlns: true });
+  parser.on("opentag", (tag) => {
+    if (tag.local !== "Relationship" || !tag.attributes.Type?.value.endsWith("/image")) return;
+    const target = tag.attributes.Target?.value;
+    if (!target || tag.attributes.TargetMode?.value === "External")
+      throw new Error("Linked Word image");
+    const part = decodeURIComponent(target);
+    images.add(part.startsWith("/") ? part.slice(1) : "word/" + part.replace(/^\.\//, ""));
+  });
+  parser.write(xml).close();
 }
 
 function replaceRuns(runs: Span[], edits: Edit[], odt: boolean) {
@@ -93,6 +110,8 @@ async function office(bytes: Buffer, format: "docx" | "odt") {
   // OpenDocument readers expect the first entry to be the uncompressed media type.
   if (odt) files.file("mimetype", odtMime, { compression: "STORE" });
   const names = new Set<string>();
+  const images = new Set<string>();
+  const fonts = new Set<string>();
   const paragraphs: Span[][] = [];
   const stories: { name: string; xml: string; start: number; end: number }[] = [];
   let total = 0;
@@ -136,9 +155,11 @@ async function office(bytes: Buffer, format: "docx" | "odt") {
           documentType = xml.includes(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
           );
+        if (!odt && /^word\/_rels\/(?:document|header\d+|footer\d+)\.xml\.rels$/.test(name))
+          wordImages(xml, images);
         if (odt || /^word\/(?:document|header\d+|footer\d+)\.xml$/.test(name)) {
           const start = paragraphs.length;
-          const parsed = odt ? odtParagraphs(name, xml) : wordParagraphs(xml);
+          const parsed = odt ? odtParagraphs(name, xml, images, fonts) : wordParagraphs(xml, fonts);
           for (const paragraph of parsed) paragraphs.push(paragraph);
           if (parsed.length) stories.push({ name, xml, start, end: paragraphs.length });
         }
@@ -155,8 +176,17 @@ async function office(bytes: Buffer, format: "docx" | "odt") {
   )
     throw new Error("Invalid office document");
   const segments = paragraphs.map((p) => p.map((run) => run.text).join(""));
+  const missing = [...images].filter((path) => !files.file(path));
+  if (missing.length)
+    throw new ProjectQuestion({
+      main: null,
+      files: [],
+      roots: [],
+      missing: missing.slice(0, 64).map((path) => path.slice(0, 480)),
+    });
   return {
     segments,
+    fonts: [...fonts].filter((name) => name.trim() && name.length <= 120).slice(0, 64),
     render: (edits: Map<number, Edit[]>) => {
       for (const story of stories) {
         const changes: Edit[] = [];
@@ -187,6 +217,7 @@ export async function readSource(original: Original, selected?: string | null) {
     main?: string;
     roots?: string[];
     files?: string[];
+    fonts?: string[];
     segments: string[];
     mappings?: readonly Mapping[] | undefined;
     render: (edits: Map<number, Edit[]>) => Promise<Uint8Array>;
@@ -209,6 +240,7 @@ export async function readSource(original: Original, selected?: string | null) {
     main: source.main ?? null,
     roots: source.roots ?? [],
     files: source.files ?? [],
+    fonts: source.fonts ?? [],
     mappings: source.mappings,
     populate: (mappings: readonly Mapping[], fields: readonly Field[]) =>
       source.render(editsFor(segments, mappings, fields)),

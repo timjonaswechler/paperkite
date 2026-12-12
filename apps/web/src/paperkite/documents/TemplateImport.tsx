@@ -10,7 +10,7 @@ import type {
 import { checkMappings, defaultFields, isProfile } from "@paperkite/core/Documents";
 import { Base64 } from "effect/encoding";
 import { useGT } from "gt-react";
-import { FileUp, Plus, ScanText, X } from "lucide-react";
+import { FileUp, History, Plus, ScanText, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import {
@@ -29,6 +29,7 @@ import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
 import { randomUUID } from "../../lib/utils";
 import { FieldsForm, Pdf, SourceSelect, useDocumentActions, useFieldLabels } from "./Controls";
+import { TemplateVersions, VersionReview, useVersionLabel } from "./TemplateVersions";
 
 type DraftMapping = Mapping & { uid: string };
 const identify = (items: readonly Mapping[]) =>
@@ -212,6 +213,7 @@ function TemplateEditor({
     }),
   );
   const [proof, setProof] = useState(data.proof);
+  const [compared, setCompared] = useState(false);
   const [preview, setPreview] = useState<string | null>();
   const [missing, setMissing] = useState(data.missing);
   const [remove, setRemove] = useState(false);
@@ -229,6 +231,7 @@ function TemplateEditor({
   const update = (patch: Partial<ImportDraft>) => {
     const value = { ...draft, ...patch };
     setError("");
+    setCompared(false);
     setProof(null);
     setDraft(value);
     void writer.write(value);
@@ -285,9 +288,9 @@ function TemplateEditor({
       setMissing([]);
     }
   };
-  const replacement = unresolved
-    ? !!missing.length
-    : preview === null || !!missing.length || !!error;
+  const replacement =
+    !!data.baseId ||
+    (unresolved ? !!missing.length : preview === null || !!missing.length || !!error);
   const pdf = proof ?? preview;
   const review = draft.reviewing && draft.profile;
   const reload = () => void execute({ action: "resumeImport", id: data.id });
@@ -295,18 +298,26 @@ function TemplateEditor({
     <>
       <DialogHeader>
         <DialogTitle>
-          {proof
-            ? gt("Check the filled PDF")
-            : review
-              ? gt("Review your profile")
-              : gt("Create a template")}
+          {data.baseId
+            ? proof
+              ? gt("Compare versions")
+              : gt("Create new version")
+            : proof
+              ? gt("Check the filled PDF")
+              : review
+                ? gt("Review your profile")
+                : gt("Create a template")}
         </DialogTitle>
         <DialogDescription>
-          {proof
-            ? gt("Approve this version or go back to edit the fields.")
-            : review
-              ? gt("Existing values are kept. Changes here apply to future documents.")
-              : gt("Choose which parts of the original can change for each application.")}
+          {data.baseId
+            ? gt(
+                "Shared fields use the previous example values. New fields use the text in the file. Your profile and applications stay unchanged.",
+              )
+            : proof
+              ? gt("Approve this version or go back to edit the fields.")
+              : review
+                ? gt("Existing values are kept. Changes here apply to future documents.")
+                : gt("Choose which parts of the original can change for each application.")}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
@@ -350,6 +361,20 @@ function TemplateEditor({
               </Select>
             </label>
           )}
+          {data.unavailableFonts === null ? (
+            <p role="alert">
+              {gt("Could not check the installed fonts. Check the lettering in the PDF.")}
+            </p>
+          ) : (
+            data.unavailableFonts.length > 0 && (
+              <p role="alert" className="wrap-anywhere">
+                {gt(
+                  "The renderer may substitute these missing fonts: {fonts}. Check the PDF before approval.",
+                  { fonts: data.unavailableFonts.join(", ") },
+                )}
+              </p>
+            )
+          )}
           {!!missing.length && (
             <div role="alert" className="text-destructive">
               {gt("Missing files or fonts")}
@@ -384,7 +409,7 @@ function TemplateEditor({
                 onClick={() => file.current?.click()}
               >
                 <FileUp />
-                {gt("Upload corrected file")}
+                {data.baseId ? gt("Upload revised file") : gt("Upload corrected file")}
               </Button>
             </>
           )}
@@ -458,7 +483,15 @@ function TemplateEditor({
               </fieldset>
             )}
             <div className="min-w-0 md:sticky md:top-0">
-              {pdf ? (
+              {data.baseId && proof ? (
+                <VersionReview
+                  baseId={data.baseId}
+                  proof={proof}
+                  title={gt("Draft")}
+                  mappings={draft.mappings}
+                  onCompared={setCompared}
+                />
+              ) : pdf ? (
                 <Pdf key={proof ? "proof" : "original"} data={pdf} title={draft.name} />
               ) : pdf === undefined ? (
                 <Spinner />
@@ -485,7 +518,7 @@ function TemplateEditor({
           </div>
         )}
       </DialogPanel>
-      <DialogFooter className="flex-wrap">
+      <DialogFooter className="flex-row flex-wrap items-center justify-end">
         {(error || readError || status === "failed") && (
           <div role="alert" className="w-full text-sm text-destructive">
             {error || readError || gt("Could not read or save the document. Please try again.")}
@@ -525,11 +558,11 @@ function TemplateEditor({
             <Button variant="outline" disabled={blocked || status === "failed"} onClick={onCancel}>
               {gt("Continue later")}
             </Button>
-            {review && (
+            {(review || (data.baseId && proof)) && (
               <Button
                 variant="outline"
                 disabled={blocked || stale}
-                onClick={() => update({ reviewing: !!proof })}
+                onClick={() => update({ reviewing: !data.baseId && !!proof })}
               >
                 {gt("Back")}
               </Button>
@@ -540,24 +573,32 @@ function TemplateEditor({
                   blocked ||
                   status === "failed" ||
                   stale ||
+                  (!!data.baseId && !!proof && !compared) ||
                   !draft.name.trim() ||
                   !mappings.length ||
                   !valid
                 }
                 onClick={() => {
-                  if (!review) prepare();
-                  else
+                  if (proof)
                     void execute({
-                      action: proof ? "approveImport" : "checkImport",
+                      action: "approveImport",
                       ...writer.ticket(),
+                      ...(data.baseId ? { comparedWith: data.baseId } : {}),
                     });
+                  else if (review || data.baseId)
+                    void execute({ action: "checkImport", ...writer.ticket() });
+                  else prepare();
                 }}
               >
-                {proof
-                  ? gt("Save template and profile")
-                  : review
-                    ? gt("Check PDF")
-                    : gt("Review profile")}
+                {data.baseId
+                  ? proof
+                    ? gt("Approve new version")
+                    : gt("Check PDF")
+                  : proof
+                    ? gt("Save template and profile")
+                    : review
+                      ? gt("Check PDF")
+                      : gt("Review profile")}
               </Button>
             )}
           </>
@@ -569,16 +610,21 @@ function TemplateEditor({
 export function TemplateImport({
   kind,
   onSaved,
+  selectedId,
 }: {
   kind: DocumentKind;
+  selectedId?: string | undefined;
   onSaved?: ((template: Template) => void) | undefined;
 }) {
   const gt = useGT();
   const input = useRef<HTMLInputElement>(null);
+  const versionLabel = useVersionLabel();
   const [data, setData] = useState<ImportSession | null>(null);
   const [mount, setMount] = useState(0);
   const [listQuery, refreshList] = useState({ kind });
   const [items, setItems] = useState<readonly ImportSummary[] | null>([]);
+  const [versions, setVersions] = useState<readonly Template[]>([]);
+  const [selected, select] = useState<Template | null>(null);
   const [saved, setSaved] = useState("");
   const { busy, run, error, setError } = useDocumentActions();
   const [reading, setReading] = useState(false);
@@ -594,7 +640,9 @@ export function TemplateImport({
     const controller = new AbortController();
     void requestDocument({ action: "imports", kind: listQuery.kind }, controller.signal).then(
       (result) => {
-        if (!controller.signal.aborted) setItems(result.type === "imports" ? result.items : null);
+        if (controller.signal.aborted) return;
+        setItems(result.type === "imports" ? result.items : null);
+        if (result.type === "imports") setVersions(result.templates);
       },
     );
     return () => controller.abort();
@@ -638,6 +686,7 @@ export function TemplateImport({
   };
   const close = () => {
     setData(null);
+    select(null);
     setError("");
   };
   return (
@@ -653,15 +702,30 @@ export function TemplateImport({
           if (file) void read(file);
         }}
       />
-      <Button
-        title={gt("Imports are saved on this server until you approve or delete them.")}
-        variant="outline"
-        disabled={busy || reading}
-        onClick={() => input.current?.click()}
-      >
-        {reading || busy ? <Spinner /> : <FileUp />}
-        {kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          title={gt("Imports are saved on this server until you approve or delete them.")}
+          variant="outline"
+          disabled={busy || reading}
+          onClick={() => input.current?.click()}
+        >
+          {reading || busy ? <Spinner /> : <FileUp />}
+          {kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
+        </Button>
+        {!!versions.length && (
+          <Button
+            variant="outline"
+            disabled={busy || reading}
+            onClick={() => {
+              setError("");
+              select(versions.find((v) => v.id === selectedId) ?? versions[0]!);
+            }}
+          >
+            <History />
+            {kind === "cv" ? gt("CV versions") : gt("Cover letter versions")}
+          </Button>
+        )}
+      </div>
       {items ? (
         items.map((item) => (
           <div key={item.id}>
@@ -683,7 +747,7 @@ export function TemplateImport({
           {gt("Reload")}
         </Button>
       )}
-      {!data && error && (
+      {!data && !selected && error && (
         <p className="max-w-sm text-xs text-destructive" role="alert">
           {error}
         </p>
@@ -694,12 +758,30 @@ export function TemplateImport({
         </p>
       )}
       <Dialog
-        open={data !== null}
+        open={data !== null || selected !== null}
         onOpenChange={(open) => {
           if (!open && !locked && !reading && !busy) close();
         }}
       >
         <DialogPopup className="max-w-6xl" bottomStickOnMobile={false}>
+          {selected && !data && (
+            <TemplateVersions
+              versions={versions}
+              selected={selected}
+              onSelect={select}
+              busy={busy}
+              error={error}
+              onRevise={async () => {
+                setSaved("");
+                const result = await run({
+                  action: "reviseTemplate",
+                  id: randomUUID(),
+                  baseId: selected.id,
+                });
+                if (result.type === "session") show(result);
+              }}
+            />
+          )}
           {data && (
             <TemplateEditor
               key={mount}
@@ -713,8 +795,8 @@ export function TemplateImport({
               onCancel={close}
               onSaved={(template) => {
                 close();
-                if (onSaved) onSaved(template);
-                else setSaved(template.name);
+                setSaved(versionLabel(template));
+                onSaved?.(template);
               }}
             />
           )}
