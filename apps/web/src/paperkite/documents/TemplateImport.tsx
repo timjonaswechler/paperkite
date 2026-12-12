@@ -1,7 +1,7 @@
 import type {
   DocumentKind,
   DocumentResult,
-  Field,
+  ProfileField,
   Library,
   Mapping,
   Original,
@@ -154,7 +154,7 @@ function TemplateEditor({
   const [mappings, setMappings] = useState<readonly DraftMapping[]>(() =>
     identify(inspection.mappings),
   );
-  const [review, setReview] = useState<readonly Field[] | null>(null);
+  const [review, setReview] = useState<readonly ProfileField[] | null>(null);
   const [analyzed, setAnalyzed] = useState(false);
   const { run, busy, error } = useDocumentActions();
   const analyze = async () => {

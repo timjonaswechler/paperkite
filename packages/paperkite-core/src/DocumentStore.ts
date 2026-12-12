@@ -1,5 +1,6 @@
 import {
   Fields,
+  ProfileFields,
   Mappings,
   type DocumentKind,
   type Library,
@@ -8,9 +9,11 @@ import {
   type Snapshot,
   type Template,
 } from "@paperkite/contracts/documents";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { isList, validProfile } from "./Documents.ts";
 
 export const createDocuments = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -27,6 +30,25 @@ export const createDocuments = Effect.gen(function* () {
   )`;
 });
 
+const withEntryIds = Effect.fn("Documents.withEntryIds")(function* (
+  fields: Library["profile"]["fields"],
+) {
+  const random = yield* SecureRandom.SecureRandom;
+  return yield* Effect.forEach(fields, (field) =>
+    Effect.gen(function* () {
+      if (!isList(field.key)) return field;
+      const entries = yield* Effect.forEach(field.entries, (entry) =>
+        typeof entry === "string"
+          ? random.uuidV4().pipe(Effect.map((id) => ({ id, text: entry, note: "" })))
+          : Effect.succeed(entry),
+      );
+      return { ...field, entries };
+    }),
+  );
+}, Effect.provide(SecureRandom.layerWebCrypto));
+
+const decodeProfile = Schema.decodeEffect(Schema.fromJsonString(ProfileFields));
+const encodeProfile = Schema.encodeEffect(Schema.fromJsonString(ProfileFields));
 const decodeFields = Schema.decodeEffect(Schema.fromJsonString(Fields));
 const encodeFields = Schema.encodeEffect(Schema.fromJsonString(Fields));
 const decodeMappings = Schema.decodeEffect(Schema.fromJsonString(Mappings));
@@ -51,7 +73,11 @@ export const makeStore = Effect.gen(function* () {
       revision: number;
       fields: string;
     }>`SELECT revision,fields FROM paperkite_profile WHERE id=1`;
-    return { revision: row!.revision, fields: yield* decodeFields(row!.fields) };
+    if (!row) return yield* Effect.fail("storage" as const);
+    const fields = yield* decodeProfile(row.fields);
+    if (!validProfile(fields)) return yield* Effect.fail("storage" as const);
+    // Legacy lists get draft identities without writing to storage on read.
+    return { revision: row.revision, fields: yield* withEntryIds(fields) };
   });
   const library = Effect.fn("Documents.library")(function* (
     applicationId: string | null,
@@ -76,8 +102,11 @@ export const makeStore = Effect.gen(function* () {
     return row ?? (yield* conflict);
   });
   const saveProfile = Effect.fn("Documents.saveProfile")(function* (profile: Library["profile"]) {
+    if (!validProfile(profile.fields)) return yield* Effect.fail("invalid" as const);
+    // Older string-only profiles remain readable. Assign IDs at the next explicit save.
+    const fields = yield* withEntryIds(profile.fields);
     const updated =
-      yield* sql`UPDATE paperkite_profile SET fields=${yield* encodeFields(profile.fields)},revision=revision+1 WHERE id=1 AND revision=${profile.revision} RETURNING id`;
+      yield* sql`UPDATE paperkite_profile SET fields=${yield* encodeProfile(fields)},revision=revision+1 WHERE id=1 AND revision=${profile.revision} RETURNING id`;
     if (!updated.length) return yield* conflict;
   });
   const add = Effect.fn("Documents.add")(function* (

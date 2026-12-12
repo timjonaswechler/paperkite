@@ -39,6 +39,48 @@ it("keeps edits across profile sections without adding unused fields to the prof
   expect(onSave).toHaveBeenCalledExactlyOnceWith([
     work,
     { key: "name", label: "Full name", entries: ["Alex Example"] },
-    { key: "skills", label: "Skills", entries: ["Design"] },
+    {
+      key: "skills",
+      label: "Skills",
+      entries: [{ id: expect.any(String), text: "Design", note: "" }],
+    },
+  ]);
+});
+
+it("moves and clears background notes with their own entry even when two labels match", async () => {
+  await page.viewport(1280, 900);
+  const onSave = vi.fn();
+  const first = {
+    id: "11111111-2222-4333-8444-555555555555",
+    text: "Studio",
+    note: "Übersee\nTeam 5",
+  };
+  const second = { id: "12222222-2222-4333-8444-555555555556", text: "Studio", note: "Team 8" };
+  const field = { key: "experience", label: "Roles", entries: [first, second] };
+  await using _screen = await render(
+    <SidebarProvider>
+      <ProfileEditor profile={{ revision: 1, fields: [field] }} onSave={onSave} onClose={vi.fn()} />
+    </SidebarProvider>,
+  );
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const input = (name: string) => page.getByRole("textbox", { name, exact: true });
+  await button("Work experience").click();
+  await button("Move down · Work experience 1").click();
+  await expect.element(input("Background notes · Work experience 2")).toHaveValue(first.note);
+  await input("Work experience 2").fill("Studio West");
+  await input("Background notes · Work experience 1").fill("");
+  await button("Skills").click();
+  await button("Work experience").click();
+  await expect.element(page.getByText("Unsaved changes")).toBeVisible();
+  expect(onSave).not.toHaveBeenCalled();
+  await button("Save profile").click();
+  expect(onSave).toHaveBeenCalledExactlyOnceWith([
+    {
+      ...field,
+      entries: [
+        { ...second, note: "" },
+        { ...first, text: "Studio West" },
+      ],
+    },
   ]);
 });

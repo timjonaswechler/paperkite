@@ -3,6 +3,14 @@ import { useGT } from "gt-react";
 import { FileText, RefreshCw, Bot, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
+import {
+  Dialog,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "../../components/ui/dialog";
 import { Select, SelectItem, SelectPopup, SelectTrigger } from "../../components/ui/select";
 import { Spinner } from "../../components/ui/spinner";
 import { DocumentLibrary, FieldsForm, Pdf, useDocumentActions } from "./Controls";
@@ -85,12 +93,14 @@ function Editor({
   const [draft, setDraft] = useState(initial.document);
   const [stored, setStored] = useState(initial.document);
   const [pdf, setPdf] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<Snapshot | null>(null);
   const [beforeAgent, setBeforeAgent] = useState<Snapshot | null>(null);
   const { busy, run, error } = useDocumentActions();
   const template = templates.find((t) => t.id === draft?.templateId);
   const dirty = draft !== stored;
   const title = target.kind === "cv" ? gt("CV") : gt("Cover letter");
   const change = (next: Snapshot) => {
+    setSuggestion(null);
     setPdf(null);
     setDraft(next);
   };
@@ -132,11 +142,16 @@ function Editor({
   const tailor = async () => {
     if (!draft) return;
     const result = await run({ action: "tailor", ...target, fields: draft.fields });
-    if (result.type === "fields") {
-      setBeforeAgent(draft);
-      change({ ...draft, fields: result.fields });
-    }
+    if (result.type === "fields") setSuggestion({ ...draft, fields: result.fields });
   };
+  const edits =
+    suggestion?.fields.flatMap((field, index) =>
+      field.entries.flatMap((text, i) => {
+        const original = draft?.fields[index]?.entries[i];
+        if (original === text || original === undefined || field.hidden?.includes(i)) return [];
+        return [{ key: field.key + ":" + i, label: field.label, original, text }];
+      }),
+    ) ?? [];
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -169,6 +184,53 @@ function Editor({
           {gt("My profile")}
         </Button>
       </div>
+      {suggestion && draft && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setSuggestion(null);
+          }}
+        >
+          <DialogPopup>
+            <DialogHeader>
+              <DialogTitle>{gt("Tailor with Codex")}</DialogTitle>
+            </DialogHeader>
+            <DialogPanel>
+              {edits.length === 0 ? (
+                <p>{gt("No changes suggested.")}</p>
+              ) : (
+                <div className="space-y-5">
+                  {edits.map((edit) => (
+                    <section
+                      key={edit.key}
+                      className="space-y-2 text-sm whitespace-pre-wrap wrap-anywhere"
+                    >
+                      <h3 className="font-medium">{edit.label}</h3>
+                      <del className="block text-muted-foreground">{edit.original}</del>
+                      <ins className="block no-underline">{edit.text}</ins>
+                    </section>
+                  ))}
+                </div>
+              )}
+            </DialogPanel>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setSuggestion(null)}>
+                {gt("Cancel")}
+              </Button>
+              {edits.length > 0 && (
+                <Button
+                  onClick={() => {
+                    setBeforeAgent(draft);
+                    change(suggestion);
+                  }}
+                >
+                  {gt("Apply suggestion")}
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogPopup>
+        </Dialog>
+      )}
       {editingProfile && (
         <ProfileEditor
           profile={editingProfile}
@@ -253,7 +315,7 @@ function Editor({
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {gt(
-                    "Sends the job posting, company, position and editable content to Codex. Usage may incur charges. Review the suggestion before saving.",
+                    "Codex receives the job posting, company, position, draft text, saved CV and professional background, including hidden entries and notes. Usage may incur charges. Review the suggestion before saving.",
                   )}
                 </p>
               </div>

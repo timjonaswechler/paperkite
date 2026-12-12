@@ -182,3 +182,83 @@ it.effect(
       ),
     ),
 );
+
+it.effect(
+  "applicant background stays attached to its entry and out of document and renderer inputs",
+  () =>
+    Effect.gen(function* () {
+      yield* createApplications;
+      yield* createDocuments;
+      const service = yield* Documents.Documents;
+      const applicationId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+      yield* saveApplication({
+        id: applicationId,
+        revision: 0,
+        company: "Dawn",
+        position: "Designer",
+        status: "draft",
+        deadline: "",
+        posting: "",
+        contact: "",
+        notes: "",
+      });
+      const rows = [
+        { id: "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa", text: "Design", note: "März\nTeam 5" },
+        { id: "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb", text: "Design", note: "Team 8" },
+      ] as const;
+      const profile = {
+        revision: 0,
+        fields: [{ key: "experience", label: "Roles", entries: rows }],
+      };
+      const template = { id: applicationId, format: "tex", kind: "cv", name: "A" } as const;
+      const original = tex("{{Berufserfahrung}}");
+      const mappings = suggestions(["{{Berufserfahrung}}"]);
+      expect(
+        yield* service.execute({ action: "import", profile, template, original, mappings }),
+      ).toEqual({ type: "saved" });
+      const source = yield* Effect.promise(() => readSource(original));
+      const target = { applicationId, kind: "cv" } as const;
+      const open = { action: "open", ...target, templateId: template.id } as const;
+      const first = yield* service.execute(open);
+      const plain = [
+        { key: "experience", label: "Berufserfahrung", entries: ["Design", "Design"] },
+      ];
+      expect(first).toEqual({ type: "fields", fields: plain });
+      const rendered = yield* Effect.promise(() => source.populate(mappings, plain));
+      const changed = [
+        { ...rows[1], note: "Team 9" },
+        { ...rows[0], note: "" },
+      ];
+      expect(
+        yield* service.execute({
+          action: "profile",
+          profile: { revision: 1, fields: [{ ...profile.fields[0]!, entries: changed }] },
+        }),
+      ).toEqual({ type: "saved" });
+      const library = yield* service.execute({ action: "library", ...target });
+      if (library.type !== "library") throw new Error("Missing profile");
+      expect(library.library.profile.fields[0]?.entries).toEqual(changed);
+      const after = yield* service.execute(open);
+      expect(after).toEqual(first);
+      if (after.type !== "fields") throw new Error("Missing CV");
+      expect(yield* Effect.promise(() => source.populate(mappings, after.fields))).toEqual(
+        rendered,
+      );
+      expect(
+        yield* service.execute({
+          action: "profile",
+          profile: {
+            revision: 2,
+            fields: [{ ...profile.fields[0]!, entries: [rows[0], rows[0]] }],
+          },
+        }),
+      ).toEqual({ type: "error", reason: "invalid" });
+    }).pipe(
+      Effect.provide(
+        Documents.layer.pipe(
+          Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
+          Layer.provide(NodeServices.layer),
+        ),
+      ),
+    ),
+);

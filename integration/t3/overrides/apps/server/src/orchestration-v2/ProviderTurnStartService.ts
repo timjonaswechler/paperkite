@@ -1,5 +1,6 @@
 import * as SqlClient from "effect/sql/SqlClient";
 import type { ApplicationInput } from "@t3tools/contracts/single-server/applications";
+import { readApplicantBackground } from "../paperkite/integration/ApplicantBackground.ts";
 import { applicationContext, readApplication } from "../paperkite/integration/Applications.ts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
@@ -545,21 +546,6 @@ export const layer: Layer.Layer<
         return;
       }
       captureStartingRun(run);
-      let application: ApplicationInput | null = null;
-      if (projection.thread.projectId.startsWith("application-")) {
-        if (Option.isNone(database)) {
-          return yield* new ProviderTurnStartError({
-            runId,
-            cause: "Application storage unavailable",
-          });
-        }
-        application = yield* readApplication(projection.thread.projectId).pipe(
-          Effect.provideService(SqlClient.SqlClient, database.value),
-          Effect.mapError((cause) => new ProviderTurnStartError({ runId, cause })),
-        );
-        if (!application)
-          return yield* new ProviderTurnStartError({ runId, cause: "Missing application" });
-      }
       const rootNode = projection.nodes.find((candidate) => candidate.id === run.rootNodeId);
       const attempt = projection.attempts.find((candidate) => candidate.id === run.activeAttemptId);
       const providerThread = projection.providerThreads.find(
@@ -709,6 +695,53 @@ export const layer: Layer.Layer<
           });
         },
       );
+      let application: ApplicationInput | null = null;
+      let background = "";
+      if (projection.thread.projectId.startsWith("application-")) {
+        const loaded = Option.isNone(database)
+          ? null
+          : yield* Effect.gen(function* () {
+              const record = yield* readApplication(projection.thread.projectId);
+              if (!record) return null;
+              const facts =
+                isSlashCommandMessage(providerMessage) || (manualResume && !unsentResumeMessage)
+                  ? ""
+                  : yield* readApplicantBackground(record.id);
+              return { record, facts };
+            }).pipe(
+              Effect.provideService(SqlClient.SqlClient, database.value),
+              Effect.orElseSucceed(() => null),
+            );
+        if (!loaded) {
+          const message =
+            "Could not load the saved application, profile or CV. Nothing was sent. Try again.";
+          yield* settleStartFailure({
+            signal: "application-load-failed",
+            title: "Application data unavailable",
+            error: new Error(message),
+            message,
+          });
+          return;
+        }
+        application = loaded.record;
+        background = loaded.facts;
+        if (
+          background &&
+          withInlineContext(
+            applicationContext(application) + "\n\n" + background,
+            expandAssistantCitationsForProvider(providerMessage.text),
+          ).length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS
+        ) {
+          const message = `The message, application and profile exceed ${PROVIDER_SEND_TURN_MAX_INPUT_CHARS.toLocaleString("en-US")} characters. Shorten the message or the saved background and try again. Nothing was sent.`;
+          yield* settleStartFailure({
+            signal: "application-too-long",
+            title: "Application context is too long",
+            error: new Error(message),
+            message,
+          });
+          return;
+        }
+      }
       if (
         expandAssistantCitationsForProvider(providerMessage.text).length >
         PROVIDER_SEND_TURN_MAX_INPUT_CHARS
@@ -2128,7 +2161,9 @@ export const layer: Layer.Layer<
           ];
           const snapshot = compact || slashCommand || turnInput.resume ? null : application;
           const applicationData = snapshot
-            ? applicationContext(snapshot, applicationSnapshots.get(snapshotKey))
+            ? background
+              ? applicationContext(snapshot) + "\n\n" + background
+              : applicationContext(snapshot, applicationSnapshots.get(snapshotKey))
             : "";
           const context = [delivery.context, sideChatContext, restartNote, applicationData]
             .filter((part) => part !== "")
@@ -2150,6 +2185,22 @@ export const layer: Layer.Layer<
           const requestText =
             turnInput.resume && prompted && userText === "" ? RESUME_PROMPT : userText;
           const text = slashCommand ? userText : withInlineContext(context, requestText);
+          // Include any handoffs added after the initial application size check.
+          if (
+            snapshot &&
+            expandAssistantCitationsForProvider(text).length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS
+          ) {
+            return yield* new ProviderAdapter.ProviderAdapterTurnStartError({
+              driver: session.driver,
+              threadId: projection.thread.id,
+              providerThreadId: providerThread.id,
+              runId,
+              refusedBeforePrompt: true,
+              cause: new Error(
+                "Application context and conversation exceed the input limit. Shorten the message or profile and retry.",
+              ),
+            });
+          }
           const operation =
             turnInput.resume && !prompted
               ? (session.resumeTurn?.({ ...resumeInput, messageId: resumeMessage.messageId }) ??

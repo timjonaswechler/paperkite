@@ -1,7 +1,10 @@
-import type { Field, Library } from "@paperkite/contracts/documents";
+import type { ProfileField, ProfileEntry, Library } from "@paperkite/contracts/documents";
+import { entryText } from "@paperkite/core/Documents";
 import * as Equal from "effect/Equal";
 import { useGT } from "gt-react";
 import {
+  ArrowDownIcon,
+  ArrowUpIcon,
   BriefcaseBusinessIcon,
   ChevronRightIcon,
   GraduationCapIcon,
@@ -30,6 +33,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../component
 import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
+import { randomUUID } from "../../lib/utils";
 import { useDocumentActions, useFieldLabels } from "./Controls";
 
 export const profileSections = [
@@ -55,7 +59,7 @@ function PersonalDetails({
   fields,
   onChange,
 }: {
-  fields: readonly Field[];
+  fields: readonly ProfileField[];
   onChange: (key: PersonalKey, entries: readonly string[]) => void;
 }) {
   const id = useId();
@@ -64,7 +68,7 @@ function PersonalDetails({
   const input = (key: PersonalKey) => {
     const props = {
       id: id + key,
-      value: fields.find((field) => field.key === key)?.entries[0] ?? "",
+      value: entryText(fields.find((field) => field.key === key)?.entries[0] ?? ""),
       autoComplete: personal[key],
       maxLength: 8000,
       onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -122,8 +126,8 @@ function ProfileEntries({
   onChange,
 }: {
   section: ListKey;
-  entries: readonly string[];
-  onChange: (entries: readonly string[]) => void;
+  entries: ProfileField["entries"];
+  onChange: (entries: ProfileField["entries"]) => void;
 }) {
   const gt = useGT();
   const labels = useFieldLabels();
@@ -140,7 +144,7 @@ function ProfileEntries({
       disabled={entries.length >= 60}
       onClick={() => {
         focusNew.current = true;
-        onChange([...entries, ""]);
+        onChange([...entries, { id: randomUUID(), text: "", note: "" }]);
       }}
     >
       <PlusIcon />
@@ -161,41 +165,114 @@ function ProfileEntries({
   }
   return (
     <SettingsGroup>
-      {entries.map((value, index) => {
+      {entries.map((entry, index) => {
         const label = labels[section] + " " + (index + 1);
+        const note = typeof entry === "string" ? "" : entry.note;
+        const update = (patch: Partial<Pick<ProfileEntry, "text" | "note">>) => {
+          if (typeof entry === "string" && patch.text !== undefined) {
+            onChange(entries.with(index, patch.text));
+            return;
+          }
+          const row =
+            typeof entry === "string" ? { id: randomUUID(), text: entry, note: "" } : entry;
+          onChange(entries.with(index, { ...row, ...patch }));
+        };
+        const move = (offset: number) => {
+          const target = index + offset;
+          onChange(entries.with(index, entries[target]!).with(target, entry));
+        };
+        const action = (
+          title: string,
+          icon: React.ReactNode,
+          onClick: () => void,
+          disabled = false,
+          remove = false,
+        ) => (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant={remove ? "ghost-destructive" : "ghost-muted"}
+                  aria-label={title + " · " + label}
+                  onClick={onClick}
+                  disabled={disabled}
+                >
+                  {icon}
+                </Button>
+              }
+            />
+            <TooltipPopup>{title}</TooltipPopup>
+          </Tooltip>
+        );
         return (
-          <div className="flex items-start gap-2 p-3" key={label}>
+          <div className="grid gap-1.5 p-3" key={typeof entry === "string" ? label : entry.id}>
             <Textarea
               aria-label={label}
               placeholder={placeholder}
               rows={section === "skills" ? 1 : 2}
               maxLength={8000}
-              value={value}
+              value={entryText(entry)}
               ref={(node) => {
                 if (node && focusNew.current && index === entries.length - 1) {
                   node.focus();
                   focusNew.current = false;
                 }
               }}
-              onChange={(event) =>
-                onChange(entries.map((text, i) => (index === i ? event.target.value : text)))
-              }
+              onChange={(event) => update({ text: event.target.value })}
             />
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    size="icon"
-                    variant="ghost-destructive"
-                    aria-label={gt("Remove entry") + " · " + label}
-                    onClick={() => onChange(entries.filter((_, i) => i !== index))}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                }
-              />
-              <TooltipPopup>{gt("Remove entry")}</TooltipPopup>
-            </Tooltip>
+            <Collapsible defaultOpen={!!note}>
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <CollapsibleTrigger
+                  render={<Button variant="ghost-muted" size="xs" />}
+                  className="group"
+                  aria-label={gt("Background notes") + " · " + label}
+                >
+                  <ChevronRightIcon className="size-3.5 group-data-panel-open:rotate-90" />
+                  {gt("Background notes")}
+                  {note && <span aria-hidden className="size-1.5 rounded-full bg-primary" />}
+                </CollapsibleTrigger>
+                <div className="ms-auto flex items-center">
+                  {entries.length > 1 && (
+                    <>
+                      {action(gt("Move up"), <ArrowUpIcon />, () => move(-1), index === 0)}
+                      {action(
+                        gt("Move down"),
+                        <ArrowDownIcon />,
+                        () => move(1),
+                        index === entries.length - 1,
+                      )}
+                    </>
+                  )}
+                  {action(
+                    gt("Remove entry"),
+                    <Trash2Icon />,
+                    () => onChange(entries.filter((_, i) => i !== index)),
+                    false,
+                    true,
+                  )}
+                </div>
+              </div>
+              <CollapsiblePanel>
+                <div className="grid gap-1.5 pt-1">
+                  <Textarea
+                    aria-label={gt("Background notes") + " · " + label}
+                    rows={3}
+                    placeholder={gt(
+                      "Projects, responsibilities, results or limits of your experience",
+                    )}
+                    maxLength={8000}
+                    value={note}
+                    onChange={(event) => update({ note: event.target.value })}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {gt(
+                      "Saved notes go to the application assistant and Codex, even for hidden entries. They stay out of the PDF.",
+                    )}
+                  </p>
+                </div>
+              </CollapsiblePanel>
+            </Collapsible>
           </div>
         );
       })}
@@ -210,7 +287,7 @@ export function useProfileForm(profile: Library["profile"]) {
   const [fields, setFields] = useState(profile.fields);
   const { run, error, busy, setError } = useDocumentActions();
   const entries = (key: Section) => fields.find((field) => field.key === key)?.entries ?? [];
-  const change = (key: PersonalKey | ListKey, values: readonly string[]) => {
+  const change = (key: PersonalKey | ListKey, values: ProfileField["entries"]) => {
     const field = fields.find((item) => item.key === key);
     if (!field) {
       setFields([...fields, { key, label: labels[key], entries: values }]);
@@ -222,7 +299,9 @@ export function useProfileForm(profile: Library["profile"]) {
   const pending = fields.filter(
     (field) =>
       profile.fields.some((old) => old.key === field.key) ||
-      field.entries.some((value) => value.trim()),
+      field.entries.some(
+        (value) => entryText(value).trim() || (typeof value !== "string" && value.note.trim()),
+      ),
   );
   const dirty = !Equal.equals(pending, profile.fields);
   const save = async () => {
@@ -267,7 +346,7 @@ export function ProfileEditor({
   onClose,
 }: {
   profile: Library["profile"];
-  onSave: (fields: readonly Field[]) => void;
+  onSave: (fields: readonly ProfileField[]) => void;
   onClose: () => void;
 }) {
   const gt = useGT();
@@ -352,7 +431,9 @@ export function ProfileEditor({
                 {error}
               </p>
             ) : (
-              <DialogDescription>{gt("Changes only apply to new documents.")}</DialogDescription>
+              <DialogDescription>
+                {dirty ? gt("Unsaved changes") : gt("Changes only apply to new documents.")}
+              </DialogDescription>
             )}
           </div>
           <div className="flex flex-wrap justify-end gap-2">

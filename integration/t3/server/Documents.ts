@@ -1,5 +1,4 @@
 import {
-  sources,
   type DocumentRequest,
   type DocumentResult,
   type Original,
@@ -7,7 +6,6 @@ import {
 import {
   checkMappings,
   defaultFields,
-  isProfile,
   populate,
   suggestions,
   validFields,
@@ -99,18 +97,13 @@ const make = Effect.gen(function* () {
       const fields = yield* tailorDocument(request, yield* application(request.applicationId)).pipe(
         Effect.scoped,
         Effect.timeout("90 seconds"),
-        Effect.mapError(() => "agent" as const),
+        Effect.mapError((error) =>
+          error === "contextLimit" || error === "storage" ? error : ("agent" as const),
+        ),
       );
       return { type: "fields", fields } as const;
     }
     if (request.action === "import" || request.action === "profile") {
-      if (
-        !validFields(request.profile.fields) ||
-        !request.profile.fields.every(
-          (f) => !f.hidden && sources.some((s) => s === f.key) && isProfile(f.key),
-        )
-      )
-        return yield* invalid;
       if (request.action === "import") {
         const { original, template, mappings } = request;
         const source = yield* sourceFor(original);

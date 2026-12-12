@@ -16,7 +16,15 @@ Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die
 
 Unter **Einstellungen → Mein Profil** kannst du deine persönlichen Daten, Berufserfahrung, Ausbildung und Kenntnisse auch ohne geöffnete Bewerbung bearbeiten. Hier siehst du die Angaben, die du beim Import ins Profil übernommen hast. Du kannst dein Profil auch von Hand anlegen.
 
-Wähle **Profil speichern**, bevor du die Seite verlässt. In den Reitern **Lebenslauf** und **Anschreiben** öffnet **Mein Profil** dieselben Angaben. Neue Dokumente verwenden den gespeicherten Stand. Vorhandene Bewerbungsfassungen bleiben unverändert.
+Unter **Berufserfahrung**, **Ausbildung** und **Kenntnisse** kannst du zu jedem Eintrag **Hintergrundnotizen** ergänzen, etwa „Team aus fünf Personen geleitet“. Die Notiz gehört auch nach dem Umbenennen oder Verschieben zur selben Station. Leere das Notizfeld, um die Notiz zu entfernen.
+
+Wähle **Profil speichern**, bevor du die Seite verlässt oder die neuen Angaben im nächsten KI-Auftrag verwenden willst. Solange **Ungespeicherte Änderungen** angezeigt wird, gilt der zuletzt gespeicherte Stand. In den Reitern **Lebenslauf** und **Anschreiben** öffnet **Mein Profil** dieselben Angaben. Vorhandene Bewerbungsfassungen bleiben unverändert.
+
+## Was erhält die KI?
+
+Wenn du im Bewerbungschat eine Nachricht sendest oder **Mit Codex anpassen** wählst, erhält die KI die Angaben zur Stelle und den gespeicherten beruflichen Hintergrund. Dazu gehören das Kurzprofil, alle Stationen und Kenntnisse mit ihren Notizen sowie der gespeicherte Lebenslauf dieser Bewerbung einschließlich ausgeblendeter Einträge und Freitexte. Die persönlichen Kontaktfelder des Profils bleiben außen vor. Achte deshalb auch bei Freitexten darauf, was du teilen möchtest.
+
+Allgemeine Chats erhalten diese Angaben nicht automatisch. Das Speichern allein startet keine KI-Anfrage. Kann Paperkite den Hintergrund nicht laden oder überschreitet der Auftrag die Eingabegrenze, erscheint eine Fehlermeldung. Die Notizen werden nicht in die Vorlage oder das PDF eingefügt.
 
 ## Vorlagen aus LibreOffice Writer
 
@@ -28,7 +36,7 @@ Verwende ein unverschlüsseltes Textdokument. Bilder kannst du zum Beispiel als 
 
 Wähle die Vorlage im passenden Reiter. Paperkite setzt die Profildaten und die zugeordneten Angaben zu Unternehmen, Position und Kontakt ein. Du kannst Texte ändern und einzelne Stationen mit dem Augensymbol ausblenden. Bei einem Vorlagenwechsel werden Angaben mit derselben Datenquelle oder demselben Freitextnamen übernommen.
 
-**Mit Codex anpassen** übermittelt die Stellenanzeige, Firma, Position und die sichtbaren Inhalte von Kurzprofil, Berufserfahrung, Kenntnissen und Freitexten an Codex. Prüfe den Vorschlag vor dem Speichern. Der normale Bewerbungs-Chat erhält durch den Import keinen automatischen Dokumentanhang.
+**Mit Codex anpassen** verwendet zusätzlich die sichtbaren Texte des aktuellen Entwurfs, die bearbeitet werden dürfen. Prüfe den Vorschlag. Erst wenn du ihn annimmst, ändert sich dein Entwurf. Das Profil bleibt unverändert.
 
 Wähle vor dem Wechsel der Bewerbung oder des Reiters **Änderungen speichern**. Die gespeicherte Fassung bleibt auch nach Änderungen unter **Mein Profil** eigenständig. Mit **Aus Profil und Bewerbung neu befüllen** ersetzt du den Entwurf durch aktuelle Angaben und die Ausgangstexte der Vorlage.
 

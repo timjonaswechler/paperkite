@@ -54,7 +54,19 @@ export type Template = typeof template.Type;
 const target = { applicationId: id, kind };
 const snapshot = Schema.Struct({ templateId: id, revision, fields: Fields });
 export type Snapshot = typeof snapshot.Type;
-const profile = Schema.Struct({ revision, fields: Fields });
+// Only the shared profile can contain background notes. Rendering and saved
+// application snapshots deliberately keep the plain string Field contract.
+const profileEntry = Schema.Struct({ id, text: text(8000), note: text(8000) });
+export type ProfileEntry = typeof profileEntry.Type;
+const profileField = Schema.Struct({
+  key: Field.fields.key,
+  label,
+  hidden: Field.fields.hidden,
+  entries: Schema.Array(Schema.Union([text(8000), profileEntry])).check(Schema.isMaxLength(60)),
+});
+export type ProfileField = typeof profileField.Type;
+export const ProfileFields = Schema.Array(profileField).check(Schema.isMaxLength(160));
+const profile = Schema.Struct({ revision, fields: ProfileFields });
 export const Library = Schema.Struct({
   profile,
   templates: Schema.Array(template),
@@ -99,7 +111,14 @@ export const DocumentResult = Schema.Union([
   Schema.Struct({ type: Schema.Literal("saved") }),
   Schema.Struct({
     type: Schema.Literal("error"),
-    reason: Schema.Literals(["invalid", "conflict", "renderer", "agent", "storage"]),
+    reason: Schema.Literals([
+      "invalid",
+      "conflict",
+      "renderer",
+      "agent",
+      "storage",
+      "contextLimit",
+    ]),
   }),
 ]);
 export type DocumentResult = typeof DocumentResult.Type;

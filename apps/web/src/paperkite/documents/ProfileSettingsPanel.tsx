@@ -41,9 +41,11 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
           </p>
         ) : (
           <p role="status" className="me-auto text-sm text-muted-foreground">
-            {!dirty && profile !== initial
-              ? gt("Saved")
-              : gt("Changes only apply to new documents.")}
+            {dirty
+              ? gt("Unsaved changes")
+              : profile !== initial
+                ? gt("Saved")
+                : gt("Changes only apply to new documents.")}
           </p>
         )}
         {error ? (

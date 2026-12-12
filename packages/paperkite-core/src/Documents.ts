@@ -1,4 +1,11 @@
-import type { Field, FieldSource, Mapping } from "@paperkite/contracts/documents";
+import {
+  sources,
+  type Field,
+  type FieldSource,
+  type Mapping,
+  type ProfileField,
+  type ProfileEntry,
+} from "@paperkite/contracts/documents";
 
 export function isList(key: string) {
   return key === "experience" || key === "education" || key === "skills";
@@ -24,9 +31,27 @@ export function defaultFields(mappings: readonly Mapping[]) {
   return [...fields.values()];
 }
 
+export function entryText(entry: string | ProfileEntry) {
+  return typeof entry === "string" ? entry : entry.text;
+}
+
+export function validProfile(fields: readonly ProfileField[]) {
+  const identities = new Set<string>();
+  for (const field of fields) {
+    if (field.hidden || !sources.some((source) => source === field.key) || !isProfile(field.key))
+      return false;
+    for (const entry of field.entries) {
+      if (typeof entry === "string") continue;
+      if (!isList(field.key) || identities.has(entry.id)) return false;
+      identities.add(entry.id);
+    }
+  }
+  return validFields(fields.map((field) => ({ ...field, entries: field.entries.map(entryText) })));
+}
+
 export function populate(
   fields: readonly Field[],
-  profile: readonly Field[],
+  profile: readonly ProfileField[],
   application: { company: string; position: string; contact: string },
 ) {
   return fields.map((field) => {
@@ -34,7 +59,7 @@ export function populate(
     if (key === "company" || key === "position" || key === "contact")
       return { ...field, entries: [application[key]] };
     const stored = profile.find((item) => item.key === key);
-    return stored && isProfile(key) ? { ...field, entries: stored.entries } : field;
+    return stored && isProfile(key) ? { ...field, entries: stored.entries.map(entryText) } : field;
   });
 }
 

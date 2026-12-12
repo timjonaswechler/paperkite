@@ -7,8 +7,9 @@ import {
   type Library,
   type Field,
   type FieldSource,
+  type ProfileField,
 } from "@paperkite/contracts/documents";
-import { isList, isProfile } from "@paperkite/core/Documents";
+import { entryText, isList, isProfile } from "@paperkite/core/Documents";
 import { Base64 } from "effect/encoding";
 import { useGT } from "gt-react";
 import { Eye, EyeOff, Plus, X } from "lucide-react";
@@ -73,6 +74,9 @@ export function useDocumentActions() {
         {
           invalid: gt(
             "Check the file and field assignments. Use a self-contained DOCX, ODT or UTF-8 TEX file without macros or embedded objects.",
+          ),
+          contextLimit: gt(
+            "The full application and profile exceed the input limit. Shorten the text and try again.",
           ),
           conflict: gt("This document or profile changed in another window. Reload before saving."),
           renderer: gt(
@@ -185,15 +189,16 @@ export function SourceSelect({
   );
 }
 
-export function FieldsForm({
-  fields,
-  onChange,
-  profile = false,
-}: {
-  fields: readonly Field[];
-  onChange: (fields: readonly Field[]) => void;
-  profile?: boolean;
-}) {
+export function FieldsForm(
+  props:
+    | {
+        profile: true;
+        fields: readonly ProfileField[];
+        onChange: (fields: readonly ProfileField[]) => void;
+      }
+    | { profile?: false; fields: readonly Field[]; onChange: (fields: readonly Field[]) => void },
+) {
+  const { fields, profile } = props;
   const gt = useGT();
   const labels = useFieldLabels();
   const remaining = sources.filter((key) => isProfile(key) && !fields.some((f) => f.key === key));
@@ -201,20 +206,28 @@ export function FieldsForm({
     <div className="grid min-w-0 gap-4">
       {fields.map((field) => {
         const list = isList(field.key);
-        const previousHidden = field.hidden;
-        const replace = (entries: readonly string[], hidden = previousHidden) =>
-          onChange(
-            fields.map((item) =>
-              item.key !== field.key
-                ? item
-                : {
-                    key: field.key,
-                    label: field.label,
-                    entries,
-                    ...(hidden?.length ? { hidden } : {}),
-                  },
-            ),
-          );
+        const values: ProfileField["entries"] = field.entries;
+        const previousHidden = "hidden" in field ? field.hidden : undefined;
+        const replace = (entries: ProfileField["entries"], hidden = previousHidden) => {
+          if (props.profile) {
+            props.onChange(
+              props.fields.map((item) => (item.key === field.key ? { ...item, entries } : item)),
+            );
+          } else {
+            props.onChange(
+              props.fields.map((item) =>
+                item.key !== field.key
+                  ? item
+                  : {
+                      key: field.key,
+                      label: field.label,
+                      entries: entries.map(entryText),
+                      ...(hidden?.length ? { hidden } : {}),
+                    },
+              ),
+            );
+          }
+        };
         const multiline =
           list ||
           field.key === "summary" ||
@@ -224,15 +237,22 @@ export function FieldsForm({
           <fieldset key={field.key} className="grid min-w-0 gap-2">
             <legend className="mb-1.5 text-sm font-medium wrap-anywhere">{field.label}</legend>
             {field.entries.map((entry, i) => {
-              const hidden = field.hidden ?? [];
+              const hidden = previousHidden ?? [];
               const excluded = hidden.includes(i);
               const props = {
                 disabled: excluded,
                 "aria-label": list ? field.label + " " + (i + 1) : field.label,
-                value: entry,
+                value: entryText(entry),
                 maxLength: 8000,
                 onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-                  replace(field.entries.map((old, j) => (j === i ? event.target.value : old))),
+                  replace(
+                    values.with(
+                      i,
+                      typeof entry === "string"
+                        ? event.target.value
+                        : { ...entry, text: event.target.value },
+                    ),
+                  ),
               };
               return (
                 <div className="flex items-start gap-1" key={props["aria-label"]}>
@@ -292,7 +312,9 @@ export function FieldsForm({
         <SourceSelect
           source={null}
           options={remaining}
-          onSelect={(key) => onChange([...fields, { key, label: labels[key], entries: [""] }])}
+          onSelect={(key) =>
+            props.onChange([...fields, { key, label: labels[key], entries: [""] }])
+          }
         />
       )}
     </div>
