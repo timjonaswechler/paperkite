@@ -93,11 +93,23 @@ it.effect(
 );
 
 it.effect(
-  "rejects managed-device acquisition and UI roots before executing them, not generic browser or audio code",
+  "rejects desktop and managed-device entry points while preserving browser and audio code",
   () =>
     Effect.gen(function* () {
       const { root, write } = yield* fixture();
       for (const [surface, module] of [
+        ["server", "preview/DesktopBrowserChannel.ts"],
+        ["server", "preview/PreviewTunnel.ts"],
+        ["server", "desktopUpdate/DesktopAppUpdate.ts"],
+        ["server", "resourceTelemetry/DesktopTelemetryReceiver.ts"],
+        ["server", "provider/ProviderHostPathWatcher.ts"],
+        ["server", "cli/app.ts"],
+        ["server", "cli/consoleStdin.ts"],
+        ["server", "bootstrap.ts"],
+        ["server", "launcherWatch.ts"],
+        ["web", "state/desktopUpdate.ts"],
+        ["web", "components/desktopUpdate.logic.ts"],
+        ["web", "components/desktopUpdate.toast.tsx"],
         ["server", "device/DeviceService.ts"],
         ["server", "device/DeviceHubProxy.ts"],
         ["server", "device/localSshDeviceHost.ts"],

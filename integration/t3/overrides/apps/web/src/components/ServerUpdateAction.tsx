@@ -1,4 +1,3 @@
-import { requestConfirmDialog } from "~/confirmDialog";
 import type { DesktopUpdateChannel } from "@t3tools/contracts";
 import type { ServerInstallation } from "@t3tools/contracts/single-server";
 import type { ServerSelfUpdateCapability } from "@t3tools/contracts/single-server";
@@ -79,9 +78,7 @@ export interface ServerUpdateTarget {
   readonly serverLabel: string;
   readonly selfUpdate: ServerSelfUpdateCapability | null;
   readonly installation?: ServerInstallation | undefined;
-  readonly desktopAppUpdate?: boolean;
   readonly targetVersion: string;
-  /** Set only by a track switch; the host's desktop app moves to this track. */
   readonly channel?: DesktopUpdateChannel;
   /** A track switch's checked release migration; the host re-checks its own database. */
   readonly targetDatabaseMigration?: number;
@@ -137,24 +134,7 @@ export function useServerUpdate() {
       return {
         status: "skipped",
       };
-    if (selfUpdate === "desktop-managed") {
-      const confirmed =
-        (await requestConfirmDialog(
-          m(
-            msg(
-              "Update the T3 Code desktop app that runs {serverLabel}? It will close and relaunch.",
-              { serverLabel },
-            ),
-          ),
-          { initialFocus: "confirm" },
-        )) ?? true;
-      if (
-        !confirmed ||
-        !canUpdateServer(appAtomRegistry.get(serverSession.accessStateAtom)) ||
-        updatePending
-      )
-        return { status: "skipped" };
-    }
+    if (selfUpdate === "desktop-managed") return { status: "skipped" };
     updatePending = true;
     const result = await updateServer({
       targetVersion,
@@ -200,18 +180,11 @@ export function useServerUpdate() {
             serverLabel,
           }),
         ),
-        description:
-          selfUpdate === "desktop-managed"
-            ? m(
-                msg("Desktop app relaunched on {version}.", {
-                  version: result.value.targetVersion,
-                }),
-              )
-            : m(
-                msg("Reconnected on t3@{version}.", {
-                  version: result.value.targetVersion,
-                }),
-              ),
+        description: m(
+          msg("Reconnected on t3@{version}.", {
+            version: result.value.targetVersion,
+          }),
+        ),
       });
     }
     return {
@@ -261,7 +234,6 @@ export function ServerUpdateAction({
   serverLabel,
   selfUpdate,
   installation,
-  desktopAppUpdate = false,
   targetVersion,
   channel,
   label,
@@ -327,7 +299,6 @@ export function ServerUpdateAction({
     await update({
       serverLabel,
       selfUpdate,
-      desktopAppUpdate,
       targetVersion,
     });
   };
@@ -340,13 +311,6 @@ export function ServerUpdateAction({
       </ManagedControl>
     ) : (
       <span className="text-muted-foreground text-xs">{updatesDenial}</span>
-    );
-  }
-  if (selfUpdate === "desktop-managed" && !desktopAppUpdate) {
-    return (
-      <span className="text-muted-foreground text-xs">
-        <T>Update the desktop app on that machine to update this server.</T>
-      </span>
     );
   }
   if (

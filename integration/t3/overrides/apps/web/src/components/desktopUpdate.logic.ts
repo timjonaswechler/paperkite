@@ -32,7 +32,7 @@ function desktopReleaseRepositoryUrl(repository: string | undefined): string {
 }
 
 /** The download RPC can beat the updater's downloadedVersion event; fall back to the requested version. */
-export function getDesktopUpdateDownloadedVersion(state: DesktopUpdateState): string | null {
+function getDesktopUpdateDownloadedVersion(state: DesktopUpdateState): string | null {
   return state.downloadedVersion ?? state.availableVersion;
 }
 
@@ -71,40 +71,6 @@ export function resolveDesktopUpdateButtonAction(
     }
   }
   return "none";
-}
-
-export function shouldShowArm64IntelBuildWarning(state: DesktopUpdateState | null): boolean {
-  return state?.hostArch === "arm64" && state.appArch === "x64";
-}
-
-export function getArm64IntelBuildWarningDescription(
-  state: DesktopUpdateState,
-  resolve: MessageResolver = m,
-): string {
-  if (!shouldShowArm64IntelBuildWarning(state)) {
-    return resolve(msg("This install is using the correct architecture."));
-  }
-
-  const action = resolveDesktopUpdateButtonAction(state);
-  if (action === "download") {
-    return resolve(
-      msg(
-        "This Mac has Apple Silicon, but T3 Code is still running the Intel build under Rosetta. Download the available update to switch to the native Apple Silicon build.",
-      ),
-    );
-  }
-  if (action === "install") {
-    return resolve(
-      msg(
-        "This Mac has Apple Silicon, but T3 Code is still running the Intel build under Rosetta. Restart to install the downloaded Apple Silicon build.",
-      ),
-    );
-  }
-  return resolve(
-    msg(
-      "This Mac has Apple Silicon, but T3 Code is still running the Intel build under Rosetta. The next app update will replace it with the native Apple Silicon build.",
-    ),
-  );
 }
 
 export function getDesktopUpdateButtonTooltip(
@@ -224,10 +190,6 @@ export async function installDesktopUpdate(
   } finally {
     unsubscribe();
   }
-}
-
-export function shouldToastDesktopUpdateActionResult(result: DesktopUpdateActionResult): boolean {
-  return getDesktopUpdateActionError(result) !== null;
 }
 
 export function canCheckForUpdate(state: DesktopUpdateState | null): boolean {

@@ -11,11 +11,7 @@ import type {
 import { cliReleaseChannelOf } from "@t3tools/shared/cliRelease";
 import { msg } from "gt-react";
 import { m, type MessageResolver } from "~/i18n/messages";
-import {
-  resolveServerSelfUpdateCapability,
-  resolveVersionMismatch,
-  supportsDesktopAppUpdate,
-} from "~/versionSkew";
+import { resolveServerSelfUpdateCapability, resolveVersionMismatch } from "~/versionSkew";
 import type { ServerUpdateState } from "~/state/serverUpdates";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 
@@ -56,27 +52,19 @@ export function collectServerUpdateTarget(
   const denial =
     managedUpdatesDenial(config.managedPolicy, resolve) ??
     (config.managedPolicy?.limits?.updates?.allowNightly === false &&
-    selfUpdate !== "desktop-managed" &&
     cliReleaseChannelOf(targetVersion) !== "stable"
       ? managedNightlyDeniedMessage(config.managedPolicy.organization, resolve)
       : undefined);
   if (denial !== undefined) return skip(denial);
   if (selfUpdate === null) return skip(resolve(msg("needs a manual update")));
-  const desktopAppUpdate = supportsDesktopAppUpdate(config);
-  if (selfUpdate === "desktop-managed" && !desktopAppUpdate)
-    return skip(resolve(msg("update the desktop app on this server")));
   const channel = cliReleaseChannelOf(config.environment.serverVersion);
-  if (
-    channel !== cliReleaseChannelOf(targetVersion) &&
-    (selfUpdate !== "desktop-managed" || channel === "stable")
-  )
+  if (channel !== cliReleaseChannelOf(targetVersion))
     return skip(resolve(msg("on the {channel} channel", { channel })));
   return {
     target: {
       serverLabel: server.label,
       selfUpdate,
       installation: config.environment.capabilities.serverInstallation,
-      desktopAppUpdate,
       targetVersion,
     },
     skipped: null,
@@ -89,7 +77,6 @@ export interface UpdateProviderTarget {
   readonly version: string;
 }
 export interface UpdateEverythingPlan {
-  readonly desktop: { readonly version: string; readonly downloaded: boolean } | null;
   readonly server: ServerUpdateTarget | null;
   readonly providers: readonly UpdateProviderTarget[];
   readonly skippedServer: { readonly label: string; readonly reason: string } | null;
@@ -99,26 +86,14 @@ export interface ProviderUpdateOutcome {
   readonly status: "updated" | "failed" | "interrupted";
   readonly message: string | null;
 }
-// An accepted desktop install is a restart handoff, not proof the new app has launched.
-export type DesktopUpdateOutcome =
-  | { readonly status: "downloaded" | "restarting" | "postponed" }
-  | { readonly status: "failed"; readonly message: string };
 export interface UpdateEverythingResult {
   readonly status: "completed" | "cancelled";
-  readonly desktop: DesktopUpdateOutcome | null;
   readonly server: ServerUpdateOutcome | null;
   readonly providers: readonly ProviderUpdateOutcome[];
   readonly stagingFailure: string | null;
   readonly failure: string | null;
 }
-export type UpdateEverythingPhase =
-  | "confirming"
-  | "providers"
-  | "server"
-  | "download"
-  | "restart"
-  | "installing"
-  | "settled";
+export type UpdateEverythingPhase = "confirming" | "providers" | "server" | "settled";
 export interface UpdateEverythingProgress {
   readonly phase: UpdateEverythingPhase;
   readonly result: UpdateEverythingResult;
@@ -126,11 +101,7 @@ export interface UpdateEverythingProgress {
 export const UPDATE_ROW_STATUS_LABELS: Record<UpdateRowStatus, string> = {
   waiting: msg("Waiting"),
   updating: msg("Updating…"),
-  downloading: msg("Downloading…"),
-  restarting: msg("Restarting…"),
   updated: msg("Updated"),
-  downloaded: msg("Downloaded"),
-  postponed: msg("Restart later"),
   skipped: msg("Skipped"),
   failed: msg("Failed"),
   interrupted: msg("Interrupted"),
@@ -138,11 +109,7 @@ export const UPDATE_ROW_STATUS_LABELS: Record<UpdateRowStatus, string> = {
 export type UpdateRowStatus =
   | "waiting"
   | "updating"
-  | "downloading"
-  | "restarting"
   | "updated"
-  | "downloaded"
-  | "postponed"
   | "skipped"
   | "failed"
   | "interrupted";
@@ -152,7 +119,6 @@ export type UpdateEverythingRow = {
   readonly status: UpdateRowStatus;
   readonly message: string | null;
 } & (
-  | { readonly kind: "desktop" }
   | { readonly kind: "server" }
   | { readonly kind: "provider"; readonly instanceId: ProviderInstanceId }
 );
@@ -165,22 +131,6 @@ export function describeUpdateEverything(
   const result = progress?.result;
   const pending: UpdateRowStatus = result?.status === "cancelled" ? "skipped" : "waiting";
   const rows: UpdateEverythingRow[] = [];
-  if (plan.desktop) {
-    const outcome = result?.desktop;
-    rows.push({
-      kind: "desktop",
-      label: resolve(msg("This app")),
-      version: plan.desktop.version,
-      status:
-        progress?.phase === "installing"
-          ? "restarting"
-          : (outcome?.status ??
-            (progress && progress.phase !== "confirming" && progress.phase !== "settled"
-              ? "downloading"
-              : pending)),
-      message: outcome?.status === "failed" ? outcome.message : null,
-    });
-  }
   if (plan.server) {
     const outcome = result?.server;
     rows.push({
@@ -205,7 +155,7 @@ export function describeUpdateEverything(
       updateTargetsSentence(
         "update",
         {
-          app: plan.desktop !== null,
+          app: false,
           servers: plan.server === null ? 0 : 1,
           providers: plan.providers.length,
         },
@@ -221,9 +171,6 @@ export interface UpdateEverythingSteps {
   readonly updateProviders: () => Promise<readonly ProviderUpdateOutcome[]>;
   readonly updateServer: (target: ServerUpdateTarget) => Promise<ServerUpdateOutcome>;
   readonly stageServer?: (target: ServerUpdateTarget) => Promise<void>;
-  readonly downloadDesktop?: () => Promise<boolean>;
-  readonly confirmRestart: () => Promise<boolean>;
-  readonly installDesktop: () => Promise<boolean>;
   /** Stops work not yet dispatched; accepted provider/server updates are not rolled back. */
   readonly signal?: AbortSignal;
   readonly onProgress?: (progress: UpdateEverythingProgress) => void;
@@ -243,14 +190,13 @@ async function settle<A>(work: () => Promise<A>): Promise<Settled<A>> {
   }
 }
 
-/** Stage/download concurrently, finish provider work before restarting the server, install this app last. */
+/** Stage the server update while providers run, then restart the server. */
 export async function runUpdateEverything(
   steps: UpdateEverythingSteps,
 ): Promise<UpdateEverythingResult> {
   const { plan } = steps;
   let result: UpdateEverythingResult = {
     status: "completed",
-    desktop: null,
     server: null,
     providers: [],
     stagingFailure: null,
@@ -283,15 +229,6 @@ export async function runUpdateEverything(
   const target = plan.server;
   const stageServer = steps.stageServer;
   const staged = target && stageServer ? settle(() => stageServer(target)) : null;
-  const downloaded: Promise<Settled<boolean>> | null = plan.desktop
-    ? plan.desktop.downloaded
-      ? Promise.resolve({ ok: true, value: true })
-      : cancelled()
-        ? null
-        : steps.downloadDesktop
-          ? settle(steps.downloadDesktop)
-          : Promise.resolve({ ok: false, message: m(msg("Desktop download is not available")) })
-    : null;
   const skipProviders = cancelled();
   if (skipProviders) result = { ...result, status: "cancelled" };
   else if (plan.providers.length > 0) {
@@ -328,52 +265,6 @@ export async function runUpdateEverything(
       ...result,
       server: server.ok ? server.value : { status: "failed", message: server.message },
     };
-  }
-  emit("download");
-  const download = await downloaded;
-  if (download) {
-    result = {
-      ...result,
-      desktop:
-        download.ok && download.value
-          ? { status: "downloaded" }
-          : {
-              status: "failed",
-              message: download.ok ? m(msg("Could not download update")) : download.message,
-            },
-    };
-    if (result.desktop?.status === "downloaded") {
-      emit("restart");
-      const restart: Settled<boolean> = cancelled()
-        ? { ok: true, value: false }
-        : await settle(steps.confirmRestart);
-      if (!restart.ok)
-        result = { ...result, desktop: { status: "failed", message: restart.message } };
-      else if (!restart.value || cancelled())
-        result = {
-          ...result,
-          status: cancelled() ? "cancelled" : result.status,
-          desktop: { status: "postponed" },
-        };
-      else {
-        emit("installing");
-        if (cancelled()) {
-          result = { ...result, status: "cancelled", desktop: { status: "postponed" } };
-          return finish();
-        }
-        const installed = await settle(steps.installDesktop);
-        result = {
-          ...result,
-          desktop:
-            installed.ok && installed.value
-              ? { status: "restarting" }
-              : {
-                  status: "failed",
-                  message: installed.ok ? m(msg("Could not install update")) : installed.message,
-                },
-        };
-      }
-    }
   }
   return finish();
 }

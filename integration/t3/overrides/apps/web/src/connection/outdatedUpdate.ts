@@ -62,10 +62,7 @@ export const updateOutdatedCurrentServer = Effect.fn("CurrentOrigin.updateOutdat
       return { targetVersion: descriptor.serverVersion };
     }
     const capability = descriptor.capabilities.serverSelfUpdate;
-    if (
-      capability === undefined ||
-      (capability === "desktop-managed" && descriptor.capabilities.desktopAppUpdate !== true)
-    )
+    if (capability === undefined || capability === "desktop-managed")
       return yield* new OutdatedServerUpdateError({
         message: "This server cannot update itself; update its installation manually.",
       });
@@ -132,14 +129,6 @@ export const updateOutdatedCurrentServer = Effect.fn("CurrentOrigin.updateOutdat
               )
             : updating;
         }
-        if (update.method === "desktop-app" && update.desktopUpdateToken !== undefined)
-          yield* Effect.catchCauseIf(
-            client[WS_METHODS.serverCommitDesktopUpdate]({
-              requestId: update.desktopUpdateToken,
-            }),
-            isHandoffLoss,
-            () => Effect.void,
-          );
         return update;
       }),
     );

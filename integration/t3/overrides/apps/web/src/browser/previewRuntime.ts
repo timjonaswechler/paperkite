@@ -1,5 +1,4 @@
-import type { PreviewRuntime, PreviewSessionSnapshot } from "@t3tools/contracts/single-server";
-import { isElectron } from "~/env";
+import type { PreviewRuntime } from "@t3tools/contracts/single-server";
 import { readServerSupportsServerBrowser, useServerSupportsServerBrowser } from "~/state/entities";
 
 export function previewRuntimeFor(): PreviewRuntime | undefined {
@@ -10,9 +9,4 @@ export function isPreviewAvailableFor(): boolean {
 }
 export function usePreviewAvailable(): boolean {
   return useServerSupportsServerBrowser();
-}
-export function rendersServerTabNatively(
-  snapshot: Pick<PreviewSessionSnapshot, "runtime" | "headless"> | null | undefined,
-): boolean {
-  return isElectron && snapshot?.runtime === "server" && !snapshot.headless;
 }

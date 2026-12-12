@@ -56,9 +56,10 @@ const commandPaths = (command: Command.Command.Any, path: string): ReadonlyArray
   ),
 ];
 
-it("does not register Connect, pairing or additional environment commands, including hidden aliases", () => {
+it("does not register desktop, Connect, pairing or additional environment commands, including hidden aliases", () => {
   const paths = commandPaths(makeCli(), "t3");
   for (const path of [
+    "t3 app",
     "t3 auth",
     "t3 auth session issue",
     "t3 auth session list",
@@ -100,6 +101,7 @@ it.effect("rejects retired commands during parsing without creating or changing 
       ),
     );
     for (const args of [
+      ["app"],
       ["connect"],
       ["up"],
       ["status"],

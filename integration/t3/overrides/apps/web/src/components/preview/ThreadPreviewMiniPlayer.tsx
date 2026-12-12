@@ -27,7 +27,6 @@ import {
 } from "~/browser/browserRecording";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
-import { rendersServerTabNatively } from "~/browser/previewRuntime";
 import { type ServerBrowserHandle, ServerBrowserSurface } from "~/browser/ServerBrowserSurface";
 import {
   closeServerPictureInPicture,
@@ -137,8 +136,7 @@ function useBrowserMiniPlayerSource(threadRef: ThreadRef | null, tabId: string |
   const fittedSourceContent = useBrowserSurfaceStore((state) =>
     runtimeTabId === null ? null : (state.byTabId[runtimeTabId]?.fittedSourceContent ?? null),
   );
-  const serverTab =
-    threadRef !== null && snapshot?.runtime === "server" && !rendersServerTabNatively(snapshot);
+  const serverTab = threadRef !== null && snapshot?.runtime === "server";
   const streamViewport = useStreamedSourceSize((state) =>
     threadRef &&
     tabId !== null &&

@@ -296,6 +296,7 @@ export const WsWorkflowsGetRpc = Rpc.make(WS_METHODS.workflowsGet, {
 });
 
 export const WsRpcGroup = NativeRpc.PaperkiteWsRpcGroup.omit(
+  WS_METHODS.serverCommitDesktopUpdate,
   WS_METHODS.chatGptHandoffSubscribe,
   WS_METHODS.serverUpdateSettings,
   WS_METHODS.serverGetConfig,

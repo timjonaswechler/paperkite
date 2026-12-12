@@ -5,7 +5,6 @@ import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
 import { act, render } from "../../test/render";
 const config = Schema.decodeSync(ServerConfig)({
   environment: {
@@ -67,7 +66,6 @@ vi.mock(import("./ui/toast"), async (original) => {
 import { serverSession } from "~/state/session";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { resetConfirmDialogForTests } from "~/confirmDialog";
-import { ConfirmDialogHost } from "./ConfirmDialogHost";
 import { ServerUpdateAction, useServerUpdate, type ServerUpdateTarget } from "./ServerUpdateAction";
 
 function connected(value: boolean) {
@@ -174,7 +172,7 @@ it("the current-server hook preserves checked track metadata and a quiet failure
   });
   expect(state.toast).not.toHaveBeenCalled();
 });
-it("requires confirmation before restarting the app that hosts this server", async () => {
+it("refuses a legacy desktop update without dispatching it", async () => {
   using _state = setup();
   let update!: ReturnType<typeof useServerUpdate>;
   function Probe({ onReady }: { onReady: (value: ReturnType<typeof useServerUpdate>) => void }) {
@@ -188,7 +186,6 @@ it("requires confirmation before restarting the app that hosts this server", asy
           update = value;
         }}
       />
-      <ConfirmDialogHost />
     </RegistryContext.Provider>,
   );
   let pending!: ReturnType<typeof update>;
@@ -199,7 +196,6 @@ it("requires confirmation before restarting the app that hosts this server", asy
       targetVersion: "0.0.31",
     });
   });
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(await pending).toEqual({ status: "skipped" });
   expect(state.update).not.toHaveBeenCalled();
 });

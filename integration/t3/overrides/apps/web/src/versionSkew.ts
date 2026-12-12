@@ -92,13 +92,8 @@ export function resolveServerConfigVersionMismatch(
 export function resolveServerSelfUpdateCapability(
   serverConfig: Pick<ServerConfig, "environment"> | null | undefined,
 ): ServerSelfUpdateCapability | null {
-  return serverConfig?.environment.capabilities.serverSelfUpdate ?? null;
-}
-
-export function supportsDesktopAppUpdate(
-  serverConfig: Pick<ServerConfig, "environment"> | null | undefined,
-): boolean {
-  return serverConfig?.environment.capabilities.desktopAppUpdate === true;
+  const method = serverConfig?.environment.capabilities.serverSelfUpdate;
+  return method === "boot-service" || method === "respawn" ? method : null;
 }
 
 export function manualServerUpdateCommand(

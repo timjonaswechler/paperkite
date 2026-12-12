@@ -637,7 +637,7 @@ describe("PreviewView", () => {
     });
   });
 
-  it("focuses and selects the address from forwarded desktop actions only while visible", async () => {
+  it("uses the web shortcut only while visible and ignores an injected desktop menu", async () => {
     await using _server = setup();
     using stack = new DisposableStack();
     const previousBridge = window.desktopBridge;
@@ -658,11 +658,8 @@ describe("PreviewView", () => {
     await using screen = await render(view());
     const address = page.getByRole("textbox");
     const input = address.element() as HTMLInputElement;
-    const forward = () =>
-      act(() => {
-        listeners.forEach((listener) => listener("preview.focusUrl"));
-      });
-
+    expect(listeners.size).toBe(0);
+    const forward = () => act(() => dispatchPreviewAction("focus-url"));
     await forward();
     await expect.element(address).toHaveFocus();
     expect(input.selectionStart).toBe(0);

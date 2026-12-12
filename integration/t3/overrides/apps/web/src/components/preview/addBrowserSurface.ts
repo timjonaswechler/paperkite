@@ -41,7 +41,6 @@ export async function addBrowserSurface<E>(input: {
             : {
                 viewport: source.viewport,
               }),
-          runtime: source.runtime ?? "desktop",
         }),
   });
   return mapAtomCommandResult(result, (snapshot) => {

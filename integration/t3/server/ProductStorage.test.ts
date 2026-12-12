@@ -57,7 +57,6 @@ it.effect(
           host: Option.some("127.0.0.1"),
           devUrl: Option.none(),
           noBrowser: Option.none(),
-          bootstrapFd: Option.none(),
           autoBootstrapProjectFromCwd: Option.none(),
           logWebSocketEvents: Option.none(),
           tailscaleServeEnabled: Option.none(),

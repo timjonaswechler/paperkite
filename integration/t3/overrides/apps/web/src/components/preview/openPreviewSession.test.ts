@@ -118,9 +118,7 @@ describe("openPreviewSession", () => {
 
     const clientRendered = { ...source, runtime: undefined };
     await addBrowserSurface({ threadRef, openPreview, duplicateFrom: clientRendered });
-    expect(openPreview).toHaveBeenLastCalledWith(
-      expect.not.objectContaining({ runtime: expect.anything() }),
-    );
+    expect(openPreview).toHaveBeenLastCalledWith(expect.objectContaining({ runtime: "server" }));
   });
 
   it.each(["session", "link"] as const)(
@@ -199,7 +197,7 @@ describe("openPreviewSession", () => {
       if (entryPoint === "link") {
         await openUrlInPreview({ openPreview, threadRef, url: "https://t3.chat/" });
       } else {
-        await openPreviewSession({ openPreview, threadRef, runtime: "server" });
+        await openPreviewSession({ openPreview, threadRef });
       }
 
       expect(openPreview).toHaveBeenCalledExactlyOnceWith(
