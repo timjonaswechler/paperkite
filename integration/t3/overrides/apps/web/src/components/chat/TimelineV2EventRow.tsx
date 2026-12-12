@@ -12,7 +12,6 @@ import { ChevronDownIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { Collapsible, CollapsibleTrigger, CollapsiblePanel } from "../ui/collapsible";
 import { EnvironmentSubagentAvatar, SubagentElapsed, V2LifecycleRow } from "./V2LifecycleRow";
-import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
 import { subagentGroupTiming } from "./TimelineV2EventRow.logic";
@@ -35,7 +34,7 @@ export function V2EventTimelineRow({
     return <SecretRequestCard item={item} visibility={visibility} />;
   }
   if (item.type === "feedback_request") {
-    return <FeedbackRequestCard item={item} visibility={visibility} />;
+    return null;
   }
   return (
     <V2LifecycleRow

@@ -216,6 +216,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       }),
     ).pipe(Effect.provide(layerServerSettings())),
   );
+  it.effect("rejects agent feedback settings before creating the settings file", () =>
+    Effect.gen(function* () {
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const failure = yield* serverSettings
+        .updateSettings({ agentFeedback: { mode: "auto" } })
+        .pipe(Effect.flip);
+      assert.equal(failure.operation, "normalize");
+      assert.isFalse(yield* fs.exists(config.settingsPath));
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("migrates saved token delivery to paragraph buffering without resetting settings", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;

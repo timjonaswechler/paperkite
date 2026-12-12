@@ -15,13 +15,16 @@ it("omits Git routes and composer shortcuts even when every native capability is
     managedTunnelActive: true,
     hasPeerLinkHost: true,
     hasFastWorktreeCheckoutEnvironment: true,
-    hasAgentFeedbackEnvironment: true,
     hasTextGeneratorsEnvironment: true,
     hasPrimaryEnvironment: true,
     hasSecretProvidersEnvironment: true,
   });
   const ids = new Set(items.map((item) => item.id));
   for (const id of [
+    "agent-feedback",
+    "mobile-app",
+    "diagnostics",
+    "snap-shot-enabled",
     "device-sources",
     "agent-device-access",
     "device-hub",

@@ -22,9 +22,6 @@ export function useAvailableSettingsSearchItems() {
   const hasProviderSettingsEnvironment =
     currentServer.connection.phase === "connected" && hasEnvironment;
   const hasFastWorktreeCheckoutEnvironment = false;
-  const hasAgentFeedbackEnvironment =
-    hasProviderSettingsEnvironment &&
-    currentServer.serverConfig?.environment.capabilities.agentFeedback === true;
   const hasTextGeneratorsEnvironment =
     hasEnvironment &&
     currentServer.serverConfig?.managedPolicy?.limits?.providers?.allowedDrivers === undefined;
@@ -46,7 +43,6 @@ export function useAvailableSettingsSearchItems() {
     managedTunnelActive: false,
     hasPeerLinkHost: false,
     hasFastWorktreeCheckoutEnvironment,
-    hasAgentFeedbackEnvironment,
     hasTextGeneratorsEnvironment,
     hasPrimaryEnvironment: hasEnvironment,
     hasSecretProvidersEnvironment,

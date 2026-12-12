@@ -195,7 +195,13 @@ export const constrainForProduct = Effect.fn("ManagedPolicy.constrainForProduct"
     policy.path,
     yield* PaperkitePolicy.constrain(policy.document, proof),
   );
-  return ManagedPolicy.of({ ...effective, administratorDocument: policy.document });
+  return ManagedPolicy.of({
+    ...effective,
+    ...(effective.summary && !policy.document
+      ? { summary: { ...effective.summary, productDefaultsOnly: true } }
+      : {}),
+    administratorDocument: policy.document,
+  });
 });
 
 const make = Effect.gen(function* () {

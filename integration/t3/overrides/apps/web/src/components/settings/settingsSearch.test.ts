@@ -49,6 +49,15 @@ const ITEMS: ReadonlyArray<SettingsSearchItem> = [
 ];
 
 describe("searchSettings", () => {
+  it("omits desktop capture from web navigation and search", () => {
+    for (const enabled of [false, true]) {
+      expect(settingsNavGroups(enabled).flatMap((group) => group.paths)).not.toContain(
+        "/settings/snap-shot",
+      );
+    }
+    expect(SETTINGS_SEARCH_ITEMS.map((item) => item.to)).not.toContain("/settings/snap-shot");
+  });
+
   it("matches titles, sections, and remembered setting details", () => {
     expect(searchSettings("word", ITEMS).map((item) => item.id)).toEqual(["word-wrap"]);
     expect(searchSettings("network", ITEMS).map((item) => item.id)).toEqual(["network-access"]);

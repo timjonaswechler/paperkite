@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
-import packageJson from "../../package.json" with { type: "json" };
+import packageJson from "../../../../paperkite/package.json" with { type: "json" };
 import { resolveServerInstallation } from "../cli/invocation.ts";
 import { resolveServerSelfUpdateCapability } from "../cloud/selfUpdate.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
@@ -172,7 +172,7 @@ const make = Effect.gen(function* () {
       mcpHostedApproval: false,
       shellThreadFamilies: true,
       shellOlderSettled: true,
-      agentFeedback: true,
+      agentFeedback: false,
     },
   };
 

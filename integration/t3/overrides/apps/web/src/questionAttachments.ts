@@ -1,9 +1,5 @@
 import type { ThreadContextRecord } from "@t3tools/contracts/single-server";
-import { type ThreadRef } from "@t3tools/contracts/single-server";
-import {
-  threadKey as threadRefKey,
-  threadRef as makeThreadRef,
-} from "@t3tools/client-runtime/single-server/references";
+import { threadRef as makeThreadRef } from "@t3tools/client-runtime/single-server/references";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/single-server/state/pending-user-input";
 import {
   onThreadRequestsResolved,
@@ -43,37 +39,6 @@ export function questionAttachmentDraftId(
   return DraftId.make(
     `${questionAttachmentDraftPrefix(threadId)}${encodeURIComponent(JSON.stringify([requestId, questionId]))}`,
   );
-}
-
-type OpenQuestionAttachmentDraft = {
-  readonly draftId: DraftId;
-  readonly requestKeys: ReadonlyArray<DraftId>;
-};
-
-const openQuestionDrafts = new Map<string, OpenQuestionAttachmentDraft>();
-
-export function openQuestionAttachmentDraft(
-  threadRef: ThreadRef,
-): OpenQuestionAttachmentDraft | null {
-  return openQuestionDrafts.get(threadRefKey(threadRef)) ?? null;
-}
-
-export function countQuestionRequestAttachments(draftId: DraftId): number | null {
-  for (const draft of openQuestionDrafts.values()) {
-    if (draft.draftId === draftId) return countQuestionAttachments(draft.requestKeys);
-  }
-  return null;
-}
-
-export function trackOpenQuestionAttachmentDraft(
-  threadRef: ThreadRef,
-  draft: OpenQuestionAttachmentDraft,
-): () => void {
-  const key = threadRefKey(threadRef);
-  openQuestionDrafts.set(key, draft);
-  return () => {
-    if (openQuestionDrafts.get(key) === draft) openQuestionDrafts.delete(key);
-  };
 }
 
 export const useQuestionAttachmentPreparation = create<{ counts: Record<string, number> }>(() => ({

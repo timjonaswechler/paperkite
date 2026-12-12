@@ -308,7 +308,7 @@ export const make = Effect.gen(function* () {
       mcpHostedApproval: nativeSdkAuthentication,
       shellThreadFamilies: true,
       shellOlderSettled: true,
-      agentFeedback: true,
+      agentFeedback: false,
     },
   };
 

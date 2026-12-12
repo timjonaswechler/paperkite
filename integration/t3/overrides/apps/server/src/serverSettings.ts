@@ -237,18 +237,25 @@ function ensureSecretProviderWritesAllowed(
   return Effect.void;
 }
 
-const ensureSourceControlHostWritesAllowed = Effect.fn(
-  "ServerSettings.ensureSourceControlHostWritesAllowed",
-)(function* (patch: ServerSettingsPatch, settingsPath: string) {
-  for (const kind of Object.keys(patch.sourceControlHosts ?? {})) {
-    if (sourceControlDefinitions.find(kind)?.settings === undefined)
+const ensureProductSettingsAllowed = Effect.fn("ServerSettings.ensureProductSettingsAllowed")(
+  function* (patch: ServerSettingsPatch, settingsPath: string) {
+    if (patch.agentFeedback !== undefined) {
       return yield* new ServerSettingsError({
         settingsPath,
         operation: "normalize",
-        cause: new Error("Unsupported source control host settings."),
+        cause: new Error("Paperkite does not support agent feedback reports."),
       });
-  }
-});
+    }
+    for (const kind of Object.keys(patch.sourceControlHosts ?? {})) {
+      if (sourceControlDefinitions.find(kind)?.settings === undefined)
+        return yield* new ServerSettingsError({
+          settingsPath,
+          operation: "normalize",
+          cause: new Error("Unsupported source control host settings."),
+        });
+    }
+  },
+);
 
 function ensureProviderInstanceMutationAllowed(
   settings: ServerSettings,
@@ -401,19 +408,6 @@ const PersistedServerSettings = Schema.Struct({
 const decodeSettingsFileJsonExit = Schema.decodeUnknownExit(fromLenientJson(Schema.Unknown));
 const decodePersistedServerSettingsExit = Schema.decodeUnknownExit(PersistedServerSettings);
 
-/**
- * The settings on disk with the managed policy laid over them, read without the service: no
- * database, no write, no legacy migration. A missing or unreadable file reads as the defaults.
- */
-export const readServerSettingsFromDisk = Effect.gen(function* () {
-  const { settingsPath } = yield* ServerConfig.ServerConfig;
-  const fs = yield* FileSystem.FileSystem;
-  const { settings: managed } = yield* ManagedPolicy.ManagedPolicy;
-  const raw = yield* fs.readFileString(settingsPath).pipe(Effect.option);
-  return managed.applyLocks(
-    Option.isNone(raw) ? managed.defaults : decodeSettingsFile(raw.value, managed).settings,
-  );
-}).pipe(Effect.withSpan("ServerSettings.readServerSettingsFromDisk"));
 const LegacyProviderSettingsJson = fromLenientJson(
   Schema.Struct({
     providers: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
@@ -423,7 +417,7 @@ const decodeLegacyProviderSettingsJsonExit = Schema.decodeUnknownExit(LegacyProv
 
 /**
  * A settings file as the server reads it: its settings, or the defaults when the file or its
- * legacy fields are rejected, with the cause. Pure, so the CLI reads files as the server does.
+ * legacy fields are rejected, with the cause. Existing files are left untouched.
  */
 function decodeSettingsFile(
   raw: string,
@@ -1383,7 +1377,7 @@ const make = Effect.gen(function* () {
     ready: Deferred.await(startedDeferred),
     getSettings: getMaterializedSettings,
     updateSettings: (patch) =>
-      ensureSourceControlHostWritesAllowed(patch, settingsPath).pipe(
+      ensureProductSettingsAllowed(patch, settingsPath).pipe(
         Effect.andThen(
           updateAndPersistSettings(patch, (current) =>
             ensureSecretProviderWritesAllowed(patch, settingsPath).pipe(
@@ -1393,7 +1387,7 @@ const make = Effect.gen(function* () {
         ),
       ),
     updateProviderInstance: (mutation, patch = {}) =>
-      ensureSourceControlHostWritesAllowed(patch, settingsPath).pipe(
+      ensureProductSettingsAllowed(patch, settingsPath).pipe(
         Effect.andThen(
           updateAndPersistSettings(patch, (current) =>
             Effect.gen(function* () {

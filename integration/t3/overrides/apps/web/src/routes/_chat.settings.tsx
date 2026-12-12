@@ -56,11 +56,9 @@ export function SettingsScopeBoundary({ children }: { children: ReactNode }) {
         </p>
       </SettingsPageContainer>
     );
-  const supported = searchTarget?.agentFeedbackOnly
-    ? server.serverConfig?.environment.capabilities.agentFeedback === true
-    : searchTarget?.requiresThreadAutoSettlement
-      ? getThreadAutoSettlementSearchAvailability(server, scope).isTargetAvailable
-      : true;
+  const supported = searchTarget?.requiresThreadAutoSettlement
+    ? getThreadAutoSettlementSearchAvailability(server, scope).isTargetAvailable
+    : true;
   if (searchTarget && !supported)
     return (
       <SettingsScopeNotice target="environment" targetId={hash}>

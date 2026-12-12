@@ -196,26 +196,11 @@ export const server = {
     label: "server-data:provider:install-remove",
     tag: WS_METHODS.providerInstallRemove,
   }),
-  traceDiagnostics: createRpcQueryAtomFamily(connectionAtomRuntime, {
-    label: "server-data:server:trace-diagnostics",
-    tag: WS_METHODS.serverGetTraceDiagnostics,
-  }),
   npmRelease: createRpcQueryAtomFamily(connectionAtomRuntime, {
     label: "server-data:server:npm-release",
     tag: WS_METHODS.serverGetNpmRelease,
     staleTimeMs: 60_000,
     refreshIntervalMs: 5 * 60_000,
-  }),
-  processDiagnostics: createRpcQueryAtomFamily(connectionAtomRuntime, {
-    label: "server-data:server:process-diagnostics",
-    tag: WS_METHODS.serverGetProcessDiagnostics,
-  }),
-  processResourceHistory: createRpcQueryAtomFamily(connectionAtomRuntime, {
-    label: "server-data:server:process-resource-history",
-    tag: WS_METHODS.serverGetProcessResourceHistory,
-    staleTimeMs: 5_000,
-    refreshIntervalMs: 5_000,
-    idleTtlMs: 0,
   }),
   scheduledTaskWebhookDeliveries: createRpcQueryAtomFamily(connectionAtomRuntime, {
     label: "server-data:server:scheduled-task:webhook-deliveries",
@@ -465,10 +450,6 @@ export const server = {
       key: (input) => `${input.instanceId}`,
     },
   }),
-  signalProcess: createRpcCommand(connectionAtomRuntime, {
-    label: "server-data:server:signal-process",
-    tag: WS_METHODS.serverSignalProcess,
-  }),
   upsertScheduledTask: createRpcCommand(connectionAtomRuntime, {
     label: "server-data:server:scheduled-task:upsert",
     tag: WS_METHODS.scheduledTasksUpsert,
@@ -530,14 +511,6 @@ export const server = {
   answerSecretRequest: createRpcCommand(connectionAtomRuntime, {
     label: "server-data:server:secrets:answer-request",
     tag: WS_METHODS.secretsAnswerRequest,
-    concurrency: {
-      mode: "singleFlight",
-      key: (input) => JSON.stringify([input.threadId, input.turnItemId]),
-    },
-  }),
-  answerFeedbackRequest: createRpcCommand(connectionAtomRuntime, {
-    label: "server-data:server:agent-feedback:answer-request",
-    tag: WS_METHODS.agentFeedbackAnswerRequest,
     concurrency: {
       mode: "singleFlight",
       key: (input) => JSON.stringify([input.threadId, input.turnItemId]),

@@ -25,6 +25,7 @@ it.effect(
       const unmanaged = yield* ManagedPolicy.fromDocument("/fixture/no-file.json", undefined);
       for (const proof of [false, true]) {
         const effective = yield* ManagedPolicy.constrainForProduct(unmanaged, proof);
+        expect(effective.summary?.productDefaultsOnly).toBe(true);
         expect(effective.document?.limits?.updates?.mode).toBe("off");
         if (proof)
           expect(effective.document?.limits?.providers?.allowedDrivers).toEqual(["acpRegistry"]);
@@ -40,6 +41,7 @@ it.effect(
         organization: "Example administrator",
       });
       const effective = yield* ManagedPolicy.constrainForProduct(administrator, true);
+      expect(effective.summary?.productDefaultsOnly).toBeUndefined();
       const refused = yield* ManagedLimits.checkServerReachability(
         ManagedPolicy.listenerPolicy(effective),
         listener,

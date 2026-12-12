@@ -2,6 +2,11 @@
   "productLock": "integration/t3/product-lock.yaml",
   "additions": [
     {
+      "source": "integration/t3/overrides/apps/web/src/components/mcp/UseInAnotherAppDialog.browser.test.tsx",
+      "target": "apps/web/src/components/mcp/UseInAnotherAppDialog.browser.test.tsx",
+      "reason": "Verify the single-server MCP access warning and selectable endpoint in the actual dialog."
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/components/LanguageSelect.tsx",
       "target": "apps/web/src/components/LanguageSelect.tsx",
       "reason": "Share the interface language picker between first-run onboarding and general settings."
@@ -379,11 +384,6 @@
     {
       "source": "integration/t3/overrides/apps/web/src/browser/previewRuntime.test.ts",
       "target": "apps/web/src/browser/previewRuntime.test.ts",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/lib/snapShotAnimation.test.ts",
-      "target": "apps/web/src/lib/snapShotAnimation.test.ts",
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
@@ -1134,13 +1134,6 @@
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "3a74c8e1ff03f0198f142c9be400fab1f7c1404904101f0e611eba5299bb5cf9",
       "reason": "Exercise the real existing single-server speech hook/platform and shared controller, using current consent format and exact server/cloud choices. Preserve native PCM, retry, cancellation, model setup, draft ownership and separate cleanup-consent protections with synthetic audio/HTTP boundaries only."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/desktop/SnapShotCoordinator.browser.test.ts",
-      "target": "apps/web/src/components/desktop/SnapShotCoordinator.browser.test.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "b01f206c0ded1506cf0b55bd8dbbbd1f9af8161160a63e4e0f2fce8f950c9481",
-      "reason": "Adapt every native W04 behavior case to the actual ID-free single-server references and transport signatures; retain target ownership, lifecycle, stale-response, preview and attachment guarantees without a replacement backend."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/preview/agentOpenedPreviews.test.ts",
@@ -2382,13 +2375,6 @@
       "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
     },
     {
-      "source": "integration/t3/overrides/apps/server/src/feedback/FeedbackService.test.ts",
-      "target": "apps/server/src/feedback/FeedbackService.test.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "0444f6dd5a0aae7df18de0a6d96f937b43e14d63c0f1297ae4b12f81928bb9f2",
-      "reason": "Bind retained single-server orchestration/provider tests and their data fixtures to the actual product contract and provider protocol; preserve Native SDK default types separately. No test cases or assertions removed."
-    },
-    {
       "source": "integration/t3/overrides/apps/server/src/persistence/OrchestrationEventStore.test.ts",
       "target": "apps/server/src/persistence/OrchestrationEventStore.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -3334,24 +3320,10 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/CaptureShortcutConfig.tsx",
-      "target": "apps/web/src/components/settings/CaptureShortcutConfig.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "0781a41e4d7fc5bb7f3ead96f79c74599d8fa4a9ab0e5ae9289bd23f4156bf6d",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/settings/NotificationSettings.tsx",
       "target": "apps/web/src/components/settings/NotificationSettings.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "e729bc6dd6d7dbaaaa338648d39e6bb61677d218588ed63397f55ccd35125ff3",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/SnapShotSettings.tsx",
-      "target": "apps/web/src/components/settings/SnapShotSettings.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "f245bd9472f641ddb87be009826519a64b25d601536d654e06cce0871e7119f8",
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
@@ -3744,13 +3716,6 @@
       "target": "apps/web/src/lib/composerContextRecords.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "a72a7fd00ba6807d989f0e738de35a744697ef9e322287e098d451615d78047c",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/lib/snapShotAnimation.ts",
-      "target": "apps/web/src/lib/snapShotAnimation.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "29762f8c92a4ce238338d4547a0ad4e6974cf23f10370ce90ba157c42a11c940",
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
@@ -4160,13 +4125,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/lib/resourceTelemetryState.browser.test.tsx",
-      "target": "apps/web/src/lib/resourceTelemetryState.browser.test.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "a1148e77911363eed9f6617b08811d88130a215f75b3a19dad8bbe7f23e66f2e",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/lib/sideChatPane.test.ts",
       "target": "apps/web/src/lib/sideChatPane.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -4305,13 +4263,6 @@
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "64b7ba579274b023cc04b012be3b8d0e3cc02c3b5c69af3ded3f97fd5e5a9699",
       "reason": "Extract shared identity-free algorithms and assemble SDK and product-specific protocol wrappers separately."
-    },
-    {
-      "source": "integration/t3/overrides/apps/server/src/feedback/FeedbackTrace.ts",
-      "target": "apps/server/src/feedback/FeedbackTrace.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "cf678a8b754aa7bb6217a55c066119077bda05565e6ea129298e0fb1eb80d40d",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/mcp/McpToolAccess.testkit.ts",
@@ -5441,13 +5392,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/lib/resourceTelemetryState.ts",
-      "target": "apps/web/src/lib/resourceTelemetryState.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "e816fab4d25bec815a958c9b50347214a03d4ff7f6f37cc3c939200901895644",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/lib/seedDraftModelSelection.ts",
       "target": "apps/web/src/lib/seedDraftModelSelection.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -5868,13 +5812,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/ResourceTelemetryDiagnostics.tsx",
-      "target": "apps/web/src/components/settings/ResourceTelemetryDiagnostics.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "b2f4865d1ae21f37dbef40d5215cb9e6c9a8bec619c37bcc666c009d9c934289",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/settings/SecretProviderDialog.tsx",
       "target": "apps/web/src/components/settings/SecretProviderDialog.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -6218,13 +6155,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/chat/useComposerImageGroups.ts",
-      "target": "apps/web/src/components/chat/useComposerImageGroups.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "7540c513cb0c00147fe62d2783b5a08fd5c84f606f674814feca09139df92b92",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/chat/useComposerProviderModel.ts",
       "target": "apps/web/src/components/chat/useComposerProviderModel.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -6334,13 +6264,6 @@
       "target": "apps/web/src/components/chat/useUsageLimitsPanel.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "dcd530e1ba91c369fe5e90d4c5527c6a80dec07b79569a44aced4cbf8789bed9",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/desktop/SnapShotCoordinator.tsx",
-      "target": "apps/web/src/components/desktop/SnapShotCoordinator.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "905c411d0808986ca39f9f7900f96a57d3fe4dc34406aa4f68732c47b760b33c",
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
@@ -6771,13 +6694,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/chat/FeedbackRequestCard.tsx",
-      "target": "apps/web/src/components/chat/FeedbackRequestCard.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "2dc36dde318bb0b7fe51c3adcda4f3e0433604febf2e41c6c4f6fe2462fd6803",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/chat/FileTagChip.tsx",
       "target": "apps/web/src/components/chat/FileTagChip.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -6957,20 +6873,6 @@
       "target": "apps/server/src/mcp/toolkits/attachment/tools.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "c513b882506214f290c5dc41434b71060803f2fbe6188a5854f422a99efb7581",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/server/src/mcp/toolkits/feedback/handlers.ts",
-      "target": "apps/server/src/mcp/toolkits/feedback/handlers.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "17332aaaf298d9944233fead8e8f9241862104d2640f633601d34d6234899bd9",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
-      "source": "integration/t3/overrides/apps/server/src/mcp/toolkits/feedback/tools.ts",
-      "target": "apps/server/src/mcp/toolkits/feedback/tools.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "0f85091a90de759c00b7a45d176c70f73ca15fcc6052ecf0d83dcfcf81c6a89c",
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
@@ -8094,13 +7996,6 @@
       "reason": "Exercise the actual ID-free WelcomePage, import, provider-readiness and terminal lifecycle through typed synthetic sources and command boundaries. Retire independent user-login scope assumptions explicitly; disconnection cases protect current connectivity, not the removed login authority."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/settings/DiagnosticsSettings.tsx",
-      "target": "apps/web/src/components/settings/DiagnosticsSettings.tsx",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "03076836d450ae65513c0570bcd6885c0642b221024bf21c8f470356beb1abc6",
-      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx",
       "target": "apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -8232,20 +8127,6 @@
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "8f6303c71f456931b5edbd5f4513915d7dede898ce62d5c18f6c1cc6fda62e56",
       "reason": "Remove product authentication route context, login guards and retired access/guest/MCP OAuth routes while preserving ordinary chat and project navigation."
-    },
-    {
-      "source": "integration/t3/overrides/apps/server/src/cli/feedback.test.ts",
-      "target": "apps/server/src/cli/feedback.test.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "1680bffcf774fbc99e3236b1e6f7ba3b8e0542b85f647fcb0c8a7d53277bf66d",
-      "reason": "Check feedback subjects against the actual product CLI without the retired cloud configuration switch; preserve feedback error handling coverage."
-    },
-    {
-      "source": "integration/t3/overrides/apps/server/src/feedback/FeedbackReport.ts",
-      "target": "apps/server/src/feedback/FeedbackReport.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "2e8a0afbf2fbf226decc9b4fce352429ec66fe5ea298daad5a4d995a177573f8",
-      "reason": "Remove retired Connect, peer, pairing and Triage command subjects from the product feedback catalog."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/cli/connect.test.ts",
@@ -10033,11 +9914,74 @@
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
     },
     {
-      "source": "integration/t3/overrides/apps/server/src/diagnostics/ProcessDiagnostics.test.ts",
-      "target": "apps/server/src/diagnostics/ProcessDiagnostics.test.ts",
-      "upstreamSha256": "281b94fc77f3eb858d7f8551682d453dd85d19a2cf33b04d60405cc3bcaede5e",
-      "reason": "Exercise process signal refusal with external identities from native snapshots. Intercept OS signals so a regression cannot terminate another test worker and assert no signal was attempted.",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+      "source": "integration/t3/overrides/apps/web/src/routes/_chat.settings.snap-shot.tsx",
+      "target": "apps/web/src/routes/_chat.settings.snap-shot.tsx",
+      "reason": "Redirect old desktop capture bookmarks without importing desktop setup in Paperkite.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "194a9b71164a798bc00c98c202d0fb682252571a7aed8975bac6ef81d9a67d9f"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/routes/_chat.settings.diagnostics.tsx",
+      "target": "apps/web/src/routes/_chat.settings.diagnostics.tsx",
+      "reason": "Keep scoped OpenTelemetry export search accessible and redirect former process diagnostics bookmarks.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "115c452df35c4a87963467dadb151031e6c3d3ee75eb1209709f05a83d7e46f9"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/SettingsBreadcrumb.tsx",
+      "target": "apps/web/src/components/settings/SettingsBreadcrumb.tsx",
+      "reason": "Resolve the export page title from the shared settings labels after removing process diagnostics.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "d2609933313e6c2fd29cab809e809796072f2daa989385195d30231772a06674"
+    },
+    {
+      "source": "integration/t3/overrides/packages/contracts/src/managedPolicy.ts",
+      "target": "packages/contracts/src/managedPolicy.ts",
+      "reason": "Distinguish product defaults from an administrator policy without changing enforcement.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "3b68543215386b44fb76aacdb1ce99a93a1578363c353c41e65da1a4d88fe575"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/observability/RpcInstrumentation.ts",
+      "target": "apps/server/src/observability/RpcInstrumentation.ts",
+      "reason": "Remove desktop store links, agent feedback submission and the process diagnostics panel from Paperkite while preserving independent web features.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "6ad66f6e919d8b2865c584654ed5524fb79d73f66d305b3e5f1706eb716e1582"
+    },
+    {
+      "source": "integration/t3/overrides/packages/contracts/src/clientRpcPermissions.ts",
+      "target": "packages/contracts/src/clientRpcPermissions.ts",
+      "reason": "Remove desktop store links, agent feedback submission and the process diagnostics panel from Paperkite while preserving independent web features.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "813acf3d7139a143bb32a9bc66e71bcc83bb7b2cb7ee0759b1bf4e92840750fd"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/auth/RpcAuthorization.test.ts",
+      "target": "apps/server/src/auth/RpcAuthorization.test.ts",
+      "reason": "Remove desktop store links, agent feedback submission and the process diagnostics panel from Paperkite while preserving independent web features.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "821db989c06620f625f1a1868f65f7792b054ce5fd3afa6e278a282005134bab"
+    },
+    {
+      "source": "integration/t3/overrides/packages/client-runtime/src/state/commandPermissions.test.ts",
+      "target": "packages/client-runtime/src/state/commandPermissions.test.ts",
+      "reason": "Retire only the approval permission for the removed agent feedback command. Other runtime command permissions remain tested.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "a8c5a96123eb1719697426c5506f67e6ebffea474a020cdb7cbd33613355517d"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/themePalette.ts",
+      "target": "apps/web/src/themePalette.ts",
+      "reason": "Use the Paperkite light and dark defaults for the actual page, standard palette copies, contrast calculation and previews. Native custom theme resolution stays intact.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "28645eb9c42f4a3e8826fcfbdd29c972eb2e1ca1205395583f3417d9132e38d7"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/themePalette.browser.test.ts",
+      "target": "apps/web/src/themePalette.browser.test.ts",
+      "reason": "Check the standard Paperkite surfaces after the same palette application as the web entry point.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "02b3426b1601256a0ed9a54324327b3ec45ec92d4efa302ea71657a6f667f701"
     }
   ],
   "removals": [
@@ -13124,6 +13068,288 @@
       "reason": "Remove unused Electron update notifications and desktop release links. The sidebar retains server and provider progress.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "7e267a01d08912b77a364cf93be8442ad03f7385defbb189970f17876356c949"
+    },
+    {
+      "target": "apps/web/src/components/chat/useComposerImageGroups.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "7540c513cb0c00147fe62d2783b5a08fd5c84f606f674814feca09139df92b92"
+    },
+    {
+      "target": "apps/web/src/components/desktop/SnapShotCoordinator.browser.test.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "b01f206c0ded1506cf0b55bd8dbbbd1f9af8161160a63e4e0f2fce8f950c9481"
+    },
+    {
+      "target": "apps/web/src/components/desktop/SnapShotCoordinator.tsx",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "905c411d0808986ca39f9f7900f96a57d3fe4dc34406aa4f68732c47b760b33c"
+    },
+    {
+      "target": "apps/web/src/components/desktop/SnapShotShortcutKeys.tsx",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "28370ed3e8ebad45f5fe2f16d51b3b342569e7decf8f9d3cbd6d067993db96c2"
+    },
+    {
+      "target": "apps/web/src/components/settings/CaptureShortcutConfig.browser.test.tsx",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "71a60fe6f860be4c3fd9ba115e83c27b0eeaf5d11f2a533fc6c8338b3bf9188c"
+    },
+    {
+      "target": "apps/web/src/components/settings/CaptureShortcutConfig.tsx",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "0781a41e4d7fc5bb7f3ead96f79c74599d8fa4a9ab0e5ae9289bd23f4156bf6d"
+    },
+    {
+      "target": "apps/web/src/components/settings/SnapShotSettings.logic.test.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "388d7ab39abebedbf713b15ca31790530bed9d6c5d9bed481c2c7f164fbd000c"
+    },
+    {
+      "target": "apps/web/src/components/settings/SnapShotSettings.logic.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "9739eecd2fe0f6953e5f343d51031cc93977093d6243b41ce629ce629c8f71b4"
+    },
+    {
+      "target": "apps/web/src/components/settings/SnapShotSettings.tsx",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "f245bd9472f641ddb87be009826519a64b25d601536d654e06cce0871e7119f8"
+    },
+    {
+      "target": "apps/web/src/components/settings/SnapShotSetupDialog.logic.test.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "345493f8769cf55511917f702153fa2850c129cc7fb213beb3f03abd82bb1277"
+    },
+    {
+      "target": "apps/web/src/components/settings/SnapShotSetupDialog.logic.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "3c823062c2aa14a2aaf02ca5b920de2a9d761cc1b4b1ac97eae29174723743aa"
+    },
+    {
+      "target": "apps/web/src/components/settings/SnapShotSetupDialog.tsx",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e93acf162ee9e4ea93803ece6c773c38ae8e4533a5307e09306a1346a262b5cf"
+    },
+    {
+      "target": "apps/web/src/components/settings/useSnapShotShortcutRecorder.browser.test.tsx",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "6897a91ead537aadc7e90ba930ffd71eca10fac772d3efbd61b844da50da8d2d"
+    },
+    {
+      "target": "apps/web/src/components/settings/useSnapShotShortcutRecorder.tsx",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "ba176a27f9640296bed8ba2866a081274fac254db6b0ba142ddb3c11f38980be"
+    },
+    {
+      "target": "apps/web/src/lib/desktopSnapShot.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "b82de35d7a54b1c7ddfff727fd8f9b83728ef0148d05a37953d1020f880b7440"
+    },
+    {
+      "target": "apps/web/src/lib/snapShotAnimation.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "29762f8c92a4ce238338d4547a0ad4e6974cf23f10370ce90ba157c42a11c940"
+    },
+    {
+      "target": "apps/web/src/lib/snapShotSetupResume.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "fe5e337c271e156f9eacb68c50387bcfe27fa4d32d5cb2b689fece5619df4fc6"
+    },
+    {
+      "target": "apps/web/src/lib/snapShotShortcut.test.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "7eb80d426b443534fd9451732b086c427c8a8b86895c8b08238d8a92888a3211"
+    },
+    {
+      "target": "apps/web/src/lib/snapShotShortcut.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "c31d75ad6ab1902e8d156c3a42cdb46f3e4aacb5ce4744865c63d6f7558d1420"
+    },
+    {
+      "target": "apps/web/src/lib/snapShotSound.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "3b7411942a99dc0e43381ea9ad3ac4f449a4d340492252f930d682c8bcf202e5"
+    },
+    {
+      "target": "apps/web/src/state/desktopSnapShot.ts",
+      "reason": "Remove the desktop-only SnapShots capture, setup and animation pipeline and its exclusive tests. Web image attachments and browser annotations remain supported.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "3ecf29b673eb0fe39b5983b8545f258883ffdf3c31df808ac865e7851b9259ec"
+    },
+    {
+      "target": "apps/web/src/components/settings/DiagnosticsSettings.logic.test.ts",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "df84ce1748cf8f6e47987db920f3bd62d21eaa29ada4d5e7030b115a5daddfa2"
+    },
+    {
+      "target": "apps/web/src/components/settings/DiagnosticsSettings.logic.ts",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e4ec794e896c17c9ee235d90958cb355cf80609ecce365474bf90a416e5dce07"
+    },
+    {
+      "target": "apps/web/src/components/settings/DiagnosticsSettings.tsx",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "03076836d450ae65513c0570bcd6885c0642b221024bf21c8f470356beb1abc6"
+    },
+    {
+      "target": "apps/web/src/components/settings/ResourceTelemetryDiagnostics.logic.test.ts",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "0703b000b9e814c92b899881b313c29acaabd914a3755a824709c2a4c0c452f8"
+    },
+    {
+      "target": "apps/web/src/components/settings/ResourceTelemetryDiagnostics.logic.ts",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "84e4d46c74344e847464393066a58dbe5293052c2b62a3bbe7529f5d4717c503"
+    },
+    {
+      "target": "apps/web/src/components/settings/ResourceTelemetryDiagnostics.tsx",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "b2f4865d1ae21f37dbef40d5215cb9e6c9a8bec619c37bcc666c009d9c934289"
+    },
+    {
+      "target": "apps/web/src/components/settings/ProcessSignalActions.tsx",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "8620a22410dbaa547b068b2e7663ea0fc9ef9fded81889fc88f4feffc11cd521"
+    },
+    {
+      "target": "apps/web/src/lib/resourceTelemetryState.browser.test.tsx",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "a1148e77911363eed9f6617b08811d88130a215f75b3a19dad8bbe7f23e66f2e"
+    },
+    {
+      "target": "apps/web/src/lib/resourceTelemetryState.ts",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e816fab4d25bec815a958c9b50347214a03d4ff7f6f37cc3c939200901895644"
+    },
+    {
+      "target": "apps/server/src/diagnostics/ProcessDiagnostics.test.ts",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "281b94fc77f3eb858d7f8551682d453dd85d19a2cf33b04d60405cc3bcaede5e"
+    },
+    {
+      "target": "apps/server/src/diagnostics/ProcessDiagnostics.ts",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "72919e02ccee02b7d3be74d7f63dadc73315b30a48a3c69dbcfb5110e6d72d4b"
+    },
+    {
+      "target": "apps/server/src/diagnostics/ProcessResourceMonitor.ts",
+      "reason": "Drop the process inspection and signaling UI, its exclusive data sources and tests. Retain shared runtime metrics and CLI trace reading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "4329e31e6a25880f05cc0d842fe5aab2fd62fad8e269c42296dfa0d4b630f30f"
+    },
+    {
+      "target": "apps/web/src/components/settings/MobileAppSettingsRow.tsx",
+      "reason": "Paperkite has no mobile application, app store links or download QR codes.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "4af8fb2303501d321687b830e0685411d907499b33757a91a356a3b9164a447e"
+    },
+    {
+      "target": "apps/server/src/feedback/FeedbackList.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e36c703443bb22280249181f09a02ce6c6cd292f84df0de1a23e1719c168c6a2"
+    },
+    {
+      "target": "apps/server/src/feedback/FeedbackReport.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "2e8a0afbf2fbf226decc9b4fce352429ec66fe5ea298daad5a4d995a177573f8"
+    },
+    {
+      "target": "apps/server/src/feedback/FeedbackService.test.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "0444f6dd5a0aae7df18de0a6d96f937b43e14d63c0f1297ae4b12f81928bb9f2"
+    },
+    {
+      "target": "apps/server/src/feedback/FeedbackService.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "85d6d2272bedb2cf94ff5117f99e8dd6f0af59ebfdea480bc75e1447968a2ae0"
+    },
+    {
+      "target": "apps/server/src/feedback/FeedbackStore.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "a01be678a9895b6496f791b8da07ff65d19c62bd7b976da9aa9472239aba4af4"
+    },
+    {
+      "target": "apps/server/src/feedback/FeedbackTrace.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "cf678a8b754aa7bb6217a55c066119077bda05565e6ea129298e0fb1eb80d40d"
+    },
+    {
+      "target": "apps/server/src/feedback/scrubFeedback.test.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "9df203335c2a8d390f64f64bea1d220120232cc049e29bd7ac5a489cbf8e246c"
+    },
+    {
+      "target": "apps/server/src/feedback/scrubFeedback.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "a700a25e40b546bd054baa4e8bf5d5fe20b753d286573e0900e387391b72cb0a"
+    },
+    {
+      "target": "apps/server/src/cli/feedback.test.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "1680bffcf774fbc99e3236b1e6f7ba3b8e0542b85f647fcb0c8a7d53277bf66d"
+    },
+    {
+      "target": "apps/server/src/cli/feedback.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "aa50af72aae758fa90649c20b4c10e62e5bd8d9f478cf3a7ec2c2f01d144db70"
+    },
+    {
+      "target": "apps/server/src/mcp/toolkits/feedback/handlers.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "17332aaaf298d9944233fead8e8f9241862104d2640f633601d34d6234899bd9"
+    },
+    {
+      "target": "apps/server/src/mcp/toolkits/feedback/tools.ts",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "0f85091a90de759c00b7a45d176c70f73ca15fcc6052ecf0d83dcfcf81c6a89c"
+    },
+    {
+      "target": "apps/web/src/components/chat/FeedbackRequestCard.tsx",
+      "reason": "Remove agent reports to T3 Tools, including their private submission services, command, approval UI and exclusive tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "2dc36dde318bb0b7fe51c3adcda4f3e0433604febf2e41c6c4f6fe2462fd6803"
     }
   ]
 }

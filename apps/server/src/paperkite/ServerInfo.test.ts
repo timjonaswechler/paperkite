@@ -60,6 +60,7 @@ it.effect(
       expect(descriptor.label).toBe("Paperkite test");
       expect(descriptor).not.toHaveProperty("environmentId");
       expect(descriptor.capabilities).toMatchObject({
+        agentFeedback: false,
         sideChats: true,
         peerLinks: false,
         additionalEnvironments: false,

@@ -24,7 +24,6 @@ import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";
-import { HOSTED_APP_CHANNEL } from "../../branding";
 import { isElectron } from "../../env";
 
 import {
@@ -57,7 +56,6 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
-import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
 import { NotificationSettings } from "./NotificationSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ScopedSwitch } from "./ScopedSwitch";
@@ -121,14 +119,6 @@ const QUIT_CONFIRMATION_MODE_LABELS: Record<QuitConfirmationMode, string> = {
   "double-click": msg("Double press"),
 };
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
-function AboutVersionSection() {
-  const gt = useGT();
-  return (
-    <SettingsSection title={gt("Version")}>
-      <SettingsRow title={<AboutVersionTitle />} />
-    </SettingsSection>
-  );
-}
 export function useSettingsRestore(onRestored?: () => void) {
   const messages = useMessages();
   const gt = useGT();
@@ -1829,8 +1819,7 @@ export function MaintenanceSettingsPanel() {
   const gt = useGT();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const { scope, connected } = useSettingsScope();
-  const isEnvironmentScope = scope.kind === "server";
+  const { connected } = useSettingsScope();
   const hasServerTargets = connected;
   return (
     <SettingsPageContainer>
@@ -1943,26 +1932,6 @@ export function MaintenanceSettingsPanel() {
       </SettingsSection>
 
       <StorageCleanupSections />
-
-      <SettingsSection id="diagnostics-section" title={gt("Diagnostics")}>
-        <SettingsRow
-          {...setting("diagnostics")}
-          description={
-            isEnvironmentScope
-              ? gt("Inspect processes, resource use, and logs on this environment.")
-              : gt("Inspect processes, resource use, and logs on one environment at a time.")
-          }
-          control={
-            <Button
-              render={<Link to="/settings/diagnostics" search={{}} />}
-              size="sm"
-              variant="outline"
-            >
-              <T>View diagnostics</T>
-            </Button>
-          }
-        />
-      </SettingsSection>
     </SettingsPageContainer>
   );
 }
@@ -1976,7 +1945,7 @@ export function AboutSettingsPanel() {
   return (
     <SettingsPageContainer>
       <SettingsSection id="about" title={gt("App")}>
-        {primaryPolicy ? (
+        {primaryPolicy && !primaryPolicy.productDefaultsOnly ? (
           <SettingsRow
             title={gt("Organization")}
             description={gt(
@@ -1998,29 +1967,20 @@ export function AboutSettingsPanel() {
             }
           />
         ) : null}
-        {isElectron || HOSTED_APP_CHANNEL ? (
-          <AboutVersionSection />
-        ) : (
-          <>
-            <SettingsRow
-              id={setting("app-version").id}
-              title={<AboutVersionTitle />}
-              description={gt("Current version of the application.")}
-            />
-          </>
-        )}
-        <MobileAppSettingsRow />
-        {
-          <SettingsRow
-            {...setting("welcome-page")}
-            description={gt("See your agents, import projects, and set up your phone.")}
-            control={
-              <Button size="sm" variant="outline" render={<Link to="/welcome" />}>
-                <T context="verb, opens a page">Open</T>
-              </Button>
-            }
-          />
-        }
+        <SettingsRow
+          id={setting("app-version").id}
+          title={<AboutVersionTitle />}
+          description={gt("Current version of the application.")}
+        />
+        <SettingsRow
+          {...setting("welcome-page")}
+          description={gt("Review your agents and import projects.")}
+          control={
+            <Button size="sm" variant="outline" render={<Link to="/welcome" />}>
+              <T context="verb, opens a page">Open</T>
+            </Button>
+          }
+        />
       </SettingsSection>
 
       <SettingsSection id="legal" title={gt("Legal")}>
