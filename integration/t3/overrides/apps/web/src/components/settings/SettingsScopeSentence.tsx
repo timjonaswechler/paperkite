@@ -38,7 +38,13 @@ export function SettingsScopeSentence() {
   const scope = useOptionalSettingsScope();
   const pathname = useLocation({ select: (location) => location.pathname });
   const gt = useGT();
-  if (scope === null || SETTINGS_DEVICE_ONLY_PATHS.has(pathname)) return null;
+  // The applicant profile is shared by the server, independent of the selected project.
+  if (
+    scope === null ||
+    pathname === "/settings/profile" ||
+    SETTINGS_DEVICE_ONLY_PATHS.has(pathname)
+  )
+    return null;
   const selected = scope.scope.kind === "project" ? scope.scope.project : null;
   return (
     <div className="flex min-w-0 items-center px-3 sm:px-4">

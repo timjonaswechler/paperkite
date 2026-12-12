@@ -12,6 +12,12 @@ Du kannst bei der Einrichtung einen Lebenslauf und ein Anschreiben importieren. 
 
 Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die gespeicherten Angaben und Dokumente zugreifen. Auch das Original bleibt auf dem Server. Importiere nur Dateien, die du dort ablegen möchtest.
 
+## Profil bearbeiten
+
+Unter **Einstellungen → Mein Profil** kannst du deine persönlichen Daten, Berufserfahrung, Ausbildung und Kenntnisse auch ohne geöffnete Bewerbung bearbeiten. Hier siehst du die Angaben, die du beim Import ins Profil übernommen hast. Du kannst dein Profil auch von Hand anlegen.
+
+Wähle **Profil speichern**, bevor du die Seite verlässt. In den Reitern **Lebenslauf** und **Anschreiben** öffnet **Mein Profil** dieselben Angaben. Neue Dokumente verwenden den gespeicherten Stand. Vorhandene Bewerbungsfassungen bleiben unverändert.
+
 ## Vorlagen aus LibreOffice Writer
 
 Lade die ODT-Datei direkt hoch. Paperkite befüllt eine Kopie im selben Format und erstellt die PDF auf dem Server. Auf deinem Gerät brauchst du dafür kein LibreOffice. Wenn dein Name etwa im Briefkopf und in der Grußzeile vorkommt, ordne beide Stellen demselben Profilfeld zu.

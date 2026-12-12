@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger } from "../../components/ui/select";
 import { Spinner } from "../../components/ui/spinner";
-import { FieldsForm, Pdf, requestDocument, useDocumentActions } from "./Controls";
+import { DocumentLibrary, FieldsForm, Pdf, useDocumentActions } from "./Controls";
+import { requestDocument } from "./documentApi";
 import { ProfileEditor } from "./ProfileEditor";
 import { TemplateImport } from "./TemplateImport";
 
@@ -80,8 +81,7 @@ function Editor({
 }) {
   const gt = useGT();
   const [templates, setTemplates] = useState(initial.templates);
-  const [profile, setProfile] = useState(initial.profile);
-  const [editingProfile, setEditingProfile] = useState(false);
+  const [editingProfile, setEditingProfile] = useState<Library["profile"] | null>(null);
   const [draft, setDraft] = useState(initial.document);
   const [stored, setStored] = useState(initial.document);
   const [pdf, setPdf] = useState<string | null>(null);
@@ -104,11 +104,15 @@ function Editor({
     setBeforeAgent(null);
     change({ templateId, fields, revision: stored?.revision ?? 0 });
   };
+  const editProfile = async () => {
+    // Settings can update the profile while this application and its draft stay open.
+    const result = await run({ action: "library", kind: target.kind, applicationId: null });
+    if (result.type === "library") setEditingProfile(result.library.profile);
+  };
   const imported = async (item: Template) => {
     const result = await run({ action: "library", ...target });
     if (result.type !== "library") return;
     setTemplates(result.library.templates);
-    setProfile(result.library.profile);
     await open(item.id);
   };
   const save = async () => {
@@ -160,19 +164,16 @@ function Editor({
           </div>
         )}
         <TemplateImport kind={target.kind} onSaved={(item) => void imported(item)} />
-        <Button variant="outline" disabled={busy} onClick={() => setEditingProfile(true)}>
+        <Button variant="outline" disabled={busy} onClick={() => void editProfile()}>
           <UserRound />
           {gt("My profile")}
         </Button>
       </div>
       {editingProfile && (
         <ProfileEditor
-          profile={profile}
-          onClose={() => setEditingProfile(false)}
-          onSave={(fields) => {
-            setProfile({ fields, revision: profile.revision + 1 });
-            setEditingProfile(false);
-          }}
+          profile={editingProfile}
+          onClose={() => setEditingProfile(null)}
+          onSave={() => setEditingProfile(null)}
         />
       )}
       {error && (
@@ -279,35 +280,10 @@ function Editor({
   );
 }
 
-export function ApplicationDocuments({ applicationId, kind }: Target) {
-  const gt = useGT();
-  const [library, setLibrary] = useState<Library | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [query, setQuery] = useState({ action: "library" as const, applicationId, kind });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- load the selected application on entry and abort when leaving its document tab
-  useEffect(() => {
-    const controller = new AbortController();
-    void requestDocument(query, controller.signal).then((response) => {
-      if (controller.signal.aborted) return;
-      if (response.type === "library") setLibrary(response.library);
-      else setFailed(true);
-    });
-    return () => controller.abort();
-  }, [query]);
-  const reload = () => {
-    setFailed(false);
-    setLibrary(null);
-    setQuery({ action: "library", applicationId, kind });
-  };
-  if (failed)
-    return (
-      <Button variant="outline" onClick={reload}>
-        {gt("Try again")}
-      </Button>
-    );
-  return library ? (
-    <Editor initial={library} target={{ applicationId, kind }} reload={reload} />
-  ) : (
-    <Spinner />
+export function ApplicationDocuments(target: Target) {
+  return (
+    <DocumentLibrary key={target.applicationId + target.kind} {...target}>
+      {(library, reload) => <Editor initial={library} target={target} reload={reload} />}
+    </DocumentLibrary>
   );
 }

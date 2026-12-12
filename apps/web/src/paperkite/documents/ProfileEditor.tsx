@@ -32,13 +32,13 @@ import { Textarea } from "../../components/ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { useDocumentActions, useFieldLabels } from "./Controls";
 
-const sections = [
+export const profileSections = [
   { key: "personal", icon: UserRoundIcon },
   { key: "experience", icon: BriefcaseBusinessIcon },
   { key: "education", icon: GraduationCapIcon },
   { key: "skills", icon: ListChecksIcon },
 ] as const;
-type Section = (typeof sections)[number]["key"];
+type Section = (typeof profileSections)[number]["key"];
 type ListKey = Exclude<Section, "personal">;
 const personal = {
   name: "name",
@@ -148,7 +148,7 @@ function ProfileEntries({
     </Button>
   );
   if (!entries.length) {
-    const Icon = sections.find(({ key }) => key === section)!.icon;
+    const Icon = profileSections.find(({ key }) => key === section)!.icon;
     return (
       <Empty size="compact">
         <EmptyMedia variant="icon">
@@ -204,20 +204,11 @@ function ProfileEntries({
   );
 }
 
-export function ProfileEditor({
-  profile,
-  onSave,
-  onClose,
-}: {
-  profile: Library["profile"];
-  onSave: (fields: readonly Field[]) => void;
-  onClose: () => void;
-}) {
+export function useProfileForm(profile: Library["profile"]) {
   const gt = useGT();
   const labels = { ...useFieldLabels(), personal: gt("Personal details") };
-  const [section, setSection] = useState<Section>("personal");
   const [fields, setFields] = useState(profile.fields);
-  const { run, error, busy } = useDocumentActions();
+  const { run, error, busy, setError } = useDocumentActions();
   const entries = (key: Section) => fields.find((field) => field.key === key)?.entries ?? [];
   const change = (key: PersonalKey | ListKey, values: readonly string[]) => {
     const field = fields.find((item) => item.key === key);
@@ -236,7 +227,56 @@ export function ProfileEditor({
   const dirty = !Equal.equals(pending, profile.fields);
   const save = async () => {
     const result = await run({ action: "profile", profile: { ...profile, fields: pending } });
-    if (result.type === "saved") onSave(pending);
+    if (result.type !== "saved") return null;
+    setFields(pending);
+    return pending;
+  };
+  const discard = () => {
+    setFields(profile.fields);
+    setError("");
+  };
+  return { labels, fields, entries, change, error, busy, dirty, save, discard };
+}
+
+export function ProfileFields({
+  section,
+  form,
+}: {
+  section: Section;
+  form: ReturnType<typeof useProfileForm>;
+}) {
+  const { busy, labels, fields, change, entries } = form;
+  return (
+    <fieldset disabled={busy} className="min-w-0" aria-label={labels[section]}>
+      {section === "personal" ? (
+        <PersonalDetails fields={fields} onChange={change} />
+      ) : (
+        <ProfileEntries
+          section={section}
+          entries={entries(section)}
+          onChange={(values) => change(section, values)}
+        />
+      )}
+    </fieldset>
+  );
+}
+
+export function ProfileEditor({
+  profile,
+  onSave,
+  onClose,
+}: {
+  profile: Library["profile"];
+  onSave: (fields: readonly Field[]) => void;
+  onClose: () => void;
+}) {
+  const gt = useGT();
+  const [section, setSection] = useState<Section>("personal");
+  const form = useProfileForm(profile);
+  const { labels, entries, dirty, busy, error } = form;
+  const save = async () => {
+    const fields = await form.save();
+    if (fields) onSave(fields);
   };
   return (
     <Dialog
@@ -254,7 +294,7 @@ export function ProfileEditor({
             </div>
             <nav aria-label={gt("My profile")} className="hidden md:block">
               <SidebarMenu>
-                {sections.map(({ key, icon: Icon }) => {
+                {profileSections.map(({ key, icon: Icon }) => {
                   const count = entries(key).length;
                   return (
                     <SidebarMenuItem key={key}>
@@ -286,7 +326,7 @@ export function ProfileEditor({
               >
                 <SelectTrigger aria-label={gt("My profile")}>{labels[section]}</SelectTrigger>
                 <SelectPopup>
-                  {sections.map(({ key, icon: Icon }) => (
+                  {profileSections.map(({ key, icon: Icon }) => (
                     <SelectItem key={key} value={key}>
                       <Icon />
                       {labels[key]}
@@ -301,17 +341,7 @@ export function ProfileEditor({
               <h2 className="mb-4 pr-8 text-base leading-7 font-semibold max-md:sr-only">
                 {labels[section]}
               </h2>
-              <fieldset disabled={busy} className="min-w-0" aria-label={labels[section]}>
-                {section === "personal" ? (
-                  <PersonalDetails fields={fields} onChange={change} />
-                ) : (
-                  <ProfileEntries
-                    section={section}
-                    entries={entries(section)}
-                    onChange={(values) => change(section, values)}
-                  />
-                )}
-              </fieldset>
+              <ProfileFields section={section} form={form} />
             </div>
           </ScrollArea>
         </div>

@@ -1,44 +1,63 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import {
-  DocumentResult,
   sources,
+  type DocumentKind,
   type DocumentRequest,
+  type Library,
   type Field,
   type FieldSource,
 } from "@paperkite/contracts/documents";
 import { isList, isProfile } from "@paperkite/core/Documents";
-import * as Effect from "effect/Effect";
 import { Base64 } from "effect/encoding";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { useGT } from "gt-react";
 import { Eye, EyeOff, Plus, X } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger } from "../../components/ui/select";
 import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
-import { runtime } from "../../lib/runtime";
+import { requestDocument } from "./documentApi";
 import * as Result from "effect/Result";
 
 const PdfViewer = lazy(() => import("../../components/files/PdfViewer"));
-export function requestDocument(
-  request: DocumentRequest,
-  signal?: AbortSignal,
-): Promise<DocumentResult> {
-  return runtime
-    .runPromise(
-      HttpClientRequest.post("/api/paperkite/documents").pipe(
-        HttpClientRequest.bodyJson(request),
-        Effect.flatMap(HttpClient.execute),
-        Effect.flatMap(HttpClientResponse.filterStatusOk),
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(DocumentResult)),
-        Effect.orElseSucceed(() => ({ type: "error", reason: "storage" }) as const),
-      ),
-      { signal },
-    )
-    .catch(() => ({ type: "error", reason: "storage" }) as const);
+
+export function DocumentLibrary({
+  applicationId,
+  kind,
+  children,
+}: {
+  applicationId: string | null;
+  kind: DocumentKind;
+  children: (library: Library, reload: () => void) => ReactNode;
+}) {
+  const gt = useGT();
+  const [library, setLibrary] = useState<Library | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState({ action: "library" as const, applicationId, kind });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- load a fresh server snapshot on entry and cancel the request on navigation
+  useEffect(() => {
+    const controller = new AbortController();
+    void requestDocument(query, controller.signal).then((response) => {
+      if (controller.signal.aborted) return;
+      if (response.type === "library") setLibrary(response.library);
+      else setFailed(true);
+    });
+    return () => controller.abort();
+  }, [query]);
+  const reload = () => {
+    setFailed(false);
+    setLibrary(null);
+    setQuery({ action: "library", applicationId, kind });
+  };
+  if (failed)
+    return (
+      <Button variant="outline" onClick={reload}>
+        {gt("Try again")}
+      </Button>
+    );
+  return library ? children(library, reload) : <Spinner />;
 }
 
 export function useDocumentActions() {

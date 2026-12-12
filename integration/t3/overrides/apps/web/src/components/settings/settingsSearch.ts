@@ -20,6 +20,7 @@ import type { ResolvedSettingsScope } from "./settingsScope";
 export type SettingsPath =
   | "/settings/projects"
   | "/settings/general"
+  | "/settings/profile"
   | "/settings/diagnostics"
   | "/settings/voice"
   | "/settings/appearance"
@@ -90,6 +91,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/diagnostics": msg("OpenTelemetry export"),
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
+  "/settings/profile": msg("My profile"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
   "/settings/keybindings": msg("Keybindings"),
@@ -124,6 +126,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     headingHidden: true,
     paths: [
       "/settings/general",
+      "/settings/profile",
       "/settings/appearance",
       "/settings/chat",
       "/settings/keybindings",
@@ -197,6 +200,29 @@ export function sourceControlHostSearchItems(
 }
 /** For settings that apply to every host. */
 export const SETTINGS_SEARCH_ITEMS = [
+  {
+    id: "profile-personal",
+    title: msg("Personal details"),
+    to: "/settings/profile",
+    searchTerms: [
+      msg("CV"),
+      msg("Cover letter"),
+      msg("Full name"),
+      msg("First name"),
+      msg("Last name"),
+      msg("Email"),
+      msg("Phone"),
+      msg("Address"),
+      msg("Professional summary"),
+    ],
+  },
+  { id: "profile-experience", title: msg("Work experience"), to: "/settings/profile" },
+  { id: "profile-education", title: msg("Education"), to: "/settings/profile" },
+  {
+    id: "profile-skills",
+    title: msg("Skills", { $context: "professional skills on a CV" }),
+    to: "/settings/profile",
+  },
   {
     id: "storage-delete-now",
     title: msg("Delete now"),
@@ -1169,6 +1195,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/diagnostics": "environment",
   "/settings/projects": "project",
   "/settings/general": null,
+  "/settings/profile": null,
   "/settings/voice": null,
   "/settings/appearance": null,
   "/settings/chat": null,
