@@ -50,6 +50,8 @@ export function draftTerminalLabel(
   session: DraftSessionState,
   terminalLabels: ReadonlyMap<string, string>,
 ): string | null {
+  // The application already has a sidebar row. Opening its terminal is not a message draft.
+  if (session.projectId.startsWith("application-")) return null;
   return terminalLabels.get(`${session.threadId}`) ?? null;
 }
 const SidebarDraftRow = memo(function SidebarDraftRow(props: {

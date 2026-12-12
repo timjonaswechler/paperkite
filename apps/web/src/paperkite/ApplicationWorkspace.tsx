@@ -584,6 +584,7 @@ export function ApplicationWorkspace({
               <>
                 <Button
                   variant="outline"
+                  title={gt("Edit")}
                   disabled={busy}
                   onClick={() => {
                     const { workspaceRoot: _, ...input } = active;
@@ -591,12 +592,16 @@ export function ApplicationWorkspace({
                   }}
                 >
                   <PencilIcon />
-                  {gt("Edit")}
+                  <span className="@max-[28rem]/application:sr-only">{gt("Edit")}</span>
                 </Button>
                 {!showChat && (
-                  <Button disabled={busy || !ready} onClick={() => void chat(active)}>
+                  <Button
+                    title={gt("AI assistant")}
+                    disabled={busy || !ready}
+                    onClick={() => void chat(active)}
+                  >
                     <MessageSquareIcon />
-                    {gt("AI assistant")}
+                    <span className="@max-[22rem]/application:sr-only">{gt("AI assistant")}</span>
                   </Button>
                 )}
               </>

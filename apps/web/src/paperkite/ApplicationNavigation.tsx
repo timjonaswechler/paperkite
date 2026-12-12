@@ -10,6 +10,7 @@ import {
 } from "../components/WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 
+import { Select, SelectItem, SelectPopup, SelectTrigger } from "../components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { deriveProjectIdentity } from "../projectIdentity";
 
@@ -57,7 +58,7 @@ export function ApplicationNavigation({
   const area = areas.find((item) => item.id === selected) ?? areas[0];
   const identity = deriveProjectIdentity(company);
   return (
-    <div className="flex h-full min-w-0 flex-col">
+    <div className="@container/application flex h-full min-w-0 flex-col">
       <WorkspacePageHeader>
         <WorkspaceBreadcrumb ariaLabel={gt("Application navigation")} className="flex-1">
           <WorkspaceBreadcrumbItem className="shrink gap-1.5">
@@ -78,8 +79,32 @@ export function ApplicationNavigation({
         {controls}
       </WorkspacePageHeader>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b p-3">
-        <div className="overflow-x-auto">
+        <div className="min-w-0 @min-[36rem]/application:hidden">
+          <Select
+            value={area.id}
+            onValueChange={(value) => {
+              if (value) setSelected(value);
+            }}
+          >
+            <SelectTrigger aria-label={gt("Application sections")}>
+              <area.icon />
+              <span className="truncate">{area.label}</span>
+            </SelectTrigger>
+            <SelectPopup>
+              {areas.map((item) => (
+                <SelectItem key={item.id} value={item.id}>
+                  <span className="flex items-center gap-2">
+                    <item.icon className="size-4" />
+                    {item.label}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        </div>
+        <div className="hidden min-w-0 @min-[36rem]/application:block">
           <ToggleGroup
+            className="max-w-full flex-wrap"
             aria-label={gt("Application sections")}
             value={[area.id]}
             onValueChange={(values) => {

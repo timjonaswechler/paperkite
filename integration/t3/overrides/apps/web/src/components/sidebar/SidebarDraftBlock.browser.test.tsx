@@ -129,3 +129,23 @@ it("lists empty drafts by terminal label while their terminal exists, active or 
   await expect.element(rows).toHaveAccessibleName("dev, Unsent draft");
   expect(rows.elements()).toHaveLength(1);
 });
+
+it("keeps an application terminal out of the draft list without hiding unsent text", async () => {
+  const store = useComposerDraftStore.getState();
+  const draftId = DraftId.make("application-terminal-draft");
+  const thread = threadRef(ThreadId.make("application-terminal-thread"));
+  using _draft = { [Symbol.dispose]: () => store.clearDraftThread(draftId) };
+  store.setProjectDraftThreadId(projectRef(ProjectId.make("application-example")), draftId, {
+    threadId: thread.threadId,
+  });
+  const terminalLabels = new Map([[threadKey(thread), "Terminal 1"]]);
+  await using screen = await render(
+    <ul>
+      <DraftBlock terminalLabels={terminalLabels} />
+    </ul>,
+  );
+  const row = screen.getByTestId("sidebar-draft-row");
+  await expect.element(row).not.toBeInTheDocument();
+  await act(() => store.setPrompt(draftId, "Review my CV"));
+  await expect.element(row).toHaveAccessibleName("Review my CV, Unsent draft");
+});
