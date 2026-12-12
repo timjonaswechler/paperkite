@@ -20,7 +20,7 @@ import {
   PlusIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { ApplicationNavigation } from "./ApplicationNavigation";
 import { ApplicationSidebar } from "./ApplicationSidebar";
 import {
@@ -59,6 +59,7 @@ import { threadCommands } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import type { ThreadRouteTarget } from "../threadRoutes";
 
+const ApplicationFiles = lazy(() => import("./ApplicationFiles"));
 const endpoint = "/api/paperkite/applications";
 const selectionKey = "paperkite:selected-application";
 const load = HttpClient.get(endpoint).pipe(
@@ -111,6 +112,7 @@ export function ApplicationWorkspace({
   const [imported, setImported] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [filesFor, setFilesFor] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [request, setRequest] = useState(() => load);
   const createProject = useAtomCommand(projectCommands.create, { reportFailure: false });
@@ -159,6 +161,7 @@ export function ApplicationWorkspace({
   }, [request]);
 
   function select(id: string) {
+    setFilesFor(null);
     setSelection(id);
     setLocalStorageItem(selectionKey, id, Schema.String);
     setError("");
@@ -225,31 +228,58 @@ export function ApplicationWorkspace({
       setBusy(false);
     }
   }
+  async function ensureWorkspace(row: Application) {
+    const projectId = ProjectId.make(applicationProject(row.id));
+    const ref = projectRef(projectId);
+    if (!readProject(ref)) {
+      const result = await createProject({
+        projectId,
+        title: row.company + " · " + row.position,
+        workspaceRoot: row.workspaceRoot,
+        createWorkspaceRootIfMissing: true,
+        defaultModelSelection: null,
+      });
+      if (result._tag === "Failure" && !readProject(ref)) {
+        return null;
+      }
+      await waitForProject(ref);
+    }
+    return ref;
+  }
+  async function toggleFiles(row: Application) {
+    if (filesFor === row.id) {
+      setFilesFor(null);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      if (await ensureWorkspace(row)) {
+        setFilesFor(row.id);
+      } else {
+        setError(gt("Failed to open project"));
+      }
+    } catch {
+      setError(gt("Failed to open project"));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function chat(row: Application, fresh = false) {
     setBusy(true);
     setError("");
     try {
+      setFilesFor(null);
       setCollapsed(false);
       if (!fresh && target) return;
       if (!fresh && conversations[0]) {
         await navigate({ to: "/threads/$threadId", params: { threadId: conversations[0].id } });
         return;
       }
-      const projectId = ProjectId.make(applicationProject(row.id));
-      const ref = projectRef(projectId);
-      if (!readProject(ref)) {
-        const result = await createProject({
-          projectId,
-          title: row.company + " · " + row.position,
-          workspaceRoot: row.workspaceRoot,
-          createWorkspaceRootIfMissing: true,
-          defaultModelSelection: null,
-        });
-        if (result._tag === "Failure" && !readProject(ref)) {
-          setError(gt("Could not open the assistant."));
-          return;
-        }
-        await waitForProject(ref);
+      const ref = await ensureWorkspace(row);
+      if (!ref) {
+        setError(gt("Could not open the assistant."));
+        return;
       }
       if (!(await openDraft(ref))) setError(gt("Could not open the assistant."));
     } catch {
@@ -351,7 +381,8 @@ export function ApplicationWorkspace({
     );
   const creating = editing?.revision === 0;
   const firstStep = creating && step === "position";
-  const showChat = target !== null && !collapsed && !editing;
+  const showFiles = active && filesFor === active.id && !editing;
+  const showChat = target !== null && !collapsed && !editing && !showFiles;
   return (
     <div
       className="flex h-dvh w-full min-w-0 flex-col overflow-hidden bg-background md:flex-row"
@@ -556,6 +587,9 @@ export function ApplicationWorkspace({
           ) : active ? (
             <ApplicationNavigation
               key={active.id}
+              filesOpen={!!showFiles}
+              filesAvailable={ready && !busy}
+              onToggleFiles={() => void toggleFiles(active)}
               company={active.company}
               position={active.position}
               error={error}
@@ -616,6 +650,17 @@ export function ApplicationWorkspace({
           )}
         </div>
       </main>
+      {showFiles && (
+        <Suspense fallback={<Spinner />}>
+          <ApplicationFiles
+            key={active.id}
+            cwd={active.workspaceRoot}
+            company={active.company}
+            mobile={isMobile}
+            onClose={() => setFilesFor(null)}
+          />
+        </Suspense>
+      )}
       {target && active && routeProject === applicationProject(active.id) && (
         <aside
           hidden={!showChat}
