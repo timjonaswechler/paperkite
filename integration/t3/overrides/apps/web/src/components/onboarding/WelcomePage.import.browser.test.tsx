@@ -12,6 +12,8 @@ import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
+import { page, userEvent } from "vite-plus/test/browser";
+import { getClientSettings, updateClientSettings } from "../../hooks/useSettings";
 import "~/index.css";
 import { act } from "../../../test/render";
 import { renderWithNetwork as render } from "../../../test/w02NetworkRender";
@@ -367,6 +369,22 @@ function setup() {
   localStorage.removeItem(selectionKey);
   return now;
 }
+
+it("saves the language before setup finishes", async () => {
+  using _now = setup();
+  await using _screen = await mountWelcome();
+  const previous = getClientSettings().language;
+  try {
+    const language = page.getByRole("combobox", { name: "Language" });
+    await userEvent.click(language);
+    await userEvent.click(page.getByRole("option", { name: "Deutsch" }));
+    await expect.element(language).toHaveTextContent("Deutsch");
+    expect(getClientSettings().language).toBe("de");
+    expect(state.completeOnboarding).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => updateClientSettings({ language: previous }));
+  }
+});
 
 it("rechecks connectivity after project creation and can retry its history without recreating the project", async () => {
   using _now = setup();

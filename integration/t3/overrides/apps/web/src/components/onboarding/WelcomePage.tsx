@@ -28,13 +28,25 @@ import {
 } from "@t3tools/contracts/single-server";
 import { Link, useBlocker } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, TerminalIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  GlobeIcon,
+  PlusIcon,
+  TerminalIcon,
+} from "lucide-react";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { usePersistServerProviderInstanceMutation } from "../../hooks/useSettings";
+import { persistGTLocale } from "../../i18n/runtime";
+import { LanguageSelect } from "../LanguageSelect";
+import {
+  useClientSettings,
+  usePersistServerProviderInstanceMutation,
+} from "../../hooks/useSettings";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { completeOnboarding } from "../../onboarding/firstRun";
@@ -114,6 +126,7 @@ export function WelcomePage({
 }) {
   const current = useServer();
   const gt = useGT();
+  const language = useClientSettings((settings) => settings.language);
   const label = current.label;
   const agentReady = useWelcomeAgents().readyCount > 0;
   // The CLI on PATH belongs to the primary computer.
@@ -242,7 +255,13 @@ export function WelcomePage({
         {isElectron ? <WorkspacePageHeader electron /> : null}
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 pt-12 pb-8 sm:pt-20">
-            <img src="/paperkite.svg" alt="" className="mb-4 size-12" />
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <img src="/paperkite.svg" alt="" className="size-12" />
+              <div className="flex items-center gap-2">
+                <GlobeIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                <LanguageSelect language={language} onChange={persistGTLocale} />
+              </div>
+            </div>
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">
               <T>Welcome to Paperkite</T>
             </h1>

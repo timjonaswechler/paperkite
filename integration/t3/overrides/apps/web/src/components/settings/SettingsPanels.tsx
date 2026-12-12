@@ -1,4 +1,3 @@
-import { nativeLanguageName, SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
 import {
   DEFAULT_UNIFIED_SETTINGS,
   type DiffLayout,
@@ -34,7 +33,7 @@ import {
   readThemePreference,
   useTheme,
 } from "../../hooks/useTheme";
-import { SUPPORTED_LOCALES } from "../../i18n/locales";
+import { LanguageSelect } from "../LanguageSelect";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { isMacPlatform } from "../../lib/utils";
 import { ensureLocalApi, readLocalApi } from "../../localApi";
@@ -476,9 +475,6 @@ export function GeneralSettingsPanel() {
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const languageValue = SUPPORTED_LOCALES.includes(settings.language)
-    ? settings.language
-    : SYSTEM_LANGUAGE;
   return (
     <SettingsPageContainer>
       <SettingsSection id="notifications" title={gt("Notifications")}>
@@ -740,32 +736,10 @@ export function GeneralSettingsPanel() {
             ) : null
           }
           control={
-            <Select
-              value={languageValue}
-              onValueChange={(value) => {
-                if (value) {
-                  updateSettings({ language: value });
-                }
-              }}
-            >
-              <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt("Language")}>
-                <SelectValue>
-                  {languageValue === SYSTEM_LANGUAGE
-                    ? m(TIMESTAMP_FORMAT_LABELS.locale)
-                    : nativeLanguageName(languageValue)}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                <SelectItem hideIndicator value={SYSTEM_LANGUAGE}>
-                  {m(TIMESTAMP_FORMAT_LABELS.locale)}
-                </SelectItem>
-                {SUPPORTED_LOCALES.map((locale) => (
-                  <SelectItem hideIndicator key={locale} value={locale}>
-                    {nativeLanguageName(locale)}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
+            <LanguageSelect
+              language={settings.language}
+              onChange={(language) => updateSettings({ language })}
+            />
           }
         />
         <SettingsRow

@@ -2,6 +2,11 @@
   "productLock": "integration/t3/product-lock.yaml",
   "additions": [
     {
+      "source": "integration/t3/overrides/apps/web/src/components/LanguageSelect.tsx",
+      "target": "apps/web/src/components/LanguageSelect.tsx",
+      "reason": "Share the interface language picker between first-run onboarding and general settings."
+    },
+    {
       "source": "apps/web/public",
       "target": "apps/web/paperkite-public",
       "reason": "Serve only Paperkite install metadata and icons in the web build."
