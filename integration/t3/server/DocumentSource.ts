@@ -1,5 +1,6 @@
 import type { Field, Mapping, Original } from "@paperkite/contracts/documents";
 import { editsFor, type Edit } from "@paperkite/core/Documents";
+import { decodeSignature, embedSignature, type Signature } from "./Signature.ts";
 import { splice, tex } from "./TexSource.ts";
 import { dependencies, ProjectQuestion } from "./TexDependencies.ts";
 import { texProject } from "./TexProject.ts";
@@ -72,17 +73,18 @@ function wordImages(xml: string, images: Set<string>) {
   parser.write(xml).close();
 }
 
-function replaceRuns(runs: Span[], edits: Edit[], odt: boolean) {
+function replaceRuns(runs: Span[], edits: Edit[], odt: boolean, draw: () => string) {
   const changes: Edit[] = [];
   let offset = 0;
   for (const run of runs) {
     const limit = offset + run.text.length;
+    // NUL cannot occur in XML or field text. Insert the drawing after escaping all user text.
     const local = edits
       .filter((e) => e.start < limit && e.end > offset)
       .map((e) => ({
         start: Math.max(0, e.start - offset),
         end: Math.min(run.text.length, e.end - offset),
-        value: e.start >= offset ? e.value : "",
+        value: e.start >= offset ? (e.signature ? "\0" : e.value) : "",
       }));
     if (local.length) {
       const escaped = splice(run.text, local)
@@ -92,7 +94,7 @@ function replaceRuns(runs: Span[], edits: Edit[], odt: boolean) {
       const value = odt
         ? odtWhitespace(escaped)
         : escaped.replace(/\r?\n/g, '</w:t><w:br/><w:t xml:space="preserve">');
-      changes.push({ start: run.start, end: run.end, value });
+      changes.push({ start: run.start, end: run.end, value: value.replaceAll("\0", draw) });
     }
     offset = limit;
   }
@@ -187,15 +189,27 @@ async function office(bytes: Buffer, format: "docx" | "odt") {
   return {
     segments,
     fonts: [...fonts].filter((name) => name.trim() && name.length <= 120).slice(0, 64),
-    render: (edits: Map<number, Edit[]>) => {
+    render: async (edits: Map<number, Edit[]>, image?: Signature) => {
+      const output = new JSZip();
+      output.files = { ...files.files };
+      let drawing = 0;
+      if (
+        image &&
+        names.has(odt ? "pictures/paperkite-signature.png" : "word/media/paperkite-signature.png")
+      )
+        throw new Error("Signature file already exists");
       for (const story of stories) {
         const changes: Edit[] = [];
-        for (const [index, list] of edits)
-          if (index >= story.start && index < story.end)
-            changes.push(...replaceRuns(paragraphs[index]!, list, odt));
-        files.file(story.name, splice(story.xml, changes), { createFolders: false });
+        let draw: ((index: number) => string) | undefined;
+        for (const [index, list] of edits) {
+          if (index < story.start || index >= story.end) continue;
+          if (!draw && image && list.some((edit) => edit.signature))
+            draw = await embedSignature(output, story.name, image);
+          changes.push(...replaceRuns(paragraphs[index]!, list, odt, () => draw!(++drawing)));
+        }
+        output.file(story.name, splice(story.xml, changes), { createFolders: false });
       }
-      return files.generateAsync({ type: "uint8array" });
+      return output.generateAsync({ type: "uint8array" });
     },
   };
 }
@@ -220,7 +234,7 @@ export async function readSource(original: Original, selected?: string | null) {
     fonts?: string[];
     segments: string[];
     mappings?: readonly Mapping[] | undefined;
-    render: (edits: Map<number, Edit[]>) => Promise<Uint8Array>;
+    render: (edits: Map<number, Edit[]>, image?: Signature) => Promise<Uint8Array>;
   } =
     original.format === "zip"
       ? await texProject(bytes, selected)
@@ -242,7 +256,14 @@ export async function readSource(original: Original, selected?: string | null) {
     files: source.files ?? [],
     fonts: source.fonts ?? [],
     mappings: source.mappings,
-    populate: (mappings: readonly Mapping[], fields: readonly Field[]) =>
-      source.render(editsFor(segments, mappings, fields)),
+    populate: async (mappings: readonly Mapping[], fields: readonly Field[]) => {
+      const edits = editsFor(segments, mappings, fields);
+      const signature = fields.find((f) => f.key === "signature");
+      if (signature && !signature.signature) throw new Error("Missing signature");
+      return source.render(
+        edits,
+        signature?.signature ? decodeSignature(signature.signature) : undefined,
+      );
+    },
   };
 }

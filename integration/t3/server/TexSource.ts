@@ -1,5 +1,18 @@
 import type { Edit } from "@paperkite/core/Documents";
 
+import JSZip from "jszip";
+import type { Signature } from "./Signature.ts";
+
+export function texEdit(edit: Edit) {
+  return edit.signature
+    ? "\\includegraphics[width=42mm,height=15mm,keepaspectratio]{paperkite-signature.png}"
+    : texLiteral(edit.value);
+}
+
+export function withGraphics(source: string) {
+  return source.replace(/\\begin\{document\}/, "\\usepackage{graphicx}\n\\begin{document}");
+}
+
 type Span = { start: number; end: number; text: string };
 export function splice(text: string, edits: Edit[]) {
   const parts: string[] = [];
@@ -63,7 +76,7 @@ export function tex(bytes: Uint8Array) {
   const segments = spans.map((s) => s.text);
   return {
     segments,
-    render: (edits: Map<number, Edit[]>) => {
+    render: async (edits: Map<number, Edit[]>, image?: Signature) => {
       const changes: Edit[] = [];
       for (const [index, list] of edits) {
         const offset = spans[index]!.start;
@@ -71,10 +84,15 @@ export function tex(bytes: Uint8Array) {
           changes.push({
             start: offset + edit.start,
             end: offset + edit.end,
-            value: texLiteral(edit.value),
+            value: texEdit(edit),
           });
       }
-      return Promise.resolve(new TextEncoder().encode(splice(source, changes)));
+      const body = splice(source, changes);
+      if (!image) return new TextEncoder().encode(body);
+      const zip = new JSZip();
+      zip.file("paperkite-main.tex", withGraphics(body));
+      zip.file("paperkite-signature.png", image.bytes);
+      return zip.generateAsync({ type: "uint8array" });
     },
   };
 }

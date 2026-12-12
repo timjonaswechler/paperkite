@@ -1,5 +1,6 @@
 import {
   sources,
+  addressParts,
   type Field,
   type FieldSource,
   type Mapping,
@@ -11,8 +12,18 @@ export function isList(key: string) {
   return key === "experience" || key === "education" || key === "skills";
 }
 
+export function canTailor(field: Field) {
+  return ["experience", "skills", "summary"].includes(field.key) || field.key.startsWith("text:");
+}
+
 export function isProfile(key: string) {
-  return !key.startsWith("text:") && key !== "company" && key !== "position" && key !== "contact";
+  return (
+    !key.startsWith("text:") &&
+    key !== "company" &&
+    key !== "position" &&
+    key !== "contact" &&
+    key !== "recipientAddress"
+  );
 }
 
 function fieldKey(mapping: Mapping) {
@@ -24,7 +35,12 @@ export function defaultFields(mappings: readonly Mapping[]) {
   for (const mapping of mappings) {
     const key = fieldKey(mapping);
     const previous = fields.get(key);
-    if (!previous) fields.set(key, { key, label: mapping.label, entries: [mapping.match] });
+    if (!previous)
+      fields.set(key, {
+        key,
+        label: mapping.label,
+        entries: [key === "signature" ? "" : mapping.match],
+      });
     else if (isList(key))
       fields.set(key, { ...previous, entries: [...previous.entries, mapping.match] });
   }
@@ -38,6 +54,7 @@ export function entryText(entry: string | ProfileEntry) {
 export function validProfile(fields: readonly ProfileField[]) {
   const identities = new Set<string>();
   for (const field of fields) {
+    if (field.structured !== undefined && field.key !== "address") return false;
     if (field.hidden || !sources.some((source) => source === field.key) || !isProfile(field.key))
       return false;
     for (const entry of field.entries) {
@@ -49,13 +66,37 @@ export function validProfile(fields: readonly ProfileField[]) {
   return validFields(fields.map((field) => ({ ...field, entries: field.entries.map(entryText) })));
 }
 
+export function structuredAddress(fields: readonly ProfileField[]) {
+  const value = (key: string) =>
+    entryText(fields.find((f) => f.key === key)?.entries[0] ?? "").trim();
+  return [
+    [value("street"), value("houseNumber")].filter(Boolean).join(" "),
+    value("addressExtra"),
+    [value("postalCode"), value("city")].filter(Boolean).join(" "),
+    value("country"),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function fromProfile(field: Field, profile: readonly ProfileField[]) {
+  const stored = profile.find((item) => item.key === field.key);
+  if (
+    field.key === "address" &&
+    (stored?.structured ||
+      (!stored && profile.some((f) => addressParts.some((key) => key === f.key))))
+  )
+    return { ...field, entries: [structuredAddress(profile)] };
+  if (!stored) return field;
+  if (field.key === "signature")
+    return stored.signature ? { ...field, signature: stored.signature } : field;
+  return { ...field, entries: stored.entries.map(entryText) };
+}
+
 // Keep job-specific example text until a real application is opened.
 // Only mapped, printable values belong in the check or its archived record.
 export function reviewFields(mappings: readonly Mapping[], profile: readonly ProfileField[]) {
-  return defaultFields(mappings).map((field) => {
-    const stored = profile.find((item) => item.key === field.key);
-    return stored ? { ...field, entries: stored.entries.map(entryText) } : field;
-  });
+  return defaultFields(mappings).map((field) => fromProfile(field, profile));
 }
 
 export function populate(
@@ -67,8 +108,7 @@ export function populate(
     const key = field.key;
     if (key === "company" || key === "position" || key === "contact")
       return { ...field, entries: [application[key]] };
-    const stored = profile.find((item) => item.key === key);
-    return stored && isProfile(key) ? { ...field, entries: stored.entries.map(entryText) } : field;
+    return isProfile(key) ? fromProfile(field, profile) : field;
   });
 }
 
@@ -99,6 +139,7 @@ export function validFields(fields: readonly Field[], expected?: readonly Field[
     (!expected || (expected.length === keys.size && expected.every((f) => keys.has(f.key)))) &&
     fields.every(
       (f) =>
+        (f.key === "signature" ? f.entries[0] === "" : f.signature === undefined) &&
         f.entries.length <= 60 &&
         (isList(f.key)
           ? !f.hidden || f.hidden.every((i) => i < f.entries.length)
@@ -114,7 +155,13 @@ export function visibleEntries(field: Field) {
     : field.entries;
 }
 
-export type Edit = { start: number; end: number; value: string; rows?: readonly string[] };
+export type Edit = {
+  start: number;
+  end: number;
+  value: string;
+  signature?: true;
+  rows?: readonly string[];
+};
 
 export function editsFor(
   segments: readonly string[],
@@ -144,6 +191,7 @@ export function editsFor(
     const list = edits.get(mapping.index) ?? [];
     list.push({
       start,
+      ...(key === "signature" ? { signature: true as const } : {}),
       end: start + mapping.match.length,
       value,
       ...(rows && rows.length > 1 ? { rows } : {}),
@@ -161,6 +209,26 @@ export function suggestions(segments: readonly string[]) {
     email: "email",
     telefon: "phone",
     adresse: "address",
+    address: "address",
+    straße: "street",
+    strasse: "street",
+    street: "street",
+    hausnummer: "houseNumber",
+    housenumber: "houseNumber",
+    zusatz: "addressExtra",
+    adresszusatz: "addressExtra",
+    addressextra: "addressExtra",
+    plz: "postalCode",
+    postalcode: "postalCode",
+    ort: "city",
+    city: "city",
+    land: "country",
+    country: "country",
+    empfängeradresse: "recipientAddress",
+    empfängeranschrift: "recipientAddress",
+    recipientaddress: "recipientAddress",
+    unterschrift: "signature",
+    signature: "signature",
     profil: "summary",
     berufserfahrung: "experience",
     ausbildung: "education",
@@ -180,7 +248,7 @@ export function suggestions(segments: readonly string[]) {
     )) {
       if (!match[1] && emailCount !== 1) continue;
       const label = match[1]?.trim() || "E-Mail";
-      const key = label.toLowerCase().replaceAll("-", "");
+      const key = label.toLowerCase().replace(/[-_ ]/g, "");
       const source = Object.hasOwn(hints, key) ? hints[key]! : "text";
       const mapping = { index, match: match[0], label, source };
       if (checkMappings(segments, [mapping])) mappings.push(mapping);

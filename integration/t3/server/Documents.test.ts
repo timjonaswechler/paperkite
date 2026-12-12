@@ -1,7 +1,13 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import type { Mapping, Original } from "@paperkite/contracts/documents";
-import { checkMappings, defaultFields, suggestions } from "@paperkite/core/Documents";
+import {
+  checkMappings,
+  defaultFields,
+  suggestions,
+  populate,
+  validProfile,
+} from "@paperkite/core/Documents";
 import {
   createDocuments,
   createImports,
@@ -13,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import JSZip from "jszip";
+import { PNG } from "pngjs";
 import { createApplications, saveApplication } from "./Applications.ts";
 import { readSource } from "./DocumentSource.ts";
 import * as Documents from "./Documents.ts";
@@ -531,4 +538,198 @@ it.effect.each(["docx", "odt", "tex", "zip"] as const)(
       ),
     );
   },
+);
+
+it("keeps the original address, formats DACH fields and never fills the recipient from the profile", () => {
+  const values = (key: string, value: string) => ({ key, label: key, entries: [value] });
+  const defaults = defaultFields(suggestions(["{{Adresse}}", "{{PLZ}}", "{{Empfängeranschrift}}"]));
+  const address = values("address", "c/o Studio\n  Nord 3\n04103 Leipzig\n");
+  const application = { company: "Studio", position: "Design", contact: "Alex" };
+  for (const [code, city, country] of [
+    ["01067", "Dresden", "Deutschland"],
+    ["1010", "Wien", "Österreich"],
+    ["8001", "Zürich", "Schweiz"],
+  ] as const) {
+    const parts = [
+      values("street", "Beispielweg"),
+      values("houseNumber", "3a"),
+      values("addressExtra", "c/o Studio"),
+      values("postalCode", code),
+      values("city", city),
+      values("country", country),
+    ];
+    expect(populate(defaults, [address, ...parts], application)[0]?.entries).toEqual(
+      address.entries,
+    );
+    expect(
+      populate(defaults, [{ ...address, structured: true }, ...parts], application).map(
+        (f) => f.entries[0],
+      ),
+    ).toEqual([
+      "Beispielweg 3a\nc/o Studio\n" + code + " " + city + "\n" + country,
+      code,
+      "{{Empfängeranschrift}}",
+    ]);
+  }
+  expect(validProfile([values("recipientAddress", "Separate")])).toBe(false);
+});
+
+function sampleInk(tone = 0) {
+  const png = new PNG({ width: 80, height: 20 });
+  png.data.fill(tone);
+  for (let x = 0; x < 80; x++) png.data[4 * ((x % 20) * 80 + x) + 3] = 255;
+  return PNG.sync.write(png).toString("base64");
+}
+
+it.each(["docx", "odt", "tex", "zip"] as const)(
+  "inserts an image only for an assigned %s signature and never rewrites the original",
+  async (format) => {
+    const original = await example(format);
+    const source = await readSource(original);
+    const signature = sampleInk();
+    const mappings = [{ ...mapping, source: "signature" as const }];
+    const fields = defaultFields(mappings);
+    await expect(source.populate(mappings, fields)).rejects.toThrow("Missing signature");
+    const filled = await JSZip.loadAsync(
+      await source.populate(mappings, [{ ...fields[0]!, signature }]),
+    );
+    const [image] = filled.file(/paperkite-signature\.png$/);
+    expect(await image?.async("base64")).toBe(signature);
+    if (format === "odt") {
+      expect(await filled.file("META-INF/manifest.xml")!.async("string")).toContain(
+        "Pictures/paperkite-signature.png",
+      );
+      expect(await filled.file("content.xml")!.async("string")).toContain(
+        'text:anchor-type="as-char"',
+      );
+    } else if (format === "docx") {
+      expect(await filled.file("word/_rels/document.xml.rels")!.async("string")).toContain(
+        'Target="media/paperkite-signature.png"',
+      );
+      expect(await filled.file("word/document.xml")!.async("string")).toContain(
+        'cx="1512000" cy="378000"',
+      );
+    } else
+      expect(await filled.file("paperkite-main.tex")!.async("string")).toContain(
+        "width=42mm,height=15mm,keepaspectratio",
+      );
+    const clean = await source.populate([mapping], [name]);
+    if (format === "tex") expect(new TextDecoder().decode(clean)).toContain(mapping.match);
+    else expect((await JSZip.loadAsync(clean)).file(/paperkite-signature/)).toHaveLength(0);
+    expect((await readSource(original)).segments).toEqual([mapping.match]);
+  },
+);
+
+it.effect(
+  "retains a missing-signature draft, pins the checked sample and never silently re-signs a saved CV",
+  () =>
+    Effect.gen(function* () {
+      yield* createApplications;
+      yield* createDocuments;
+      yield* createImports;
+      yield* createTemplateVersions;
+      const { execute } = yield* Documents.Documents;
+      const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+      const next = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+      const target = { applicationId: id, kind: "cv" } as const;
+      yield* saveApplication({
+        id,
+        revision: 0,
+        company: "Example",
+        position: "Test",
+        contact: "",
+        posting: "",
+        deadline: "",
+        notes: "",
+        status: "draft",
+      });
+      const signature = {
+        key: "signature",
+        label: "Unterschrift",
+        entries: [""],
+        signature: sampleInk(),
+      };
+      const draft = {
+        name: "CV",
+        reviewing: true,
+        mappings: suggestions(["{{Unterschrift}}"]),
+        profile: { revision: 0, fields: [name] },
+      };
+      const original = tex("{{Unterschrift}}");
+      const error = { type: "error", reason: "signature" };
+      expect(
+        (yield* execute({ action: "beginImport", id, original, kind: target.kind, name: "CV" }))
+          .type,
+      ).toBe("session");
+      yield* execute({ action: "editImport", id, revision: 1, draft });
+      expect(yield* execute({ action: "checkImport", id, revision: 2 })).toEqual(error);
+      expect(yield* execute({ action: "resumeImport", id })).toMatchObject({
+        draft,
+        revision: 2,
+        proof: null,
+      });
+      for (const bad of ["invalid", sampleInk(255), signature.signature.slice(0, -8)]) {
+        expect(
+          yield* execute({
+            action: "profile",
+            profile: { revision: 0, fields: [{ ...signature, signature: bad }] },
+          }),
+        ).toEqual(error);
+      }
+      const fields = [signature];
+      yield* execute({
+        action: "editImport",
+        id,
+        revision: 2,
+        draft: { ...draft, profile: { revision: 0, fields } },
+      });
+      expect((yield* execute({ action: "checkImport", id, revision: 3 })).type).toBe("pdf");
+      expect((yield* execute({ action: "approveImport", id, revision: 4 })).type).toBe("approved");
+      const document = { templateId: id, revision: 0, fields };
+      expect((yield* execute({ action: "save", ...target, document })).type).toBe("saved");
+      const replacement = { ...signature, signature: sampleInk(88) };
+      expect(
+        (yield* execute({ action: "profile", profile: { revision: 1, fields: [replacement] } }))
+          .type,
+      ).toBe("saved");
+      const open = { action: "open", ...target, templateId: id } as const;
+      expect(yield* execute(open)).toEqual({ type: "fields", fields: [replacement] });
+      expect(yield* execute({ action: "reviseTemplate", id: next, baseId: id })).toMatchObject({
+        baseHasSignature: true,
+      });
+      yield* execute({ action: "checkImport", id: next, revision: 1 });
+      yield* execute({ action: "approveImport", id: next, revision: 2, comparedWith: id });
+      expect(yield* execute({ action: "template", id: next })).toMatchObject({ fields });
+      yield* execute({ action: "profile", profile: { revision: 2, fields: [] } });
+      expect(yield* execute({ action: "library", ...target })).toMatchObject({
+        library: { document: { fields }, profile: { fields: [] } },
+      });
+      expect((yield* execute({ action: "pdf", ...target, revision: 1 })).type).toBe("pdf");
+      const empty = yield* execute(open);
+      if (empty.type !== "fields") throw new Error("Missing draft");
+      expect(
+        yield* execute({
+          action: "save",
+          ...target,
+          document: { ...document, revision: 1, fields: empty.fields },
+        }),
+      ).toEqual(error);
+      expect(
+        (yield* execute({
+          action: "save",
+          ...target,
+          document: { ...document, revision: 1, fields: [replacement] },
+        })).type,
+      ).toBe("saved");
+      expect(yield* execute({ action: "original", id })).toEqual({ type: "original", original });
+    }).pipe(
+      Effect.provide(
+        Documents.layerWithRenderer((_image, format) =>
+          format === "zip" ? Effect.succeed("proof") : Effect.fail("renderer" as const),
+        ).pipe(
+          Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
+          Layer.provide(NodeServices.layer),
+        ),
+      ),
+    ),
 );

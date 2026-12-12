@@ -39,9 +39,28 @@ Wähle **Profil speichern**, damit der nächste KI-Auftrag deine Änderungen ber
 
 Wenn du das Profil mit ungespeicherten Änderungen verlässt, fragt Paperkite nach. **Weiter bearbeiten** behält deine Eingaben im Formular. Mit **Änderungen verwerfen** verlässt du es und der zuletzt gespeicherte Stand bleibt erhalten. Beim Neuladen oder Schließen des Tabs kann dein Browser eine eigene Warnung anzeigen.
 
+## Eigene Anschrift und Empfängeranschrift
+
+Unter **Einstellungen → Mein Profil → Persönliche Daten** kannst du deine Anschrift in Einzelfeldern oder als Freitext pflegen. Bei den Einzelfeldern stehen Straße und Hausnummer in einer Zeile, darunter der optionale Zusatz, PLZ und Ort sowie das Land. Die Vorschau lässt leere Zeilen aus. Führende Nullen bleiben erhalten.
+
+Eine vorhandene mehrzeilige Adresse öffnet sich als Freitext. Beim Umschalten bleiben beide Eingaben erhalten. Für **Eigene Anschrift** zählt die ausgewählte Darstellung. Du kannst einer Vorlage auch einzelne Werte zuordnen, etwa `{{Straße}}`, `{{Hausnummer}}`, `{{Adresszusatz}}`, `{{PLZ}}`, `{{Ort}}` und `{{Land}}`. Diese stammen immer aus den Einzelfeldern. Paperkite zerlegt Freitext nicht automatisch.
+
+Ordne die Adresse des Unternehmens **Empfängeranschrift** zu und bearbeite sie in der jeweiligen Bewerbung. Sie ist vom Profil unabhängig.
+
+## Unterschrift einrichten und übernehmen
+
+Öffne **Unterschrift** bei der Einrichtung oder unter **Einstellungen → Mein Profil**. Auch aus **Lebenslauf** und **Anschreiben** erreichst du dasselbe Profil.
+
+1. Wähle **Unterschrift hinzufügen**. Zeichne mit der Maus, einem Finger oder einem Stift. Alternativ kannst du ein PNG oder JPEG bis 5 MiB und 16 Megapixel hochladen. Verwende gut sichtbare Schrift auf hellem oder transparentem Hintergrund.
+2. Prüfe die Vorschau, wähle **Unterschrift übernehmen** und speichere dein Profil. Hier kannst du die Grafik später ersetzen oder entfernen. Alle mit Serverzugang können sie sehen und verwenden.
+3. Verwende in der Vorlage `{{Unterschrift}}` oder ordne beim Import die gewünschte Textstelle der Quelle **Unterschrift** zu. Ohne Zuordnung bleibt die Vorlage unverändert. Die Grafik wird proportional in einen Bereich von höchstens 42 × 15 mm eingepasst. Prüfe Position und Seitenumbruch in der PDF. Bei Lebensläufen mit LaTeX-Profiltabellen bestimmt der vorhandene Signaturbefehl die Größe und Position.
+4. Fehlt die erforderliche Grafik, ergänze sie im Import oder öffne **Unterschrift hinzufügen** in der Bewerbung. Dein Entwurf bleibt währenddessen erhalten. Wähle in der Bewerbung **Unterschrift aus Profil übernehmen** und **Änderungen speichern**, um die neue Grafik ohne erneutes Befüllen der anderen Felder zu verwenden.
+
+Die Unterschrift ist eine sichtbare Grafik. Gespeicherte Bewerbungen und Prüf-PDFs behalten ihre eigene Kopie, auch wenn du die Unterschrift im Profil entfernst. Beim Vorlagenvergleich bleibt die bisherige Beispielgrafik erhalten. Fügst du erstmals ein Unterschriftsfeld hinzu, kannst du dafür eine Beispielunterschrift auswählen.
+
 ## Was erhält die KI?
 
-Wenn du im Bewerbungschat eine Nachricht sendest oder **Mit Codex anpassen** wählst, erhält die KI die Angaben zur Stelle und den gespeicherten beruflichen Hintergrund. Dazu gehören das Kurzprofil, alle Stationen und Kenntnisse mit ihren Notizen sowie der gespeicherte Lebenslauf dieser Bewerbung einschließlich ausgeblendeter Einträge und Freitexte. Die persönlichen Kontaktfelder des Profils bleiben außen vor. Achte deshalb auch bei Freitexten darauf, was du teilen möchtest.
+Wenn du im Bewerbungschat eine Nachricht sendest oder **Mit Codex anpassen** wählst, erhält die KI die Angaben zur Stelle und den gespeicherten beruflichen Hintergrund. Dazu gehören das Kurzprofil, alle Stationen und Kenntnisse mit ihren Notizen sowie der gespeicherte Lebenslauf dieser Bewerbung einschließlich ausgeblendeter Einträge und Freitexte. Persönliche Kontaktfelder, zugeordnete Anschriften und die Unterschriftsgrafik bleiben außen vor. Die ausdrücklich gestartete Feldanalyse erhält den ausgelesenen Vorlagentext, einschließlich darin enthaltener Adressen. Achte deshalb auch bei Freitexten darauf, was du teilen möchtest.
 
 Allgemeine Chats erhalten diese Angaben nicht automatisch. Das Speichern allein startet keine KI-Anfrage. Kann Paperkite den Hintergrund nicht laden oder überschreitet der Auftrag die Eingabegrenze, erscheint eine Fehlermeldung. Die Notizen werden nicht in die Vorlage oder das PDF eingefügt.
 
@@ -75,4 +94,4 @@ Wähle vor dem Wechsel der Bewerbung oder des Reiters **Änderungen speichern**.
 
 Die Vorschau aktualisiert sich nach Eingabepausen. **PDF erstellen** verwendet die gespeicherte Fassung. Über **PDF herunterladen** erhältst du die Datei. Änderungen an Feldern und PDF-Erzeugung funktionieren ohne KI.
 
-Die Gestaltung kommt aus der Originaldatei. Prüfe insbesondere Seitenumbrüche, Schriften und Listen. Bei Lebensläufen mit Profiltabellen erhalten zusätzliche Stationen eigene Layoutblöcke. Bei anderen Vorlagen werden weitere Listeneinträge am letzten zugeordneten Platz mit Zeilenumbrüchen ergänzt. Freie Layoutbearbeitung, der Austausch von Bildern, alte DOC-Dateien und Office-Makros werden nicht unterstützt. Fehlende Schriftarten oder Pakete können die Darstellung verändern oder die PDF-Erzeugung verhindern.
+Die Gestaltung kommt aus der Originaldatei. Prüfe insbesondere Seitenumbrüche, Schriften und Listen. Bei Lebensläufen mit Profiltabellen erhalten zusätzliche Stationen eigene Layoutblöcke. Bei anderen Vorlagen werden weitere Listeneinträge am letzten zugeordneten Platz mit Zeilenumbrüchen ergänzt. Freie Layoutbearbeitung, der Austausch beliebiger Bilder, alte DOC-Dateien und Office-Makros werden nicht unterstützt. Fehlende Schriftarten oder Pakete können die Darstellung verändern oder die PDF-Erzeugung verhindern.

@@ -24,9 +24,18 @@ it.effect(
         note: "Projekt Übersee\nTeam 5",
       };
       const experience = { key: "experience", label: "Roles", entries: [entry] };
+      const privateFields = [
+        { key: "street", label: "Street", entries: ["Private Lane"] },
+        { key: "recipientAddress", label: "Recipient", entries: ["Private Office"] },
+        { key: "signature", label: "Signature", entries: [""], signature: "private-pixels" },
+      ];
       const profile = {
         revision: 0,
-        fields: [experience, { key: "email", label: "Mail", entries: ["private@example.org"] }],
+        fields: [
+          experience,
+          ...privateFields.filter((f) => f.key !== "recipientAddress"),
+          { key: "email", label: "Mail", entries: ["private@example.org"] },
+        ],
       };
       yield* store.saveProfile(profile);
       const application = { company: "A", position: "Role", posting: "Open-54" };
@@ -43,16 +52,17 @@ it.effect(
         action: "tailor",
         applicationId: entry.id,
         kind: "cover",
-        fields: [draft, hidden],
+        fields: [draft, hidden, ...privateFields],
       } as const;
       for (const kind of ["cv", "cover"] as const) {
         const proposed = yield* tailorDocument({ ...request, kind }, application);
-        expect(proposed).toEqual([{ ...draft, entries: ["Suggestion"] }, hidden]);
+        expect(proposed).toEqual([{ ...draft, entries: ["Suggestion"] }, hidden, ...privateFields]);
         const prompt = model.mock.calls.at(-1)?.[0];
         expect(prompt).toContain("Open-54");
         expect(prompt).toContain("Projekt Übersee");
         expect(prompt).toContain("Team 5");
         expect(prompt).not.toContain("private@example.org");
+        expect(prompt).not.toMatch(/Private Lane|Private Office|private-pixels/);
       }
       expect((yield* store.readProfile()).fields).toEqual(profile.fields);
       yield* store.saveProfile({

@@ -10,6 +10,7 @@ import {
   ChevronRightIcon,
   GraduationCapIcon,
   ListChecksIcon,
+  PenLineIcon,
   PlusIcon,
   Trash2Icon,
   UserRoundIcon,
@@ -43,23 +44,25 @@ import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { randomUUID } from "../../lib/utils";
+import { ApplicantAddress, isAddress } from "./ApplicantAddress";
+import { SignatureInput } from "./SignatureInput";
 import { useDocumentActions, useFieldLabels } from "./Controls";
 
 export const profileSections = [
   { key: "personal", icon: UserRoundIcon },
+  { key: "signature", icon: PenLineIcon },
   { key: "experience", icon: BriefcaseBusinessIcon },
   { key: "education", icon: GraduationCapIcon },
   { key: "skills", icon: ListChecksIcon },
 ] as const;
 type Section = (typeof profileSections)[number]["key"];
-type ListKey = Exclude<Section, "personal">;
+type ListKey = Exclude<Section, "personal" | "signature">;
 const personal = {
   name: "name",
   firstName: "given-name",
   lastName: "family-name",
   email: "email",
   phone: "tel",
-  address: "street-address",
   summary: "off",
 } as const;
 type PersonalKey = keyof typeof personal;
@@ -67,7 +70,9 @@ type PersonalKey = keyof typeof personal;
 function PersonalDetails({
   fields,
   onChange,
+  setFields,
 }: {
+  setFields: (fields: readonly ProfileField[]) => void;
   fields: readonly ProfileField[];
   onChange: (key: PersonalKey, entries: readonly string[]) => void;
 }) {
@@ -86,8 +91,8 @@ function PersonalDetails({
     return (
       <div className="grid min-w-0 gap-1.5">
         <Label htmlFor={props.id}>{labels[key]}</Label>
-        {key === "summary" || key === "address" ? (
-          <Textarea rows={key === "summary" ? 3 : 2} {...props} />
+        {key === "summary" ? (
+          <Textarea rows={3} {...props} />
         ) : (
           <Input
             inputMode={key === "phone" ? "tel" : key === "email" ? "email" : "text"}
@@ -122,7 +127,7 @@ function PersonalDetails({
           {input("email")}
           {input("phone")}
         </div>
-        {input("address")}
+        <ApplicantAddress fields={fields} labels={labels} onChange={setFields} />
       </div>
       <div className="p-4">{input("summary")}</div>
     </SettingsGroup>
@@ -358,6 +363,9 @@ export function useProfileForm(profile: Library["profile"]) {
   // An absent field can still inherit a template value. Keep explicit clears of saved fields.
   const pending = fields.filter(
     (field) =>
+      field.signature ||
+      field.structured ||
+      (field.key === "address" && fields.some((f) => f.key !== "address" && isAddress(f.key))) ||
       profile.fields.some((old) => old.key === field.key) ||
       field.entries.some(
         (value) => entryText(value).trim() || (typeof value !== "string" && value.note.trim()),
@@ -375,7 +383,19 @@ export function useProfileForm(profile: Library["profile"]) {
     setError("");
   };
   const leave = useProfileLeave(dirty, busy, discard);
-  return { labels, fields, entries, change, error, busy, dirty, save, discard, ...leave };
+  return {
+    labels,
+    fields,
+    setFields,
+    entries,
+    change,
+    error,
+    busy,
+    dirty,
+    save,
+    discard,
+    ...leave,
+  };
 }
 
 export function ProfileFields({
@@ -385,11 +405,34 @@ export function ProfileFields({
   section: Section;
   form: ReturnType<typeof useProfileForm>;
 }) {
+  const gt = useGT();
   const { busy, labels, fields, change, entries } = form;
   return (
     <fieldset disabled={busy} className="min-w-0" aria-label={labels[section]}>
       {section === "personal" ? (
-        <PersonalDetails fields={fields} onChange={change} />
+        <PersonalDetails fields={fields} onChange={change} setFields={form.setFields} />
+      ) : section === "signature" ? (
+        <SettingsGroup>
+          <div className="grid gap-2 p-4">
+            <SignatureInput
+              value={fields.find((f) => f.key === "signature")?.signature}
+              onChange={(signature) => {
+                const rest = fields.filter((f) => f.key !== "signature");
+                form.setFields(
+                  signature
+                    ? [
+                        ...rest,
+                        { key: "signature", label: labels.signature, entries: [""], signature },
+                      ]
+                    : rest,
+                );
+              }}
+            />
+            <p className="text-xs text-muted-foreground">
+              {gt("Only used in signature fields. Saved documents keep their own copy.")}
+            </p>
+          </div>
+        </SettingsGroup>
       ) : (
         <ProfileEntries
           section={section}
@@ -405,13 +448,15 @@ export function ProfileEditor({
   profile,
   onSave,
   onClose,
+  initialSection = "personal",
 }: {
+  initialSection?: Section;
   profile: Library["profile"];
   onSave: (fields: readonly ProfileField[]) => void;
   onClose: () => void;
 }) {
   const gt = useGT();
-  const [section, setSection] = useState<Section>("personal");
+  const [section, setSection] = useState<Section>(initialSection);
   const form = useProfileForm(profile);
   const { labels, entries, dirty, busy, error } = form;
   const save = async () => {
@@ -435,7 +480,7 @@ export function ProfileEditor({
             <nav aria-label={gt("My profile")} className="hidden md:block">
               <SidebarMenu>
                 {profileSections.map(({ key, icon: Icon }) => {
-                  const count = entries(key).length;
+                  const count = key === "signature" ? 0 : entries(key).length;
                   return (
                     <SidebarMenuItem key={key}>
                       <SidebarMenuButton

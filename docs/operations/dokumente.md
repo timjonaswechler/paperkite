@@ -10,7 +10,7 @@ Für die Einrichtung ein minimales Distributionsabbild ohne Zugangsdaten, Anwend
 
 - `/bin/sh`, `cat`, `sed`, `grep`, `head` und die Laufzeitbibliotheken der Programme
 - LibreOffice Writer einschließlich Registry und `/usr/lib/libreoffice/program/soffice`
-- pdfLaTeX mit vorbereiteten Formatdateien, Schriftzuordnungen und Sprachpaketen
+- pdfLaTeX mit vorbereiteten Formatdateien, Schriftzuordnungen und Sprachpaketen. Für Unterschriften in LaTeX-Dateien werden auch `graphicx` und `unzip` benötigt.
 - Für LaTeX-Projekte im ZIP zusätzlich `unzip`, XeLaTeX mit vorbereitetem Format und `xdvipdfmx`. Für das unterstützte CV-Layout werden Source Sans 3 und Latin Modern benötigt.
 - Poppler mit `pdftocairo`, Fontconfig mit `fc-list` und passenden Schriften
 
@@ -19,6 +19,8 @@ Auf Beast wurden dafür Ubuntu-Pakete in einem eigenen Verzeichnis entpackt, dar
 ## Betrieb
 
 Das Abbild wird für jeden Aufruf schreibgeschützt eingehängt. Ein befristetes Arbeitsverzeichnis im Speicher nimmt Eingabe, Hilfsdateien und Ausgabe auf. Das Dokument wird über Standardeingabe übertragen. Der Prozess erhält keine Benutzerumgebung, Provider-Home-Verzeichnisse oder Netzwerkverbindung. Shell-Escape ist in beiden pdfLaTeX-Durchläufen deaktiviert. Poppler erzeugt aus den gerenderten Seiten ein neues PDF. Der Browser zeigt es über die integrierte PDF-Ansicht an.
+
+Der Browser schneidet die Unterschrift zu und überträgt ein PNG mit maximal 720 × 240 Pixeln und 256 KiB. Der Server prüft das Bild vor der Übernahme. Gespeicherte Profil-, Entwurfs-, Bewerbungs- und Vorlagenstände können eigene Kopien enthalten. Diese bei Sicherung und Zugriff wie die Originaldokumente behandeln. Für einzelne TEX-Dateien mit Unterschriftsfeld übergibt Paperkite dem isolierten Renderer eine temporäre Projektkopie mit der Grafik.
 
 LibreOffice Writer verarbeitet DOCX und ODT direkt. Beide Formate benötigen eine funktionierende Writer-Installation im Renderer. Eine Konvertierung zwischen den Formaten entfällt.
 

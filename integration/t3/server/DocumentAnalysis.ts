@@ -1,5 +1,5 @@
 import { Fields, Mappings, sources, type DocumentRequest } from "@paperkite/contracts/documents";
-import { checkMappings, validFields, visibleEntries } from "@paperkite/core/Documents";
+import { canTailor, checkMappings, validFields, visibleEntries } from "@paperkite/core/Documents";
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -43,13 +43,14 @@ export const analyzeDocument = Effect.fn("DocumentAnalysis.analyze")(function* (
           index: { type: "integer" },
           match: string,
           label: string,
-          source: { type: "string", enum: sources },
+          source: { type: "string", enum: sources.filter((source) => source !== "signature") },
         }),
       },
     }),
   );
   const { mappings } = yield* decodeMappings(result);
-  if (!checkMappings(segments, mappings)) return yield* Effect.fail("agent" as const);
+  if (mappings.some((m) => m.source === "signature") || !checkMappings(segments, mappings))
+    return yield* Effect.fail("agent" as const);
   return mappings;
 });
 
@@ -58,7 +59,7 @@ export const tailorDocument = Effect.fn("DocumentAnalysis.tailor")(function* (
   application: { company: string; position: string; posting: string },
 ) {
   const fields = request.fields
-    .filter((f) => ["experience", "skills", "summary"].includes(f.key) || f.key.startsWith("text:"))
+    .filter(canTailor)
     .map((field) => ({ key: field.key, label: field.label, entries: visibleEntries(field) }));
   if (!fields.length || !validFields(request.fields)) return yield* Effect.fail("invalid" as const);
   const prompt = [

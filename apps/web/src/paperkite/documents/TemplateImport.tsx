@@ -4,13 +4,14 @@ import type {
   ImportDraft,
   ImportSession,
   ImportSummary,
+  Library,
   Mapping,
   Template,
 } from "@paperkite/contracts/documents";
 import { checkMappings, defaultFields, isProfile } from "@paperkite/core/Documents";
 import { Base64 } from "effect/encoding";
 import { useGT } from "gt-react";
-import { FileUp, History, Plus, ScanText, X } from "lucide-react";
+import { FileUp, PenLine, History, Plus, ScanText, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import {
@@ -29,6 +30,9 @@ import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
 import { randomUUID } from "../../lib/utils";
 import { FieldsForm, Pdf, SourceSelect, useDocumentActions, useFieldLabels } from "./Controls";
+import { isAddress } from "./ApplicantAddress";
+import { ProfileEditor } from "./ProfileEditor";
+import { SignatureInput } from "./SignatureInput";
 import { TemplateVersions, VersionReview, useVersionLabel } from "./TemplateVersions";
 
 type DraftMapping = Mapping & { uid: string };
@@ -228,14 +232,14 @@ function TemplateEditor({
   const blocked = busy || reading || status === "saving";
   const stale = draft.profile !== null && data.profile.revision !== draft.profile.revision;
   const valid = checkMappings(data.segments, mappings);
-  const update = (patch: Partial<ImportDraft>) => {
-    const value = { ...draft, ...patch };
+  const writeDraft = (value: ImportDraft) => {
     setError("");
     setCompared(false);
     setProof(null);
     setDraft(value);
     void writer.write(value);
   };
+  const update = (patch: Partial<ImportDraft>) => writeDraft({ ...draft, ...patch });
   const assign = (items: readonly DraftMapping[]) => {
     setMappings(items);
     update({
@@ -254,7 +258,12 @@ function TemplateEditor({
         revision: previous.revision,
         fields: [
           ...previous.fields,
-          ...imported.filter((f) => !previous.fields.some((old) => old.key === f.key)),
+          ...imported.filter(
+            (f) =>
+              !previous.fields.some(
+                (old) => old.key === f.key || (f.key === "address" && isAddress(old.key)),
+              ),
+          ),
         ],
       },
     });
@@ -293,6 +302,14 @@ function TemplateEditor({
     (unresolved ? !!missing.length : preview === null || !!missing.length || !!error);
   const pdf = proof ?? preview;
   const review = draft.reviewing && draft.profile;
+  const needsSignature = mappings.some((m) => m.source === "signature");
+  const sampleRequired = data.baseId && needsSignature && !data.baseHasSignature;
+  const profileSignature = data.profile.fields.find((f) => f.key === "signature")?.signature;
+  const missingSignature = sampleRequired
+    ? !draft.signature
+    : !!review &&
+      needsSignature &&
+      !review.fields.some((f) => f.key === "signature" && f.signature);
   const reload = () => void execute({ action: "resumeImport", id: data.id });
   return (
     <>
@@ -434,6 +451,7 @@ function TemplateEditor({
               <fieldset disabled={busy || reading || stale} className="grid min-w-0 gap-4 text-sm">
                 {review ? (
                   <FieldsForm
+                    needsSignature={needsSignature}
                     fields={review.fields}
                     onChange={(fields) => update({ profile: { ...review, fields } })}
                     profile
@@ -465,6 +483,28 @@ function TemplateEditor({
                         )}
                       </p>
                     </div>
+                    {sampleRequired && (
+                      <div className="grid gap-2">
+                        <h3 className="font-medium">{gt("Sample signature")}</h3>
+                        <SignatureInput
+                          value={draft.signature}
+                          required
+                          onChange={(signature) => {
+                            const { signature: _previous, ...rest } = draft;
+                            writeDraft(signature ? { ...rest, signature } : rest);
+                          }}
+                        />
+                        {profileSignature && profileSignature !== draft.signature && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => update({ signature: profileSignature })}
+                          >
+                            {gt("Use profile signature")}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                     <FieldAssignments
                       key={analyzed}
                       segments={data.segments}
@@ -574,6 +614,7 @@ function TemplateEditor({
                   status === "failed" ||
                   stale ||
                   (!!data.baseId && !!proof && !compared) ||
+                  missingSignature ||
                   !draft.name.trim() ||
                   !mappings.length ||
                   !valid
@@ -806,6 +847,37 @@ export function TemplateImport({
   );
 }
 
+function SetupSignature() {
+  const gt = useGT();
+  const { run, busy, error } = useDocumentActions();
+  const [profile, setProfile] = useState<Library["profile"] | null>(null);
+  const open = async () => {
+    const result = await run({ action: "library", kind: "cv", applicationId: null });
+    if (result.type === "library") setProfile(result.library.profile);
+  };
+  return (
+    <>
+      <Button variant="outline" disabled={busy} onClick={() => void open()}>
+        {busy ? <Spinner /> : <PenLine />}
+        {gt("Signature")}
+      </Button>
+      {profile && (
+        <ProfileEditor
+          profile={profile}
+          initialSection="signature"
+          onClose={() => setProfile(null)}
+          onSave={() => setProfile(null)}
+        />
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function DocumentSetup({ onSaved }: { onSaved?: (template: Template) => void } = {}) {
   const gt = useGT();
   return (
@@ -823,6 +895,7 @@ export function DocumentSetup({ onSaved }: { onSaved?: (template: Template) => v
       <div className="flex flex-wrap gap-2">
         <TemplateImport kind="cv" onSaved={onSaved} />
         <TemplateImport kind="cover" onSaved={onSaved} />
+        {!onSaved && <SetupSignature />}
       </div>
     </section>
   );

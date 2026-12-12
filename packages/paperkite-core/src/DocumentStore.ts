@@ -219,9 +219,15 @@ export const makeStore = Effect.gen(function* () {
     if (!removed.length) return yield* conflict;
   });
   const checkFields = Effect.fn("Documents.checkFields")(function* ({ baseId, draft }: Pending) {
-    return reviewFields(
+    const fields = reviewFields(
       draft.mappings,
       baseId ? yield* examples(baseId) : (draft.profile?.fields ?? []),
+    );
+    // A newly added slot has no archived sample yet. Never reread a mutable profile at approval.
+    return fields.map((field) =>
+      baseId && field.key === "signature" && !field.signature && draft.signature
+        ? { ...field, signature: draft.signature }
+        : field,
     );
   });
   const approve = Effect.fn("Documents.approve")(function* (

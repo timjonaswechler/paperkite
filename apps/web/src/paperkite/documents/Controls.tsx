@@ -19,6 +19,8 @@ import { Input } from "../../components/ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger } from "../../components/ui/select";
 import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
+import { ApplicantAddress, isAddress } from "./ApplicantAddress";
+import { SignatureInput } from "./SignatureInput";
 import { requestDocument } from "./documentApi";
 import * as Result from "effect/Result";
 
@@ -82,6 +84,7 @@ export function useDocumentActions() {
               : gt(
                   "Check the file and field assignments. Use a self-contained DOCX, ODT or UTF-8 TEX file without macros or embedded objects.",
                 ),
+          signature: gt("A valid signature is required. Add it and try again."),
           contextLimit: gt(
             "The full application and profile exceed the input limit. Shorten the text and try again.",
           ),
@@ -152,7 +155,15 @@ export function useFieldLabels() {
     lastName: gt("Last name"),
     email: gt("Email"),
     phone: gt("Phone"),
-    address: gt("Address"),
+    address: gt("Applicant address"),
+    street: gt("Street"),
+    houseNumber: gt("House number"),
+    addressExtra: gt("Address line 2"),
+    postalCode: gt("Postal code"),
+    city: gt("City"),
+    country: gt("Country"),
+    signature: gt("Signature"),
+    recipientAddress: gt("Recipient address"),
     summary: gt("Professional summary"),
     experience: gt("Work experience"),
     education: gt("Education"),
@@ -200,6 +211,7 @@ export function FieldsForm(
   props:
     | {
         profile: true;
+        needsSignature: boolean;
         fields: readonly ProfileField[];
         onChange: (fields: readonly ProfileField[]) => void;
       }
@@ -208,10 +220,46 @@ export function FieldsForm(
   const { fields, profile } = props;
   const gt = useGT();
   const labels = useFieldLabels();
-  const remaining = sources.filter((key) => isProfile(key) && !fields.some((f) => f.key === key));
+  const hasAddress = fields.some((f) => isAddress(f.key));
+  const remaining = sources.filter(
+    (key) =>
+      isProfile(key) &&
+      (!isAddress(key) || (key === "address" && !hasAddress)) &&
+      !fields.some((f) => f.key === key),
+  );
   return (
     <div className="grid min-w-0 gap-4">
+      {props.profile && hasAddress && (
+        <ApplicantAddress fields={fields} labels={labels} onChange={props.onChange} />
+      )}
       {fields.map((field) => {
+        if (props.profile && isAddress(field.key)) return null;
+        if (field.key === "signature") {
+          if (!props.profile) return null;
+          return (
+            <div key={field.key} className="grid gap-2">
+              <h3 className="text-sm font-medium">{labels.signature}</h3>
+              <SignatureInput
+                required={props.needsSignature}
+                value={field.signature}
+                onChange={(signature) =>
+                  props.onChange(
+                    props.fields.map((f) =>
+                      f === field
+                        ? {
+                            key: f.key,
+                            label: f.label,
+                            entries: [""],
+                            ...(signature ? { signature } : {}),
+                          }
+                        : f,
+                    ),
+                  )
+                }
+              />
+            </div>
+          );
+        }
         const list = isList(field.key);
         const values: ProfileField["entries"] = field.entries;
         const previousHidden = "hidden" in field ? field.hidden : undefined;
@@ -239,16 +287,21 @@ export function FieldsForm(
           list ||
           field.key === "summary" ||
           field.key === "address" ||
+          field.key === "recipientAddress" ||
           field.key.startsWith("text:");
+        const label =
+          field.key === "address" || field.key === "recipientAddress"
+            ? labels[field.key]
+            : field.label;
         return (
           <fieldset key={field.key} className="grid min-w-0 gap-2">
-            <legend className="mb-1.5 text-sm font-medium wrap-anywhere">{field.label}</legend>
+            <legend className="mb-1.5 text-sm font-medium wrap-anywhere">{label}</legend>
             {field.entries.map((entry, i) => {
               const hidden = previousHidden ?? [];
               const excluded = hidden.includes(i);
               const props = {
                 disabled: excluded,
-                "aria-label": list ? field.label + " " + (i + 1) : field.label,
+                "aria-label": list ? field.label + " " + (i + 1) : label,
                 value: entryText(entry),
                 maxLength: 8000,
                 onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>

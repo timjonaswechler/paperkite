@@ -5,7 +5,8 @@ import JSZip from "jszip";
 import * as Yauzl from "yauzl";
 import { dependencies, ProjectQuestion } from "./TexDependencies.ts";
 import { cvLayout } from "./TexCv.ts";
-import { splice, texLiteral, texSpans } from "./TexSource.ts";
+import type { Signature } from "./Signature.ts";
+import { splice, texEdit, texSpans, withGraphics } from "./TexSource.ts";
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const encoder = new TextEncoder();
@@ -142,7 +143,7 @@ function projectLayout(main: string, sources: ReadonlyMap<string, string>): Layo
           changes.push({
             start: start + edit.start,
             end: start + edit.end,
-            value: texLiteral(edit.value),
+            value: texEdit(edit),
           });
         patches.set(path, changes);
       }
@@ -240,11 +241,14 @@ export async function texProject(bytes: Buffer, selected?: string | null) {
     files: paths,
     segments: layout.segments,
     mappings: layout.mappings,
-    render(edits: Map<number, Edit[]>) {
+    render(edits: Map<number, Edit[]>, image?: Signature) {
       const archive = new JSZip();
+      if (image) archive.file("paperkite-signature.png", image.bytes);
       for (const [name, text] of layout.render(edits)) {
         const path = name === main ? (xetex ? "paperkite-xe.tex" : "paperkite-main.tex") : name;
-        archive.file(path, encoder.encode(text), { createFolders: false });
+        archive.file(path, encoder.encode(name === main && image ? withGraphics(text) : text), {
+          createFolders: false,
+        });
       }
       for (const [name, bytes] of files)
         if (assetFile.test(name)) archive.file(name, bytes, { createFolders: false });

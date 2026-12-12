@@ -102,7 +102,8 @@ export function cvLayout(
   const birthday = add("text", "Geburtstag", get("birthday"));
   const birthplace = add("text", "Geburtsort", get("birthplace"));
   const photo = image(get("photo"), files, question);
-  const signature = image(get("signature"), files, question);
+  const placeholder = /^\{\{(?:Unterschrift|Signature)\}\}$/i.test(get("signature"));
+  const signature = placeholder ? "" : image(get("signature"), files, question);
   const keys = list(personal.get("sections")).map(text);
   if (new Set(keys).size !== keys.length) throw new Error("Repeated CV section");
   const sections = keys.map((key) => {
@@ -137,6 +138,15 @@ export function cvLayout(
     });
     return { key, indices, title: headings[key] };
   });
+  // Append so existing numeric assignments stay stable. Original embedded images remain the default.
+  const signatureIndex = personal.has("signature") ? segments.push("{{Unterschrift}}") - 1 : -1;
+  if (placeholder)
+    mappings.push({
+      index: signatureIndex,
+      source: "signature",
+      label: "Unterschrift",
+      match: "{{Unterschrift}}",
+    });
   const start = main.indexOf("\\begin{luacode}");
   const end = main.indexOf("\\end{luacode}", start);
   if (start < 0 || end < 0 || first < 0 || last < 0) throw new Error("Incomplete CV project");
@@ -155,6 +165,10 @@ export function cvLayout(
     segments,
     mappings,
     render(edits: Map<number, Edit[]>) {
+      for (const [index, list] of edits)
+        if (list.some((e) => e.signature) && index !== signatureIndex)
+          throw new Error("CV signature must use the signature slot");
+      const signed = edits.get(signatureIndex)?.some((e) => e.signature);
       const field = (index: number) => splice(segments[index] ?? "", edits.get(index) ?? []);
       const [street = "", ...rest] = field(address).split("\n");
       const cityLine = rest.join(" ");
@@ -170,7 +184,7 @@ export function cvLayout(
         "\\Geburtstag" + args(field(birthday)),
         "\\Geburtsort" + args(field(birthplace)),
         "\\FotoPfad{" + photo + "}",
-        "\\SignaturPfad{" + signature + "}",
+        "\\SignaturPfad{" + (signed ? "paperkite-signature.png" : signature) + "}",
         "\\Header",
       ];
       for (const section of sections) {

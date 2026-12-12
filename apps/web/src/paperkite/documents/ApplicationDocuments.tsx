@@ -1,4 +1,5 @@
 import type { DocumentKind, Library, Snapshot, Template } from "@paperkite/contracts/documents";
+import { canTailor } from "@paperkite/core/Documents";
 import { useGT } from "gt-react";
 import { FileText, RefreshCw, Bot, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -15,6 +16,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger } from "../../components
 import { Spinner } from "../../components/ui/spinner";
 import { DocumentLibrary, FieldsForm, Pdf, useDocumentActions } from "./Controls";
 import { requestDocument } from "./documentApi";
+import { SignaturePreview } from "./SignatureInput";
 import { ProfileEditor } from "./ProfileEditor";
 import { TemplateImport } from "./TemplateImport";
 import { useVersionLabel } from "./TemplateVersions";
@@ -89,9 +91,15 @@ function Editor({
   reload: () => void;
 }) {
   const gt = useGT();
+  const [currentSignature, setCurrentSignature] = useState(
+    initial.profile.fields.find((f) => f.key === "signature")?.signature,
+  );
   const [templates, setTemplates] = useState(initial.templates);
   const versionLabel = useVersionLabel();
-  const [editingProfile, setEditingProfile] = useState<Library["profile"] | null>(null);
+  const [editingProfile, setEditingProfile] = useState<{
+    profile: Library["profile"];
+    section: "personal" | "signature";
+  } | null>(null);
   const [draft, setDraft] = useState(initial.document);
   const [stored, setStored] = useState(initial.document);
   const [pdf, setPdf] = useState<string | null>(null);
@@ -100,6 +108,8 @@ function Editor({
   const { busy, run, error } = useDocumentActions();
   const template = templates.find((t) => t.id === draft?.templateId);
   const dirty = draft !== stored;
+  const signature = draft?.fields.find((f) => f.key === "signature");
+  const missingSignature = !!signature && !signature.signature;
   const title = target.kind === "cv" ? gt("CV") : gt("Cover letter");
   const change = (next: Snapshot) => {
     setSuggestion(null);
@@ -109,6 +119,8 @@ function Editor({
   const open = async (templateId: string, reset = false) => {
     const result = await run({ action: "open", ...target, templateId });
     if (result.type !== "fields") return;
+    const latest = result.fields.find((f) => f.key === "signature");
+    if (latest) setCurrentSignature(latest.signature);
     const fields = result.fields.map((field) => {
       const current = !reset && draft?.fields.find((f) => f.key === field.key);
       return current ? { ...current, label: field.label } : field;
@@ -116,14 +128,22 @@ function Editor({
     setBeforeAgent(null);
     change({ templateId, fields, revision: stored?.revision ?? 0 });
   };
-  const editProfile = async () => {
+  const editProfile = async (section: "personal" | "signature" = "personal") => {
     // Settings can update the profile while this application and its draft stay open.
     const result = await run({ action: "library", kind: target.kind, applicationId: null });
-    if (result.type === "library") setEditingProfile(result.library.profile);
+    if (result.type === "library") {
+      setCurrentSignature(
+        result.library.profile.fields.find((f) => f.key === "signature")?.signature,
+      );
+      setEditingProfile({ profile: result.library.profile, section });
+    }
   };
   const imported = async (item: Template) => {
     const result = await run({ action: "library", ...target });
     if (result.type !== "library") return;
+    setCurrentSignature(
+      result.library.profile.fields.find((f) => f.key === "signature")?.signature,
+    );
     setTemplates(result.library.templates);
     if (!draft) await open(item.id);
   };
@@ -143,8 +163,18 @@ function Editor({
   };
   const tailor = async () => {
     if (!draft) return;
-    const result = await run({ action: "tailor", ...target, fields: draft.fields });
-    if (result.type === "fields") setSuggestion({ ...draft, fields: result.fields });
+    const result = await run({
+      action: "tailor",
+      ...target,
+      fields: draft.fields.filter(canTailor),
+    });
+    if (result.type === "fields")
+      setSuggestion({
+        ...draft,
+        fields: draft.fields.map(
+          (field) => result.fields.find((next) => next.key === field.key) ?? field,
+        ),
+      });
   };
   const edits =
     suggestion?.fields.flatMap((field, index) =>
@@ -241,9 +271,13 @@ function Editor({
       )}
       {editingProfile && (
         <ProfileEditor
-          profile={editingProfile}
+          profile={editingProfile.profile}
+          initialSection={editingProfile.section}
           onClose={() => setEditingProfile(null)}
-          onSave={() => setEditingProfile(null)}
+          onSave={(fields) => {
+            setCurrentSignature(fields.find((f) => f.key === "signature")?.signature);
+            setEditingProfile(null);
+          }}
         />
       )}
       {error && (
@@ -261,10 +295,14 @@ function Editor({
           <fieldset disabled={busy} className="grid min-w-0 gap-4">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <Button disabled={!dirty || busy} onClick={() => void save()}>
+                <Button disabled={!dirty || busy || missingSignature} onClick={() => void save()}>
                   {gt("Save changes")}
                 </Button>
-                <Button variant="outline" disabled={dirty || busy} onClick={() => void generate()}>
+                <Button
+                  variant="outline"
+                  disabled={dirty || busy || missingSignature}
+                  onClick={() => void generate()}
+                >
                   <FileText />
                   {gt("Create PDF")}
                 </Button>
@@ -287,6 +325,44 @@ function Editor({
                   : gt("Saved for this application only.")}
               </p>
             </div>
+            {signature && (
+              <div className="grid gap-2">
+                <h3 className="text-sm font-medium">{gt("Signature")}</h3>
+                {signature.signature ? (
+                  <SignaturePreview value={signature.signature} />
+                ) : (
+                  <p role="alert" className="text-sm text-destructive">
+                    {gt("This template requires a signature.")}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {currentSignature && currentSignature !== signature.signature && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setBeforeAgent(null);
+                        change({
+                          ...draft,
+                          fields: draft.fields.map((f) =>
+                            f === signature ? { ...f, signature: currentSignature } : f,
+                          ),
+                        });
+                      }}
+                    >
+                      {gt("Use profile signature")}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost-muted"
+                    onClick={() => void editProfile("signature")}
+                  >
+                    {currentSignature ? gt("Replace signature") : gt("Add signature")}
+                  </Button>
+                </div>
+              </div>
+            )}
             <FieldsForm fields={draft.fields} onChange={(fields) => change({ ...draft, fields })} />
             <div className="space-y-2 border-t pt-4">
               <Button variant="outline" onClick={() => void open(draft.templateId, true)}>
@@ -299,10 +375,7 @@ function Editor({
                 )}
               </p>
             </div>
-            {draft.fields.some(
-              (f) =>
-                ["experience", "skills", "summary"].includes(f.key) || f.key.startsWith("text:"),
-            ) && (
+            {draft.fields.some(canTailor) && (
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" onClick={() => void tailor()}>
@@ -330,7 +403,7 @@ function Editor({
             )}
           </fieldset>
           <div className="min-w-0 @min-[54rem]/application:sticky @min-[54rem]/application:top-4">
-            <Preview document={draft} saved={pdf} title={title} />
+            {!missingSignature && <Preview document={draft} saved={pdf} title={title} />}
           </div>
         </div>
       ) : (

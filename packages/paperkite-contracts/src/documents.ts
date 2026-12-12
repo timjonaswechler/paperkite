@@ -11,6 +11,17 @@ const id = Schema.String.check(Schema.isPattern(/^[a-f0-9-]{36}$/));
 const kind = Schema.Literals(["cv", "cover"]);
 export type DocumentKind = typeof kind.Type;
 
+export const addressParts = [
+  "street",
+  "houseNumber",
+  "addressExtra",
+  "postalCode",
+  "city",
+  "country",
+] as const;
+export type AddressPart = (typeof addressParts)[number];
+const signature = Schema.optionalKey(Schema.String.check(Schema.isMaxLength(349528)));
+
 export const sources = [
   "name",
   "firstName",
@@ -18,6 +29,8 @@ export const sources = [
   "email",
   "phone",
   "address",
+  ...addressParts,
+  "signature",
   "summary",
   "experience",
   "education",
@@ -25,6 +38,7 @@ export const sources = [
   "company",
   "position",
   "contact",
+  "recipientAddress",
   "text",
 ] as const;
 export type FieldSource = (typeof sources)[number];
@@ -37,6 +51,7 @@ export const Mapping = Schema.Struct({
 export type Mapping = typeof Mapping.Type;
 export const Mappings = Schema.Array(Mapping).check(Schema.isMaxLength(160));
 export const Field = Schema.Struct({
+  signature,
   key: text(130),
   label,
   hidden: Schema.optionalKey(Schema.Array(revision).check(Schema.isMaxLength(60))),
@@ -66,6 +81,8 @@ export type Snapshot = typeof snapshot.Type;
 const profileEntry = Schema.Struct({ id, text: text(8000), note: text(8000) });
 export type ProfileEntry = typeof profileEntry.Type;
 const profileField = Schema.Struct({
+  signature,
+  structured: Schema.optionalKey(Schema.Boolean),
   key: Field.fields.key,
   label,
   hidden: Field.fields.hidden,
@@ -87,6 +104,7 @@ const templateDetails = Schema.Struct({
 export type TemplateDetails = typeof templateDetails.Type;
 const ticket = { id, revision };
 export const ImportDraft = Schema.Struct({
+  signature,
   name: text(120),
   mappings: Schema.Array(
     Schema.Struct({
@@ -107,6 +125,7 @@ const importSession = Schema.Struct({
   ...ticket,
   baseId: Schema.NullOr(id),
   draft: ImportDraft,
+  baseHasSignature: Schema.optionalKey(Schema.Boolean),
   format: original.fields.format,
   main: Schema.NullOr(path),
   roots: Schema.Array(path),
@@ -193,6 +212,7 @@ export const DocumentResult = Schema.Union([
       "agent",
       "storage",
       "contextLimit",
+      "signature",
     ]),
   }),
 ]);

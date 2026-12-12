@@ -1,6 +1,7 @@
 import {
   Mappings,
   type ImportDraft,
+  type ProfileField,
   type DocumentRequest,
   type DocumentResult,
   type Original,
@@ -24,6 +25,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import { analyzeDocument, tailorDocument } from "./DocumentAnalysis.ts";
 import { renderDocument, unavailableFonts } from "./DocumentRenderer.ts";
+import { decodeSignature } from "./Signature.ts";
 import { readSource } from "./DocumentSource.ts";
 import { ProjectQuestion } from "./TexDependencies.ts";
 import * as Runtime from "./Runtime.ts";
@@ -36,6 +38,23 @@ export class Documents extends Context.Service<
 >()("t3/paperkite/integration/Documents") {}
 
 const invalid = Effect.fail("invalid" as const);
+const checkSignature = (fields: readonly ProfileField[], required = false, sample?: string) =>
+  Effect.try({
+    try: () => {
+      if (sample !== undefined) decodeSignature(sample);
+      for (const field of fields) {
+        if (field.key !== "signature") {
+          if (field.signature !== undefined) throw new Error("Unexpected signature");
+        } else if (field.signature !== undefined) decodeSignature(field.signature);
+        else if (required) throw new Error("Missing signature");
+      }
+    },
+    catch: () => "signature" as const,
+  });
+function renderFormat(format: Original["format"], fields: readonly ProfileField[]) {
+  return format === "tex" && fields.some((field) => field.key === "signature") ? "zip" : format;
+}
+
 const isQuestion = Schema.is(ProjectQuestion);
 const isMappings = Schema.is(Mappings);
 const sourceFor = (original: Original, selected?: string | null) =>
@@ -166,6 +185,13 @@ const make = (renderer: Renderer) =>
           type: "session",
           id,
           baseId,
+          ...(baseId
+            ? {
+                baseHasSignature: (base ?? (yield* store.template(baseId))).mappings.some(
+                  (m) => m.source === "signature",
+                ),
+              }
+            : {}),
           revision: resume ? revision : revision + 1,
           format,
           main,
@@ -184,6 +210,7 @@ const make = (renderer: Renderer) =>
         return { type: "saved" } as const;
       }
       if (request.action === "editImport") {
+        yield* checkSignature(request.draft.profile?.fields ?? [], false, request.draft.signature);
         yield* store.changeImport(request, { draft: request.draft });
         return { type: "saved" } as const;
       }
@@ -214,11 +241,12 @@ const make = (renderer: Renderer) =>
             return yield* Effect.fail("conflict" as const);
         }
         const fields = check ? yield* store.checkFields(entry) : [];
+        yield* checkSignature(fields, true);
         const bytes = yield* Effect.tryPromise({
           try: () => source.populate(mappings, fields),
           catch: () => "invalid" as const,
         });
-        const data = yield* render(entry.format, bytes);
+        const data = yield* render(renderFormat(entry.format, fields), bytes);
         if (check) yield* store.changeImport(request, { proof: data });
         return { type: "pdf", data } as const;
       }
@@ -261,6 +289,7 @@ const make = (renderer: Renderer) =>
         return { type: "fields", fields } as const;
       }
       if (request.action === "profile") {
+        yield* checkSignature(request.profile.fields);
         yield* store.saveProfile(request.profile);
         return { type: "saved" } as const;
       }
@@ -276,13 +305,17 @@ const make = (renderer: Renderer) =>
         )
           return yield* Effect.fail("conflict" as const);
         const { mappings } = yield* store.template(document.templateId);
+        yield* checkSignature(document.fields, true);
         const original = yield* store.original(document.templateId);
         const source = yield* sourceFor(original, original.main ?? undefined);
         const input = yield* Effect.tryPromise({
           try: () => source.populate(mappings, document.fields),
           catch: () => "invalid" as const,
         });
-        return { type: "pdf", data: yield* render(original.format, input) } as const;
+        return {
+          type: "pdf",
+          data: yield* render(renderFormat(original.format, document.fields), input),
+        } as const;
       }
       const app = yield* application(request.applicationId);
       const { mappings, kind } = yield* store.template(
@@ -295,6 +328,7 @@ const make = (renderer: Renderer) =>
         return { type: "fields", fields: populate(defaults, profile.fields, app) } as const;
       }
       if (!validFields(request.document.fields, defaults)) return yield* invalid;
+      yield* checkSignature(request.document.fields, true);
       yield* store.save(request.applicationId, kind, request.document);
       return { type: "saved" } as const;
     });

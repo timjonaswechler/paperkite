@@ -107,3 +107,81 @@ it("only discards a profile draft when leaving is confirmed", async () => {
   expect(onClose).toHaveBeenCalledOnce();
   expect(onSave).not.toHaveBeenCalled();
 });
+
+it("preserves multiline addresses and postal zeroes across both input modes", async () => {
+  const onSave = vi.fn();
+  const address = { key: "address", label: "Address", entries: ["c/o Büro\n  Talweg 5\nBern\n"] };
+  await using _screen = await render(
+    <SidebarProvider>
+      <ProfileEditor
+        profile={{ revision: 2, fields: [address] }}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />
+    </SidebarProvider>,
+  );
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+  await expect.element(field("Applicant address")).toHaveValue(address.entries[0]);
+  await button("Fields").click();
+  await field("Street").fill("Talweg");
+  await field("House number").fill("5a");
+  await field("Postal code").fill("01067");
+  await field("City").fill("Dresden");
+  await button("Free text").click();
+  await expect.element(field("Applicant address")).toHaveValue(address.entries[0]);
+  await button("Fields").click();
+  await expect.element(field("Postal code")).toHaveValue("01067");
+  await button("Save profile").click();
+  expect(onSave).toHaveBeenCalledWith(
+    expect.arrayContaining([
+      { ...address, structured: true },
+      expect.objectContaining({ key: "postalCode", entries: ["01067"] }),
+    ]),
+  );
+});
+
+it("checks a signature before adopting it and supports removing it without changing unrelated fields", async () => {
+  const onSave = vi.fn();
+  const name = { key: "name", label: "Name", entries: ["Test"] };
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillRect(10, 10, 120, 12);
+  const png = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!)));
+  await using _screen = await render(
+    <SidebarProvider>
+      <ProfileEditor
+        initialSection="signature"
+        profile={{ revision: 1, fields: [name] }}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />
+    </SidebarProvider>,
+  );
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Add signature").click();
+  const upload = document.querySelector<HTMLInputElement>('input[accept="image/png,image/jpeg"]')!;
+  const choose = (file: File) => {
+    const data = new DataTransfer();
+    data.items.add(file);
+    upload.files = data.files;
+    upload.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  choose(new File(["invalid"], "bad.png", { type: "image/png" }));
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  await expect.element(button("Use signature")).toBeDisabled();
+  choose(new File([png], "test.png", { type: "image/png" }));
+  await expect.element(page.getByRole("img", { name: "Signature" })).toBeVisible();
+  await button("Use signature").click();
+  await button("Save profile").click();
+  expect(onSave).toHaveBeenCalledWith([
+    name,
+    expect.objectContaining({
+      key: "signature",
+      signature: expect.stringMatching(/^iVBOR/),
+      entries: [""],
+    }),
+  ]);
+  await button("Remove signature").click();
+  await expect.element(button("Save profile")).toBeDisabled();
+});
