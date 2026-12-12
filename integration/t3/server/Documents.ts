@@ -82,7 +82,7 @@ const make = Effect.gen(function* () {
       return {
         type: "inspection",
         segments: source.segments,
-        mappings: suggestions(source.segments),
+        mappings: source.mappings ?? suggestions(source.segments),
         pdf,
       } as const;
     }

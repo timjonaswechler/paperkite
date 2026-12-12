@@ -6,10 +6,22 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 const writer = (extension: "docx" | "odt") =>
   `cat > input.${extension} && /usr/lib/libreoffice/program/soffice --headless --norestore --nodefault --nolockcheck -env:UserInstallation=file:///tmp/office --convert-to pdf --outdir /tmp input.${extension}`;
 
+const pdfTex =
+  "pdflatex -no-shell-escape -no-parse-first-line -halt-on-error -interaction=batchmode";
+const xeTex =
+  "xelatex -no-shell-escape -no-parse-first-line -halt-on-error -interaction=batchmode -no-pdf";
+const project = [
+  "cat > project.zip && unzip -qq project.zip -d project && cd project",
+  "if test -f paperkite-xe.tex; then " +
+    `${xeTex} paperkite-xe.tex && ${xeTex} paperkite-xe.tex && xdvipdfmx -q -o paperkite-main.pdf paperkite-xe.xdv; ` +
+    `else ${pdfTex} paperkite-main.tex && ${pdfTex} paperkite-main.tex; fi`,
+].join(" && ");
+
 const convert = {
   docx: writer("docx"),
   odt: writer("odt"),
-  tex: "cat > input.tex && pdflatex -no-shell-escape -halt-on-error -interaction=batchmode input.tex && pdflatex -no-shell-escape -halt-on-error -interaction=batchmode input.tex",
+  tex: `cat > input.tex && ${pdfTex} input.tex && ${pdfTex} input.tex`,
+  zip: project,
 };
 
 // Only the immutable tool image and stdin enter the namespace. Repaint the pages to drop PDF actions and attachments.
@@ -19,6 +31,7 @@ export const renderDocument = Effect.fn("DocumentRenderer.render")(function* (
   bytes: Uint8Array,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const input = format === "zip" ? "project/paperkite-main.pdf" : "input.pdf";
   const child = yield* spawner.spawn(
     ChildProcess.make(
       "/usr/bin/prlimit",
@@ -73,7 +86,7 @@ export const renderDocument = Effect.fn("DocumentRenderer.render")(function* (
         "-c",
         "(" +
           convert[format] +
-          ") >/dev/null 2>&1 && pdftocairo -pdf input.pdf output.pdf >/dev/null 2>&1 && cat output.pdf",
+          `) >/dev/null 2>&1 && pdftocairo -pdf ${input} output.pdf >/dev/null 2>&1 && cat output.pdf`,
       ],
       { stdin: { stream: Stream.make(bytes) }, forceKillAfter: "1 second" },
     ),

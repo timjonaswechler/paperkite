@@ -71,9 +71,14 @@ export function useDocumentActions() {
     if (response.type === "error")
       setError(
         {
-          invalid: gt(
-            "Check the file and field assignments. Use a self-contained DOCX, ODT or UTF-8 TEX file without macros or embedded objects.",
-          ),
+          invalid:
+            request.action === "inspect" && request.original.format === "zip"
+              ? gt(
+                  "Check the ZIP. Include main.tex or a single root document, its source files and images. Build scripts are not run.",
+                )
+              : gt(
+                  "Check the file and field assignments. Use a self-contained DOCX, ODT or UTF-8 TEX file without macros or embedded objects.",
+                ),
           conflict: gt("This document or profile changed in another window. Reload before saving."),
           renderer: gt(
             "Could not generate the PDF. Check the template, fonts and isolated renderer.",

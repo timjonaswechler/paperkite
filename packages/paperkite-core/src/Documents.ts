@@ -80,7 +80,7 @@ export function visibleEntries(field: Field) {
     : field.entries;
 }
 
-export type Edit = { start: number; end: number; value: string };
+export type Edit = { start: number; end: number; value: string; rows?: readonly string[] };
 
 export function editsFor(
   segments: readonly string[],
@@ -99,18 +99,21 @@ export function editsFor(
     const entries = visibleEntries(fields.find((f) => f.key === key)!);
     const row = seen.get(key) ?? 0;
     const last = row + 1 === counts.get(key);
-    const value = isList(key)
-      ? last
-        ? entries.slice(row).join("\n")
-        : (entries[row] ?? "")
-      : entries[0]!;
+    const listField = isList(key);
+    const rows = listField && last ? entries.slice(row) : undefined;
+    const value = rows ? rows.join("\n") : (entries[listField ? row : 0] ?? "");
     seen.set(key, row + 1);
     total += value.length;
     if (total > 160000) throw new Error("Expansion limit");
-    if (value === mapping.match) continue;
+    if (value === mapping.match && (!rows || rows.length <= 1)) continue;
     const start = segments[mapping.index]!.indexOf(mapping.match);
     const list = edits.get(mapping.index) ?? [];
-    list.push({ start, end: start + mapping.match.length, value });
+    list.push({
+      start,
+      end: start + mapping.match.length,
+      value,
+      ...(rows && rows.length > 1 ? { rows } : {}),
+    });
     edits.set(mapping.index, list);
   }
   return edits;
