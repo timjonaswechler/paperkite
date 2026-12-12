@@ -5,7 +5,6 @@ import {
   type ErrorComponentProps,
   Link,
   Outlet,
-  redirect,
   useLocation,
   useNavigate,
   useRouter,
@@ -20,8 +19,6 @@ import { CommandPalette } from "../components/CommandPalette";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
 import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
 
-import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepAlive";
-import { SnapShotCoordinator } from "../components/desktop/SnapShotCoordinator";
 import { DevReplayHost } from "../components/DevReplayHost";
 import { UseInAnotherAppDialogHost } from "../components/mcp/UseInAnotherAppDialog";
 import { FirstRunGate } from "../components/onboarding/FirstRunGate";
@@ -32,7 +29,6 @@ import { ThemeEditorHost } from "../components/settings/ThemeEditorHost";
 import { Button } from "../components/ui/button";
 import { StandalonePage, StandalonePageHeader } from "../components/ui/standalone-page";
 import { AnchoredToastProvider, ToastProvider } from "../components/ui/toast";
-import { isElectron } from "../env";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 
 import { useAtomValue } from "@effect/atom-react";
@@ -41,20 +37,9 @@ import { serverWelcomeAtom } from "../state/server";
 import { useUiStateStore } from "../uiStateStore";
 
 import { isChunkLoadError } from "../lib/chunkReloadGuard";
-import { getDesktopSnapShotBridge } from "../lib/desktopSnapShot";
-
-import { shouldResumeSnapShotSetupOnStartup } from "../lib/snapShotSetupResume";
-
 export const Route = createRootRoute({
-  beforeLoad: ({ location }) => {
+  beforeLoad: () => {
     void configureClientTracing();
-    if (
-      getDesktopSnapShotBridge() &&
-      shouldResumeSnapShotSetupOnStartup() &&
-      location.pathname !== "/settings/snap-shot"
-    ) {
-      throw redirect({ to: "/settings/snap-shot", replace: true });
-    }
   },
   component: RootRouteView,
   errorComponent: RootRouteErrorView,
@@ -109,11 +94,9 @@ function RootRouteBranch() {
   // first-run gate and the event router, whose first navigation would leave the page.
   const appHosts = (
     <>
-      {isElectron ? <RunningThreadKeepAlive /> : null}
       <ReopenClosedViewShortcut />
       <ConfirmDialogHost />
       <CustomSnoozeDialogHost />
-      {getDesktopSnapShotBridge()?.onSnapShotEvent ? <SnapShotCoordinator /> : null}
       <UseInAnotherAppDialogHost />
       {import.meta.env.DEV ? <DevReplayHost /> : null}
     </>
@@ -152,7 +135,6 @@ function RootRouteErrorView({ error }: ErrorComponentProps) {
   const router = useRouter();
   const gt = useGT();
   const message = errorMessage(error) ?? gt("An unexpected router error occurred.");
-  // Router pathname rather than window.location: desktop uses hash history, where the window path is always "/".
   const pathname = useLocation({ select: (location) => location.pathname });
   const report = errorReport(error, pathname);
 

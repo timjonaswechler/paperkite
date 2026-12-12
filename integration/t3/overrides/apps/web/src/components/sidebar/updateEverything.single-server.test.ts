@@ -42,7 +42,6 @@ function withInfo(info: Partial<ServerInfo>): UpdateEverythingServer {
 }
 function plan(): UpdateEverythingPlan {
   return {
-    desktop: { version: "0.0.60", downloaded: false },
     server: { serverLabel: "Current server", selfUpdate: "boot-service", targetVersion: "0.0.50" },
     providers: [
       { instanceId: codex, label: "Personal Codex", version: "0.54.0" },
@@ -60,9 +59,6 @@ function steps(overrides: Partial<UpdateEverythingSteps> = {}): UpdateEverything
       { instanceId: claude, status: "updated", message: null },
     ]),
     updateServer: vi.fn<UpdateEverythingSteps["updateServer"]>(async () => ({ status: "updated" })),
-    downloadDesktop: vi.fn(async () => true),
-    confirmRestart: vi.fn(async () => true),
-    installDesktop: vi.fn(async () => true),
     ...overrides,
   };
 }
@@ -74,7 +70,6 @@ describe("the actual server's update eligibility", () => {
         serverLabel: "Current server",
         selfUpdate: "boot-service",
         installation: undefined,
-        desktopAppUpdate: false,
         targetVersion: "0.0.50",
       },
       skipped: null,
@@ -162,11 +157,11 @@ describe("the actual server's update eligibility", () => {
         }),
         "0.0.50",
       ),
-    ).toEqual({ target: null, skipped: "update the desktop app on this server" });
+    ).toEqual({ target: null, skipped: "needs a manual update" });
   });
 });
 
-describe("mixed desktop, server and provider work", () => {
+describe("mixed server and provider work", () => {
   it("keeps real resources distinct, with per-provider settled failures", async () => {
     const input = steps({
       updateProviders: async () => [
@@ -174,14 +169,12 @@ describe("mixed desktop, server and provider work", () => {
         { instanceId: claude, status: "failed", message: "CLI install denied" },
       ],
       updateServer: async () => ({ status: "failed", message: "Preflight refused" }),
-      installDesktop: async () => false,
     });
     const result = await runUpdateEverything(input);
     const view = describeUpdateEverything(input.plan, { phase: "settled", result });
     expect(
       view.rows.map((row) => [row.kind, row.label, row.version, row.status, row.message]),
     ).toEqual([
-      ["desktop", "This app", "0.0.60", "failed", "Could not install update"],
       ["server", "Current server", "0.0.50", "failed", "Preflight refused"],
       ["provider", "Personal Codex", "0.54.0", "updated", "New sessions use the new CLI"],
       ["provider", "Work Claude", "2.0.9", "failed", "CLI install denied"],
@@ -208,18 +201,15 @@ describe("mixed desktop, server and provider work", () => {
     expect(input.stageServer).not.toHaveBeenCalled();
     expect(input.updateProviders).not.toHaveBeenCalled();
     expect(input.updateServer).not.toHaveBeenCalled();
-    expect(input.downloadDesktop).not.toHaveBeenCalled();
-    expect(input.installDesktop).not.toHaveBeenCalled();
     const next = steps();
     await run(next);
     expect(next.updateProviders).toHaveBeenCalledOnce();
     expect(next.updateServer).toHaveBeenCalledOnce();
   });
 
-  it("stages and downloads while providers run, waits for both gates, and installs last", async () => {
+  it("stages concurrently and waits for providers and staging before updating the server", async () => {
     const providersReady = Promise.withResolvers<void>();
     const stageReady = Promise.withResolvers<void>();
-    const downloadReady = Promise.withResolvers<void>();
     const providersStarted = Promise.withResolvers<void>();
     const serverStarted = Promise.withResolvers<void>();
     const serverPhase = Promise.withResolvers<void>();
@@ -230,12 +220,6 @@ describe("mixed desktop, server and provider work", () => {
         events.push("stage");
         await stageReady.promise;
         events.push("staged");
-      },
-      downloadDesktop: async () => {
-        events.push("download");
-        await downloadReady.promise;
-        events.push("downloaded");
-        return true;
       },
       updateProviders: async () => {
         events.push("providers");
@@ -252,10 +236,6 @@ describe("mixed desktop, server and provider work", () => {
         serverStarted.resolve();
         return { status: "updated" };
       },
-      installDesktop: async () => {
-        events.push("install");
-        return true;
-      },
       onProgress: (progress) => {
         if (progress.phase === "server") serverPhase.resolve();
       },
@@ -264,32 +244,14 @@ describe("mixed desktop, server and provider work", () => {
     const running = run(input);
     await providersStarted.promise;
     expect(run(input)).toBe(running);
-    expect(events).toEqual(["stage", "download", "providers"]);
+    expect(events).toEqual(["stage", "providers"]);
     providersReady.resolve();
     await serverPhase.promise;
-    expect(events).toEqual(["stage", "download", "providers", "providers done"]);
+    expect(events).toEqual(["stage", "providers", "providers done"]);
     stageReady.resolve();
     await serverStarted.promise;
-    expect(events).toEqual([
-      "stage",
-      "download",
-      "providers",
-      "providers done",
-      "staged",
-      "server",
-    ]);
-    downloadReady.resolve();
-    expect((await running).desktop).toEqual({ status: "restarting" });
-    expect(events).toEqual([
-      "stage",
-      "download",
-      "providers",
-      "providers done",
-      "staged",
-      "server",
-      "downloaded",
-      "install",
-    ]);
+    expect(events).toEqual(["stage", "providers", "providers done", "staged", "server"]);
+    expect((await running).server).toEqual({ status: "updated" });
   });
 
   it("retains staging and provider failures while letting the authoritative server updater retry", async () => {
@@ -301,7 +263,6 @@ describe("mixed desktop, server and provider work", () => {
         { instanceId: codex, status: "failed", message: "Codex update failed" },
         { instanceId: claude, status: "interrupted", message: "Cancelled by operator" },
       ],
-      downloadDesktop: async () => false,
     });
     const result = await runUpdateEverything(input);
     expect(result.stagingFailure).toBe("Stage network failure");
@@ -310,8 +271,6 @@ describe("mixed desktop, server and provider work", () => {
       { instanceId: codex, status: "failed", message: "Codex update failed" },
       { instanceId: claude, status: "interrupted", message: "Cancelled by operator" },
     ]);
-    expect(result.desktop).toEqual({ status: "failed", message: "Could not download update" });
-    expect(input.installDesktop).not.toHaveBeenCalled();
   });
 
   it("does not interpret a missing provider outcome as successful", async () => {
@@ -322,46 +281,28 @@ describe("mixed desktop, server and provider work", () => {
     ]);
   });
 
-  it("postpones installation without losing successful updates, including already downloaded apps", async () => {
-    const target = plan();
-    const input = steps({
-      plan: { ...target, desktop: { version: "0.0.60", downloaded: true } },
-      confirmRestart: async () => false,
-    });
+  it("keeps successful server and provider outcomes", async () => {
+    const input = steps();
     const result = await runUpdateEverything(input);
-    expect(result.desktop).toEqual({ status: "postponed" });
     expect(result.server).toEqual({ status: "updated" });
     expect(result.providers.map((outcome) => outcome.status)).toEqual(["updated", "updated"]);
-    expect(input.downloadDesktop).not.toHaveBeenCalled();
-    expect(input.installDesktop).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { step: "staging", abortInStage: true },
-    { step: "download", abortInStage: false },
-  ])("stops later dispatch when cancellation arrives during $step", async ({ abortInStage }) => {
+  it("stops later dispatch when cancellation arrives during staging", async () => {
     const abort = new AbortController();
     const input = steps({
       signal: abort.signal,
       stageServer: vi.fn(async () => {
-        if (abortInStage) abort.abort();
-      }),
-      downloadDesktop: vi.fn(async () => {
-        if (!abortInStage) abort.abort();
-        return true;
+        abort.abort();
       }),
     });
     const result = await runUpdateEverything(input);
     expect(result.status).toBe("cancelled");
     expect(result.server).toEqual({ status: "skipped" });
-    expect(result.desktop).toEqual(abortInStage ? null : { status: "postponed" });
     expect(result.providers).toEqual([]);
     expect(input.stageServer).toHaveBeenCalledTimes(1);
-    expect(input.downloadDesktop).toHaveBeenCalledTimes(abortInStage ? 0 : 1);
     expect(input.updateProviders).not.toHaveBeenCalled();
     expect(input.updateServer).not.toHaveBeenCalled();
-    expect(input.confirmRestart).not.toHaveBeenCalled();
-    expect(input.installDesktop).not.toHaveBeenCalled();
   });
 
   it("cancels future dispatch after provider work, without claiming to roll back accepted work", async () => {
@@ -379,22 +320,7 @@ describe("mixed desktop, server and provider work", () => {
     const result = await runUpdateEverything(input);
     expect(result.status).toBe("cancelled");
     expect(result.server).toEqual({ status: "skipped" });
-    expect(result.desktop).toEqual({ status: "postponed" });
     expect(result.providers.map((outcome) => outcome.status)).toEqual(["updated", "failed"]);
     expect(input.updateServer).not.toHaveBeenCalled();
-    expect(input.installDesktop).not.toHaveBeenCalled();
-
-    const lateAbort = new AbortController();
-    const accepted = await runUpdateEverything(
-      steps({
-        signal: lateAbort.signal,
-        installDesktop: async () => {
-          lateAbort.abort();
-          return true;
-        },
-      }),
-    );
-    expect(accepted.desktop).toEqual({ status: "restarting" });
-    expect(accepted.status).toBe("completed");
   });
 });

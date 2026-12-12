@@ -1,11 +1,5 @@
-import type { DesktopBridge } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useMessages } from "gt-react";
-import { isElectron } from "../../env";
-import { useDesktopUpdateState } from "../../state/desktopUpdate";
-import { Alert, AlertTitle, AlertDescription } from "../ui/alert";
-import { TriangleAlertIcon } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/single-server/state/runtime";
 import { APP_VERSION } from "../../branding";
@@ -25,20 +19,9 @@ import {
   type UpdateEverythingPlan,
   type UpdateEverythingProgress,
 } from "./updateEverything.logic";
-import { m } from "../../i18n/messages";
 import { useServer } from "../../state/environments";
 import { server } from "../../state/server";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import {
-  getDesktopUpdateDownloadedVersion,
-  resolveDesktopUpdateButtonAction,
-  getDesktopUpdateActionError,
-  getArm64IntelBuildWarningDescription,
-  shouldShowArm64IntelBuildWarning,
-  installDesktopUpdate,
-  shouldToastDesktopUpdateActionResult,
-} from "../desktopUpdate.logic";
-import { showDesktopUpdateDownloadedToast } from "../desktopUpdate.toast";
 import { useCheckProviderUpdates, useProviderUpdates } from "../ProviderUpdatesAction";
 import {
   ServerUpdateProgress,
@@ -48,69 +31,6 @@ import {
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { CircleArrowUpIcon } from "lucide-react";
-type ReportLocalUpdateError = (title: string, description: string) => void;
-const toastUpdateError: ReportLocalUpdateError = (title, description) => {
-  toastManager.add(
-    stackedThreadToast({
-      type: "error",
-      title,
-      description,
-    }),
-  );
-};
-async function downloadLocalUpdate(
-  bridge: DesktopBridge,
-  {
-    notifyDownloaded,
-    reportError = toastUpdateError,
-  }: {
-    readonly notifyDownloaded: boolean;
-    readonly reportError?: ReportLocalUpdateError;
-  },
-): Promise<boolean> {
-  try {
-    const result = await bridge.downloadUpdate();
-    if (result.completed && notifyDownloaded) {
-      showDesktopUpdateDownloadedToast(bridge, result.state);
-    }
-    const actionError = shouldToastDesktopUpdateActionResult(result)
-      ? getDesktopUpdateActionError(result)
-      : null;
-    if (actionError) reportError(m(msg("Could not download update")), actionError);
-    return result.completed;
-  } catch (error) {
-    reportError(
-      m(msg("Could not start update download")),
-      thrownErrorMessage(error, m) ?? m(msg("An unexpected error occurred.")),
-    );
-    return false;
-  }
-}
-async function installLocalUpdate(
-  bridge: DesktopBridge,
-  reportError: ReportLocalUpdateError = toastUpdateError,
-  expectedVersion?: string,
-): Promise<boolean> {
-  try {
-    const result = await installDesktopUpdate(bridge, expectedVersion);
-    if (!result.accepted) {
-      showDesktopUpdateDownloadedToast(bridge, result.state);
-      return false;
-    }
-    const actionError = shouldToastDesktopUpdateActionResult(result)
-      ? getDesktopUpdateActionError(result)
-      : null;
-    if (!actionError) return true;
-    reportError(m(msg("Could not install update")), actionError);
-    return false;
-  } catch (error) {
-    reportError(
-      m(msg("Could not install update")),
-      thrownErrorMessage(error, m) ?? m(msg("An unexpected error occurred.")),
-    );
-    return false;
-  }
-}
 export function SidebarUpdatePill() {
   const current = useServer();
   const state = useAtomValue(server.updateStateAtom);
@@ -119,14 +39,6 @@ export function SidebarUpdatePill() {
   const updateServer = useServerUpdate();
   const stageServer = useAtomCommand(server.stageServerUpdate, { reportFailure: false });
   const canMaintain = useAtomValue(server.updateServer.permissionAtom());
-  const desktopState = useDesktopUpdateState();
-  const bridge = isElectron && typeof window !== "undefined" ? window.desktopBridge : undefined;
-  const desktopAction = desktopState ? resolveDesktopUpdateButtonAction(desktopState) : "none";
-  const desktopVersion = desktopState
-    ? desktopAction === "download"
-      ? desktopState.availableVersion
-      : getDesktopUpdateDownloadedVersion(desktopState)
-    : null;
   const config = current.serverConfig;
   const messages = useMessages();
   const plannedServer = collectServerUpdateTarget(
@@ -142,10 +54,6 @@ export function SidebarUpdatePill() {
     messages,
   );
   const plan: UpdateEverythingPlan = {
-    desktop:
-      bridge && desktopAction !== "none" && desktopVersion
-        ? { version: desktopVersion, downloaded: desktopAction === "install" }
-        : null,
     server: plannedServer.target,
     providers: candidates.map((candidate) => ({
       instanceId: candidate.instanceId,
@@ -170,18 +78,12 @@ export function SidebarUpdatePill() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- unmount cancels update work that has not been dispatched
   useEffect(() => () => controller.current?.abort(), []);
   const description = describeUpdateEverything(view?.plan ?? plan, view?.progress, messages);
-  const hasUpdates = plan.desktop !== null || plan.server !== null || plan.providers.length > 0;
-  const restarting =
-    view?.progress.result.desktop?.status === "restarting" && desktopState?.status !== "error";
+  const hasUpdates = plan.server !== null || plan.providers.length > 0;
   const run = async () => {
     if (controller.current !== null) return;
     const abort = new AbortController();
     controller.current = abort;
     setBusy(true);
-    let desktopFailure: string | null = null;
-    const reportDesktopFailure = (title: string, detail: string) => {
-      desktopFailure = `${title}: ${detail}`;
-    };
     const warning =
       plan.server !== null && runningThreads > 0
         ? config?.settings.continueThreadsAfterServerUpdate === true
@@ -232,37 +134,6 @@ export function SidebarUpdatePill() {
               ),
           }
         : {}),
-      ...(bridge && desktopAction === "download"
-        ? {
-            downloadDesktop: () =>
-              downloadLocalUpdate(bridge, {
-                notifyDownloaded: false,
-                reportError: reportDesktopFailure,
-              }).then((ready) =>
-                ready
-                  ? true
-                  : Promise.reject(
-                      new Error(desktopFailure ?? messages(msg("Could not download update"))),
-                    ),
-              ),
-          }
-        : {}),
-      confirmRestart: async () =>
-        (await requestConfirmDialog(
-          messages(msg("Restart this app to install the downloaded update?")),
-          { initialFocus: "cancel", returnFocus: "keyboard-only" },
-        )) ?? false,
-      installDesktop: () =>
-        bridge && plan.desktop
-          ? installLocalUpdate(bridge, reportDesktopFailure, plan.desktop.version).then(
-              (installed) =>
-                installed
-                  ? true
-                  : Promise.reject(
-                      new Error(desktopFailure ?? messages(msg("Could not install update"))),
-                    ),
-            )
-          : Promise.reject(new Error(messages(msg("Desktop updater is not available")))),
       onProgress: (progress) => setView({ plan, progress }),
     });
     controller.current = null;
@@ -270,7 +141,6 @@ export function SidebarUpdatePill() {
     const failures = [
       result.failure,
       result.server?.status === "failed" ? result.server.message : null,
-      result.desktop?.status === "failed" ? result.desktop.message : null,
       ...result.providers.flatMap((provider) =>
         provider.status === "failed" ? [provider.message] : [],
       ),
@@ -343,7 +213,7 @@ export function SidebarUpdatePill() {
             </p>
           ) : null}
           {hasUpdates ? (
-            <Button size="xs" disabled={busy || restarting} onClick={() => void runStable()}>
+            <Button size="xs" disabled={busy} onClick={() => void runStable()}>
               {busy ? <T>Updating…</T> : <T>Update all</T>}
             </Button>
           ) : null}
@@ -351,7 +221,7 @@ export function SidebarUpdatePill() {
             <Button size="xs" variant="outline" onClick={() => controller.current?.abort()}>
               <T>Cancel remaining work</T>
             </Button>
-          ) : view && !restarting ? (
+          ) : view ? (
             <Button size="xs" variant="ghost" onClick={() => setView(null)}>
               <T>Dismiss results</T>
             </Button>
@@ -367,25 +237,5 @@ export function SidebarUpdatePill() {
         </div>
       </PopoverPopup>
     </Popover>
-  );
-}
-export function SidebarUpdateArchitectureWarning() {
-  return isElectron ? <SidebarUpdateArchitectureWarningContent /> : null;
-}
-function SidebarUpdateArchitectureWarningContent() {
-  const state = useDesktopUpdateState();
-  const messages = useMessages();
-  const visible = shouldShowArm64IntelBuildWarning(state);
-  const description =
-    state && visible ? getArm64IntelBuildWarningDescription(state, messages) : null;
-  if (!visible || !description) return null;
-  return (
-    <Alert variant="warning">
-      <TriangleAlertIcon />
-      <AlertTitle>
-        <T>Intel build on Apple Silicon</T>
-      </AlertTitle>
-      <AlertDescription>{description}</AlertDescription>
-    </Alert>
   );
 }

@@ -37,7 +37,6 @@ const command = Command.make(
         host: Option.some("127.0.0.1"),
         devUrl: Option.none(),
         noBrowser: Option.some(true),
-        bootstrapFd: Option.none(),
         autoBootstrapProjectFromCwd: Option.some(false),
         logWebSocketEvents: Option.some(false),
         tailscaleServeEnabled: Option.some(false),

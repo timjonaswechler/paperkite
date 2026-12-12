@@ -26,7 +26,6 @@ import {
   isServerUpdateFailureDismissed,
   resolveServerConfigVersionMismatch,
   resolveServerSelfUpdateCapability,
-  supportsDesktopAppUpdate,
 } from "../../versionSkew";
 export type EnvironmentUnavailableState = {
   readonly label: string;
@@ -76,7 +75,6 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
   });
   const versionMismatchSelfUpdate = resolveServerSelfUpdateCapability(serverConfig);
   const versionMismatchInstallation = serverConfig?.environment.capabilities.serverInstallation;
-  const versionMismatchDesktopAppUpdate = supportsDesktopAppUpdate(serverConfig);
   const serverUpdateState = useAtomValue(server.updateStateAtom);
   const [dismissedServerUpdateState, setDismissedServerUpdateState] = useState<
     typeof serverUpdateState | null
@@ -141,15 +139,11 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
             ? serverUpdateState.message
             : serverUpdateStageLabel(serverUpdateState.stage, messages),
         actions:
-          !updateFailed ||
-          !versionMismatch ||
-          (versionMismatchSelfUpdate === "desktop-managed" &&
-            !versionMismatchDesktopAppUpdate) ? undefined : (
+          !updateFailed || !versionMismatch ? undefined : (
             <ServerUpdateAction
               serverLabel={versionMismatchServerLabel}
               selfUpdate={versionMismatchSelfUpdate}
               installation={versionMismatchInstallation}
-              desktopAppUpdate={versionMismatchDesktopAppUpdate}
               targetVersion={versionMismatch.clientVersion}
               label={gt("Retry", {
                 $context: "verb, retries the server update",

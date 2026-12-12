@@ -1198,7 +1198,7 @@
       "target": "apps/web/src/components/preview/closePreviewSession.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "8a89ba1d8375854d595dca647a2e78744be1fce7d8fd0e4f3b45a15e3ce2c80b",
-      "reason": "Direct test consumer of the retired primary-environment wrapper: preserve every native close-suppression, remember and desktop keep-mounted assertion using the actual current-preview direct command and raw thread ref. Native conditional rendering remains genuine; no product desktop root is restored."
+      "reason": "Verify web close suppression, stale events and remembering closed tabs even when the first server headless status is pending. Electron keep-mounted behavior is retired."
     },
     {
       "source": "integration/t3/overrides/packages/client-runtime/src/state/threadWorkflows.test.ts",
@@ -5289,13 +5289,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/server/src/preview/DesktopBrowserChannel.ts",
-      "target": "apps/server/src/preview/DesktopBrowserChannel.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "9d489d76123d67b68100b9c934771704ea190dbb670dd29ee5b5cc7388c616e9",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/server/src/preview/ServerBrowser.ts",
       "target": "apps/server/src/preview/ServerBrowser.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -7879,20 +7872,6 @@
       "reason": "Mount public orchestration snapshots, transcript and history endpoints while retaining bounded paging and domain error mapping."
     },
     {
-      "source": "integration/t3/overrides/apps/server/src/preview/PreviewTunnel.test.ts",
-      "target": "apps/server/src/preview/PreviewTunnel.test.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "658dcef8bb7fac220d0fe9f0986c6257fbbb8f7bae99970544eeb5c9b3a9580f",
-      "reason": "Verify credential-free byte tunnels, invalid/own ports, managed policy, client disconnect and switch-off during dialing."
-    },
-    {
-      "source": "integration/t3/overrides/apps/server/src/preview/PreviewTunnel.ts",
-      "target": "apps/server/src/preview/PreviewTunnel.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "160e9c33fd366a5bccbb1851918e5a682144ea270e175ec472bc9a9b9f20ba09",
-      "reason": "Remove session authentication/invalidation from public tunnels while preserving loopback-only dialing, own-port refusal, managed policy and switch-off cancellation."
-    },
-    {
       "source": "integration/t3/overrides/apps/server/src/preview/ServerBrowserStream.test.ts",
       "target": "apps/server/src/preview/ServerBrowserStream.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -9970,6 +9949,83 @@
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "7d146859c58d0004a61f30b400f0dd41cd04203d2a1fe9b7e68e6b528de0d1b2",
       "reason": "Set complete model draft slugs through native browser fill and send Enter separately. Preserve all original in-flight duplicate suppression, failed-save retry, cancelled-save/new-draft isolation, rename retry and final dismissal assertions without changing component behavior or test limits."
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/preview/ServerBrowserContexts.ts",
+      "target": "apps/server/src/preview/ServerBrowserContexts.ts",
+      "upstreamSha256": "38951a88d55ce488daa50b89edb1ad495a1e45ce5bbb02f7f1eef2bcb5ee561d",
+      "reason": "Server Chromium owns every Paperkite preview. Remove the local Electron CDP attachment and its filesystem access.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/resourceTelemetry/ResourceTelemetry.ts",
+      "target": "apps/server/src/resourceTelemetry/ResourceTelemetry.ts",
+      "upstreamSha256": "77a63b89410470a0c0f22eee5b8253c16b81345a4cc951928cd2aadedebcbe6e",
+      "reason": "Collect server resource samples without Electron IPC, external process registration or desktop power subscriptions. Preserve native history and diagnostic health contracts.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/resourceTelemetry/ResourceTelemetry.test.ts",
+      "target": "apps/server/src/resourceTelemetry/ResourceTelemetry.test.ts",
+      "upstreamSha256": "5570484ad2ae6cd58c67d22e6d5cfbe1ce9f9ddf8aa159fa190a2c5fb86faea1",
+      "reason": "Exercise atomic subscription during a native sample rebuild and recorded process identity without a desktop feed.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/cloud/selfUpdate.ts",
+      "target": "apps/server/src/cloud/selfUpdate.ts",
+      "upstreamSha256": "ac5b9a3f0ed74340c4516a8f14b05e3c1de0fdf0232c434a36bcfdbab9a98b2f",
+      "reason": "Keep managed service staging and rollback, remove Electron update commands, control channel and desktop launch marker.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/cloud/selfUpdate.test.ts",
+      "target": "apps/server/src/cloud/selfUpdate.test.ts",
+      "upstreamSha256": "1b440b226d65b3bcc66a5224eea71f6c03a376a00a4fb0d46072fe1199b8a400",
+      "reason": "Check service staging, policy refusal and launcher compatibility without an Electron update delegate or SSH launch marker.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/cli/config.test.ts",
+      "target": "apps/server/src/cli/config.test.ts",
+      "upstreamSha256": "6f7f5b65242df7bc6bce955b35bd76ace71931ba2842e3a5aed27cfe65cd1f9e",
+      "reason": "Cover web-only CLI configuration and precedence without Electron bootstrap fixtures.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/http.test.ts",
+      "target": "apps/server/src/http.test.ts",
+      "upstreamSha256": "bd63f93d37fe143fbbbf934227cd2a7e1205ca2dbebe0515ba4c86684918b938",
+      "reason": "Keep web HTTP route coverage and remove only the retired Electron readiness challenge tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/background/HostPowerMonitor.ts",
+      "target": "apps/server/src/background/HostPowerMonitor.ts",
+      "upstreamSha256": "fd8b61e0a126c8508332dd21ffc2d4be8a528cdf49182ce3e8f84726e21fa3e9",
+      "reason": "Keep host power state tracking independent of Electron telemetry and retain semantic change tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/background/HostPowerMonitor.test.ts",
+      "target": "apps/server/src/background/HostPowerMonitor.test.ts",
+      "upstreamSha256": "640b620fbc3269a359c8f3af98452b8c79a167955a5a9c1531a85023d0cba760",
+      "reason": "Keep host power state tracking independent of Electron telemetry and retain semantic change tests.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/index.html",
+      "target": "apps/web/index.html",
+      "upstreamSha256": "63cfbac21d2ca588b180a9f161e1a6a6a98c03d0d8dee44899bc405e9d4003e6",
+      "reason": "Use the web title without consulting a desktop preload script.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/binMain.ts",
+      "target": "apps/server/src/binMain.ts",
+      "upstreamSha256": "debfb8a38124bab69ff6f1e50040bdb568ad2c93ffb2dca63aa592c0205eb5d4",
+      "reason": "Use ordinary terminal input without the Electron Windows launcher shim.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
     }
   ],
   "removals": [
@@ -12996,6 +13052,66 @@
       "reason": "Exclusive retired Git/forge/PR/issue state, action, settings, presentation or test closure; remove both obsolete consumer and original target rather than reviving Native fallback. Generic local folder/delegation, file/diff/review helpers and their mixed tests are retained separately.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "43b6fc5009a9418c0fb9cb3314dbd30cdd190cbcc15adaafd6211e02ecca7374"
+    },
+    {
+      "target": "apps/server/src/preview/DesktopBrowserChannel.ts",
+      "reason": "Retire the Electron-only DesktopBrowserChannel implementation. Server Chromium streaming, browser session isolation and server update coverage remain independent.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "9d489d76123d67b68100b9c934771704ea190dbb670dd29ee5b5cc7388c616e9"
+    },
+    {
+      "target": "apps/server/src/preview/DesktopBrowserChannel.test.ts",
+      "reason": "Retire the Electron-only DesktopBrowserChannel tests. Server Chromium streaming, browser session isolation and server update coverage remain independent.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "69f3db92e664ba53607f8bdf6baedb0b3ec8916b461bbcdf7dbc82cf172a368c"
+    },
+    {
+      "target": "apps/server/src/preview/PreviewTunnel.ts",
+      "reason": "Retire the Electron-only PreviewTunnel implementation. Server Chromium streaming, browser session isolation and server update coverage remain independent.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "160e9c33fd366a5bccbb1851918e5a682144ea270e175ec472bc9a9b9f20ba09"
+    },
+    {
+      "target": "apps/server/src/preview/PreviewTunnel.test.ts",
+      "reason": "Retire the Electron-only PreviewTunnel tests. Server Chromium streaming, browser session isolation and server update coverage remain independent.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "658dcef8bb7fac220d0fe9f0986c6257fbbb8f7bae99970544eeb5c9b3a9580f"
+    },
+    {
+      "target": "apps/server/src/desktopUpdate/DesktopAppUpdate.ts",
+      "reason": "Retire the Electron-only DesktopAppUpdate implementation. Server Chromium streaming, browser session isolation and server update coverage remain independent.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "51a89a55d76ee43aa5909365034575fb9ad7beba7b69e4e287e37591dea9615d"
+    },
+    {
+      "target": "apps/server/src/desktopUpdate/DesktopAppUpdate.test.ts",
+      "reason": "Retire the Electron-only DesktopAppUpdate tests. Server Chromium streaming, browser session isolation and server update coverage remain independent.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "cf9236925b8a2596f5cc11de9baa953fd9830d81c0a3661c80c9310c01c68ee2"
+    },
+    {
+      "target": "apps/server/src/cli/app.ts",
+      "reason": "Remove local Electron activation via the app command and its exclusive fixtures. CLI parsing rejects app before opening a folder.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "8c812c6aa447ece61a6754a2d777de07d2e0edfc8363fd297ec3c60aa5363846"
+    },
+    {
+      "target": "apps/server/src/cli/app.test.ts",
+      "reason": "Remove local Electron activation via the app command and its exclusive fixtures. CLI parsing rejects app before opening a folder.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "b311494ca9dd25bafde97ebc576327fe6bfe7c2bec95dedd2ec497677e0034a7"
+    },
+    {
+      "target": "apps/web/src/components/desktopUpdate.toast.tsx",
+      "reason": "Remove unused Electron update notifications and desktop release links. The sidebar retains server and provider progress.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "4773bb333bbc8c97f2b81bb14c9befacfbf9a18301eaf2f229edba019f209fbe"
+    },
+    {
+      "target": "apps/web/src/components/sidebar/SidebarUpdateReleaseNotes.tsx",
+      "reason": "Remove unused Electron update notifications and desktop release links. The sidebar retains server and provider progress.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "7e267a01d08912b77a364cf93be8442ad03f7385defbb189970f17876356c949"
     }
   ]
 }

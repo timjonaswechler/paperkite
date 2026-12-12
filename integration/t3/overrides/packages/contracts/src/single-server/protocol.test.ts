@@ -407,8 +407,9 @@ test("voice keeps real provider choices but rejects machine targets", () => {
   );
 });
 
-test("managed device methods are absent from product RPC, not faked as unsupported services", () => {
+test("desktop update and managed device methods are absent from product RPC, not faked as unsupported services", () => {
   for (const method of [
+    "server.commitDesktopUpdate",
     "device.configure",
     "device.list",
     "device.testHost",

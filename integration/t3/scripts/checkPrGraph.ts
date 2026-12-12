@@ -127,6 +127,8 @@ class GraphResolutionError extends Schema.TaggedError<GraphResolutionError>()(
 ) {}
 
 const excluded = [
+  /apps\/server\/src\/(?:preview\/(?:DesktopBrowserChannel|PreviewTunnel)|provider\/ProviderHostPathWatcher|desktopUpdate\/DesktopAppUpdate|resourceTelemetry\/DesktopTelemetryReceiver|cli\/(?:app|consoleStdin)|launcherWatch|bootstrap)\.ts$/,
+  /apps\/web\/src\/(?:state\/desktopUpdate|components\/desktopUpdate\.(?:logic|toast))\.tsx?$/,
   /apps\/server\/src\/device\//,
   /apps\/server\/src\/mcp\/toolkits\/device\//,
   /apps\/web\/src\/components\/device\//,
@@ -466,7 +468,7 @@ const command = Command.make(
     yield* checkEntry(absolute, "apps/server/src/paperkite/native-cli.ts", "server");
     yield* checkEntry(absolute, "apps/web/src/bootstrap.ts", "web");
     yield* Console.log(
-      "Paperkite server, CLI and web graphs exclude Git/PR/issue/account implementations, Cloud/Peer/relay runtimes, multi-server catalog state, retired authentication/Connect entrypoints, literal Git processes and retired forge/Linear dependencies.",
+      "Paperkite server, CLI and web graphs exclude Electron integrations, Git/PR/issue/account implementations, Cloud/Peer/relay runtimes, multi-server catalog state, retired authentication/Connect entrypoints, literal Git processes and retired forge/Linear dependencies.",
     );
   }),
 );

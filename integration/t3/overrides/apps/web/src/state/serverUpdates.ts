@@ -4,12 +4,10 @@ import {
   markedTextEnglish,
   resolveMarkedText,
   thrownErrorMessage,
-  withI18nMessage,
 } from "@t3tools/client-runtime/errors";
 import { ServerConnection } from "@t3tools/client-runtime/single-server/connection";
 import {
   currentSession,
-  request,
   requestInSession,
   type RpcInput,
   type RpcSession,
@@ -22,20 +20,16 @@ import {
   createCommand,
 } from "@t3tools/client-runtime/single-server/state/runtime";
 import {
-  type DesktopUpdateChannel,
   type ServerConfig,
   type ServerLifecycleStreamReadyEvent,
-  ServerSelfUpdateError,
   type ServerSelfUpdateProgressEvent,
   type ServerSelfUpdateResult,
   WS_METHODS,
 } from "@t3tools/contracts/single-server";
 import * as Cause from "effect/Cause";
-import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -124,10 +118,6 @@ export class ServerUpdateProgressIncompleteError extends Schema.TaggedError<Serv
   }
 }
 
-const DESKTOP_RESUMED_WITHOUT_UPDATE = msg(
-  "The desktop app resumed without installing the prepared update.",
-);
-
 export class ServerUpdateTerminalError extends Schema.TaggedError<ServerUpdateTerminalError>()(
   "ServerUpdateTerminalError",
   {
@@ -141,11 +131,7 @@ export class ServerUpdateTerminalError extends Schema.TaggedError<ServerUpdateTe
   }
 
   get i18nMessage(): MarkedText | undefined {
-    return this.reason === undefined
-      ? this.statusText
-      : this.reason === DESKTOP_RESUMED_WITHOUT_UPDATE
-        ? [DESKTOP_RESUMED_WITHOUT_UPDATE]
-        : undefined;
+    return this.reason === undefined ? this.statusText : undefined;
   }
 
   private get statusText(): MarkedText {
@@ -187,7 +173,6 @@ function matchesServerUpdateResumeEvent(
   acceptedAt?: string,
 ): boolean {
   return (
-    (result.method === "desktop-app" && result.desktopUpdateToken !== undefined) ||
     matchesServerUpdateReadyEvent(result, event) ||
     (result.updateId !== undefined && acceptedAt !== undefined && event.payload.at !== acceptedAt)
   );
@@ -245,71 +230,6 @@ function nudgeReconnectDuringUpdateRestart(input: {
   );
 }
 
-function waitForNextServerReconnect<E>(
-  stateChanges: Stream.Stream<{ readonly phase: string }, E>,
-): Effect.Effect<void, E> {
-  return stateChanges.pipe(
-    Stream.dropWhile((state) => state.phase === "connected"),
-    Stream.filter((state) => state.phase === "connected"),
-    Stream.runHead,
-    Effect.asVoid,
-  );
-}
-
-const runDesktopCommitWithReconnectObserver = Effect.fn("runDesktopCommitWithReconnectObserver")(
-  function* <EState, ECommit>(
-    stateChanges: Stream.Stream<{ readonly phase: string }, EState>,
-    commit: Effect.Effect<void, ECommit>,
-  ) {
-    const armed = yield* Deferred.make<void>();
-    const reconnected = yield* Deferred.make<void>();
-    const observer = yield* stateChanges.pipe(
-      Stream.tap(() => Deferred.succeed(armed, undefined)),
-      waitForNextServerReconnect,
-      Effect.andThen(Deferred.succeed(reconnected, undefined)),
-      Effect.forkChild,
-    );
-    yield* Deferred.await(armed);
-    const commitExit = yield* commit.pipe(Effect.exit);
-    if (Exit.isSuccess(commitExit)) {
-      yield* Fiber.interrupt(observer);
-      return;
-    }
-    if (!isLegacyUpdateHandoffLoss(commitExit.cause)) {
-      yield* Fiber.interrupt(observer);
-      return yield* Effect.failCause(commitExit.cause);
-    }
-    yield* Deferred.await(reconnected).pipe(Effect.timeout(SERVER_UPDATE_RESUME_TIMEOUT));
-    return yield* Effect.failCause(commitExit.cause);
-  },
-);
-
-const waitForDesktopUpdateTarget = Effect.fn("waitForDesktopUpdateTarget")(function* <
-  EReady,
-  ECommit,
->(
-  targetVersion: string,
-  nextReady: Effect.Effect<ServerLifecycleStreamReadyEvent, EReady>,
-  retryCommit: Effect.Effect<void, ECommit>,
-): Effect.fn.Return<ServerLifecycleStreamReadyEvent, EReady | ECommit | ServerUpdateTerminalError> {
-  const maxCommitAttempts = 3;
-  for (let attempt = 1; attempt <= maxCommitAttempts; attempt += 1) {
-    const ready = yield* nextReady;
-    if (ready.payload.environment.serverVersion === targetVersion) return ready;
-    if (attempt === maxCommitAttempts) break;
-    const retryExit = yield* retryCommit.pipe(Effect.exit);
-    if (Exit.isSuccess(retryExit)) break;
-    if (!isLegacyUpdateHandoffLoss(retryExit.cause)) {
-      return yield* Effect.failCause(retryExit.cause);
-    }
-  }
-  return yield* new ServerUpdateTerminalError({
-    targetVersion,
-    status: "failed",
-    reason: DESKTOP_RESUMED_WITHOUT_UPDATE,
-  });
-});
-
 function serverUpdateStateForProgressEvent(
   fromVersion: string,
   targetVersion: string,
@@ -317,12 +237,7 @@ function serverUpdateStateForProgressEvent(
 ): Extract<ServerUpdateState, { status: "running" }> {
   return {
     status: "running",
-    stage:
-      event.type !== "complete"
-        ? event.stage
-        : event.result.method === "desktop-app" && event.result.desktopUpdateToken !== undefined
-          ? "installing"
-          : "resuming",
+    stage: event.type === "complete" ? "resuming" : event.stage,
     fromVersion,
     targetVersion,
     ...(event.type === "complete" && event.result.updateId !== undefined
@@ -359,29 +274,6 @@ function serverUpdateFailure(error: unknown): {
   return i18nMessage === undefined
     ? { message: serverUpdateFailureMessage(error) }
     : { message: serverUpdateFailureMessage(error), i18nMessage };
-}
-
-/** Marked text for a desktop app whose build track differs from its saved update track. */
-function desktopTrackMismatchText(mismatch: {
-  readonly buildChannel: DesktopUpdateChannel;
-  readonly savedChannel: DesktopUpdateChannel;
-}): string {
-  return msg(
-    "This {build, select, nightly {Nightly} other {Stable}} build can't update from the {saved, select, nightly {Nightly} other {Stable}} track on its own. Switch the update track back to {build, select, nightly {Nightly} other {Stable}}, or use Review beside Update track to retry the switch to {saved, select, nightly {Nightly} other {Stable}}.",
-    { build: mismatch.buildChannel, saved: mismatch.savedChannel },
-  );
-}
-
-const isServerSelfUpdateError = Schema.is(ServerSelfUpdateError);
-
-/** Gives a host's track mismatch marked text; older hosts send only the English `reason`. */
-function localizeServerSelfUpdateError<E>(error: E): E {
-  if (!isServerSelfUpdateError(error) || error.trackMismatch === undefined) return error;
-  return withI18nMessage(
-    error,
-    msg("Server update failed:"),
-    desktopTrackMismatchText(error.trackMismatch),
-  );
 }
 
 export function serverUpdateFailureText(
@@ -457,7 +349,6 @@ export function createServerUpdateCommands(
       let targetVersion = input.targetVersion;
       let fromVersion = atomRegistry.get(configAtom)?.environment.serverVersion ?? targetVersion;
       let currentStage: ServerUpdateStage = "downloading";
-      let desktopCommitLostTransport = false;
       atomRegistry.set(stateAtom, {
         status: "running",
         stage: currentStage,
@@ -467,9 +358,6 @@ export function createServerUpdateCommands(
 
       return Effect.gen(function* () {
         const environmentRegistry = yield* ServerConnection;
-        const desktopCommitStarting = yield* Deferred.make<void>();
-        const desktopReconnectObserverArmed = yield* Deferred.make<void>();
-        const desktopReconnected = yield* Deferred.make<void>();
         let accepting: { readonly session: RpcSession; readonly at: string } | undefined;
         let acceptedAt: string | undefined;
         // The baseline only describes the accepting process if the request rides its session,
@@ -480,18 +368,6 @@ export function createServerUpdateCommands(
               acceptedAt = accepting?.session === session ? accepting.at : undefined;
             }),
           ),
-        );
-        yield* Deferred.await(desktopCommitStarting).pipe(
-          Effect.andThen(
-            SubscriptionRef.changes(environmentRegistry.state).pipe(
-              Stream.tap(() => Deferred.succeed(desktopReconnectObserverArmed, undefined)),
-              Stream.dropWhile((state) => state.phase === "connected"),
-              Stream.filter((state) => state.phase === "connected"),
-              Stream.runHead,
-            ),
-          ),
-          Effect.andThen(Deferred.succeed(desktopReconnected, undefined)),
-          Effect.forkChild,
         );
         const result = yield* configScheduler.schedule(
           atomRegistry,
@@ -572,7 +448,6 @@ export function createServerUpdateCommands(
                       Effect.exit,
                     );
                   const selfUpdateMethod = currentConfig?.environment.capabilities.serverSelfUpdate;
-                  // Desktop preparation needs its terminal commit token.
                   const accepted =
                     receivedProgress &&
                     (selfUpdateMethod === "boot-service" || selfUpdateMethod === "respawn")
@@ -611,25 +486,6 @@ export function createServerUpdateCommands(
                   return yield* Effect.failCause(exit.cause);
                 });
 
-            if (
-              updateResult.method === "desktop-app" &&
-              updateResult.desktopUpdateToken !== undefined
-            ) {
-              yield* Deferred.succeed(desktopCommitStarting, undefined);
-              yield* Deferred.await(desktopReconnectObserverArmed);
-              const commitExit = yield* environmentRegistry
-                .run(
-                  request(WS_METHODS.serverCommitDesktopUpdate, {
-                    requestId: updateResult.desktopUpdateToken,
-                  }),
-                )
-                .pipe(Effect.exit);
-              if (Exit.isFailure(commitExit) && !isLegacyUpdateHandoffLoss(commitExit.cause)) {
-                return yield* Effect.failCause(commitExit.cause);
-              }
-              desktopCommitLostTransport = Exit.isFailure(commitExit);
-            }
-
             targetVersion = updateResult.targetVersion;
 
             currentStage = "resuming";
@@ -641,30 +497,13 @@ export function createServerUpdateCommands(
               ...(updateResult.updateId === undefined ? {} : { updateId: updateResult.updateId }),
             });
             return updateResult;
-          }).pipe(Effect.mapError(localizeServerSelfUpdateError)),
+          }),
         );
-
-        // A track switch's desktop host already on its track's newest build only saved the
-        // track; nothing restarts.
-        if (
-          result.method === "desktop-app" &&
-          result.desktopUpdateToken === undefined &&
-          result.targetVersion === fromVersion
-        ) {
-          atomRegistry.set(stateAtom, IDLE_SERVER_UPDATE_STATE);
-          return result;
-        }
 
         yield* nudgeReconnectDuringUpdateRestart({
           stateChanges: SubscriptionRef.changes(environmentRegistry.state),
           retryNow: environmentRegistry.retryNow(),
         }).pipe(Effect.forkChild);
-
-        if (result.method === "desktop-app" && desktopCommitLostTransport) {
-          yield* Deferred.await(desktopReconnected).pipe(
-            Effect.timeout(SERVER_UPDATE_RESUME_TIMEOUT),
-          );
-        }
 
         const waitForReady = environmentRegistry
           .runStream(subscribe(WS_METHODS.subscribeServerLifecycle, {}))
@@ -688,25 +527,7 @@ export function createServerUpdateCommands(
             }),
           ),
         );
-        const desktopUpdateToken = result.desktopUpdateToken;
-        const resumed =
-          result.method === "desktop-app" && desktopUpdateToken !== undefined
-            ? yield* waitForDesktopUpdateTarget(
-                result.targetVersion,
-                nextReady,
-                runDesktopCommitWithReconnectObserver(
-                  SubscriptionRef.changes(environmentRegistry.state),
-                  environmentRegistry
-                    .run(
-                      request(WS_METHODS.serverCommitDesktopUpdate, {
-                        requestId: desktopUpdateToken,
-                      }),
-                    )
-                    .pipe(Effect.asVoid),
-                ),
-              )
-            : yield* nextReady;
-        yield* validateServerUpdateReadyEvent(result, resumed);
+        yield* validateServerUpdateReadyEvent(result, yield* nextReady);
 
         atomRegistry.set(stateAtom, IDLE_SERVER_UPDATE_STATE);
         return result;

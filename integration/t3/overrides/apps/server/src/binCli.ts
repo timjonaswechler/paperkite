@@ -13,7 +13,6 @@ import * as PaperkiteRuntime from "./paperkite/integration/Runtime.ts";
 import * as NetService from "@t3tools/shared/Net";
 import packageJson from "../package.json" with { type: "json" };
 import { acpMcpBridgeCommand, acpMcpCallCommand } from "./cli/acpMcpBridge.ts";
-import { appCommand } from "./cli/app.ts";
 import { browserCommand } from "./cli/browser.ts";
 import { extendConnectionAttemptTimeout, keepOutboundFetchOnHttp1 } from "./outboundHttp.ts";
 import { sharedServerCommandFlags } from "./cli/config.ts";
@@ -48,7 +47,9 @@ export const makeCli = (name: "t3" | "paperkite" = "t3") =>
     // Retired command names must not fall through to the default positional cwd.
     Command.validate(({ cwd }) =>
       Option.isSome(cwd) &&
-      ["auth", "connect", "up", "status", "pair", "environment", "ssh-helper"].includes(cwd.value)
+      ["app", "auth", "connect", "up", "status", "pair", "environment", "ssh-helper"].includes(
+        cwd.value,
+      )
         ? Effect.fail(
             new CliError.UnknownSubcommand({
               subcommand: cwd.value,
@@ -70,7 +71,6 @@ export const makeCli = (name: "t3" | "paperkite" = "t3") =>
       acpMcpCallCommand,
       startCommand,
       serveCommand,
-      appCommand,
       browserCommand,
       projectCommand,
       threadCommand,

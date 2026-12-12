@@ -519,12 +519,6 @@ export function rememberPreviewUrl(ref: ThreadRef, url: string): void {
   }));
 }
 
-export function isPreviewSupportedInRuntime(): boolean {
-  if (typeof window === "undefined") return false;
-  return Boolean(window.desktopBridge?.preview);
-}
-
-/** Releases desktop-host pages as well as local session state. */
 export function clearThreadPreviewState(ref: ThreadRef): void {
   updateThreadPreviewState(ref, (current) =>
     Object.keys(current.sessions).length === 0 ? current : EMPTY_THREAD_PREVIEW_STATE,

@@ -1,6 +1,5 @@
 import type { PreviewAppearancePreference } from "@t3tools/contracts/single-server";
 import type { PreviewOpenInput } from "@t3tools/contracts/single-server";
-import type { PreviewRuntime } from "@t3tools/contracts/single-server";
 import type { PreviewSessionSnapshot } from "@t3tools/contracts/single-server";
 import type { PreviewViewportSetting } from "@t3tools/contracts/single-server";
 import type { PreviewZoomFactor } from "@t3tools/contracts/single-server";
@@ -10,7 +9,6 @@ import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { resolveBrowserDefaults } from "~/browser/browserDefaults";
 import { BrowserSettingsReadError, isBrowserSettingsReadError } from "~/browser/openFileInPreview";
-import { previewRuntimeFor } from "~/browser/previewRuntime";
 import { applyPreviewServerSnapshot, rememberPreviewUrl } from "~/previewStateStore";
 interface OpenPreviewSessionInput<E> {
   openPreview: (input: PreviewOpenInput) => Promise<AtomCommandResult<PreviewSessionSnapshot, E>>;
@@ -20,7 +18,6 @@ interface OpenPreviewSessionInput<E> {
   profileId?: string;
   zoomFactor?: PreviewZoomFactor;
   colorScheme?: PreviewAppearancePreference;
-  runtime?: PreviewRuntime;
 }
 export async function openPreviewSession<E>(
   input: OpenPreviewSessionInput<E>,
@@ -35,7 +32,6 @@ export async function openPreviewSession<E>(
   if (isBrowserSettingsReadError(defaults)) {
     return AsyncResult.failure(Cause.fail(defaults));
   }
-  const runtime = input.runtime ?? previewRuntimeFor();
   const result = await input.openPreview({
     threadId: input.threadRef.threadId,
     ...(input.url === undefined
@@ -45,13 +41,9 @@ export async function openPreviewSession<E>(
         }),
     viewport: input.viewport ?? defaults.viewport,
     profileId: input.profileId ?? defaults.profileId,
-    ...(runtime === undefined || runtime === "desktop"
-      ? {}
-      : {
-          runtime,
-          zoomFactor: input.zoomFactor ?? defaults.zoomFactor,
-          colorScheme: input.colorScheme ?? defaults.appearance,
-        }),
+    runtime: "server",
+    zoomFactor: input.zoomFactor ?? defaults.zoomFactor,
+    colorScheme: input.colorScheme ?? defaults.appearance,
   });
   if (result._tag === "Failure") {
     return result;

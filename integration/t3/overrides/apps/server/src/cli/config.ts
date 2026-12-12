@@ -8,7 +8,7 @@ import {
 } from "@t3tools/shared/observability";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 import { parsePersistedServerObservabilitySettings } from "@t3tools/shared/serverSettings";
-import { DesktopBackendBootstrap, PortSchema } from "@t3tools/contracts";
+import { PortSchema } from "@t3tools/contracts";
 import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -24,7 +24,6 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import { Argument, Flag } from "effect/cli";
 import * as CliError from "effect/cli/CliError";
 
-import { readBootstrapEnvelope } from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
@@ -32,8 +31,8 @@ import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntim
 import { isServerOwnershipHeld } from "../serverOwnership.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
 
-const modeFlag = Flag.Literals("mode", ServerConfig.RuntimeMode.literals).pipe(
-  Flag.withDescription("Runtime mode. `desktop` keeps loopback defaults unless overridden."),
+const modeFlag = Flag.Literals("mode", ["web"]).pipe(
+  Flag.withDescription("Run the Paperkite web server."),
   Flag.optional,
 );
 const portFlag = Flag.Int("port").pipe(
@@ -58,11 +57,6 @@ const devUrlFlag = Flag.String("dev-url").pipe(
 );
 const noBrowserFlag = Flag.Boolean("no-browser").pipe(
   Flag.withDescription("Disable automatic browser opening."),
-  Flag.optional,
-);
-const bootstrapFdFlag = Flag.Int("bootstrap-fd").pipe(
-  Flag.withSchema(Schema.Int),
-  Flag.withDescription("Read one-time bootstrap secrets from the given file descriptor."),
   Flag.optional,
 );
 const autoBootstrapProjectFromCwdFlag = Flag.Boolean("auto-bootstrap-project-from-cwd").pipe(
@@ -134,7 +128,7 @@ const EnvServerConfig = Config.all({
   otlpProtocol: Config.schema(OtlpProtocol, "T3CODE_OTLP_PROTOCOL").pipe(
     Config.withDefault("http/json"),
   ),
-  mode: Config.schema(ServerConfig.RuntimeMode, "T3CODE_MODE").pipe(
+  mode: Config.schema(Schema.Literal("web"), "T3CODE_MODE").pipe(
     Config.option,
     Config.map(Option.getOrUndefined),
   ),
@@ -155,10 +149,7 @@ const EnvServerConfig = Config.all({
     Config.option,
     Config.map(Option.getOrUndefined),
   ),
-  bootstrapFd: Config.Int("T3CODE_BOOTSTRAP_FD").pipe(
-    Config.option,
-    Config.map(Option.getOrUndefined),
-  ),
+  bootstrapFd: Config.option(Config.schema(Schema.Never, "T3CODE_BOOTSTRAP_FD")),
   autoBootstrapProjectFromCwd: Config.Boolean("T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD").pipe(
     Config.option,
     Config.map(Option.getOrUndefined),
@@ -199,14 +190,13 @@ const DevAuthTokenConfig = Config.Redacted("T3CODE_DEV_AUTH_TOKEN").pipe(
 );
 
 export interface CliServerFlags {
-  readonly mode: Option.Option<ServerConfig.RuntimeMode>;
+  readonly mode: Option.Option<"web">;
   readonly port: Option.Option<number>;
   readonly host: Option.Option<string>;
   readonly baseDir: Option.Option<string>;
   readonly cwd: Option.Option<string>;
   readonly devUrl: Option.Option<URL>;
   readonly noBrowser: Option.Option<boolean>;
-  readonly bootstrapFd: Option.Option<number>;
   readonly autoBootstrapProjectFromCwd: Option.Option<boolean>;
   readonly logWebSocketEvents: Option.Option<boolean>;
   readonly tailscaleServeEnabled: Option.Option<boolean>;
@@ -241,7 +231,6 @@ export const sharedServerCommandFlags = {
   ),
   devUrl: devUrlFlag,
   noBrowser: noBrowserFlag,
-  bootstrapFd: bootstrapFdFlag,
   autoBootstrapProjectFromCwd: autoBootstrapProjectFromCwdFlag,
   logWebSocketEvents: logWebSocketEventsFlag,
   tailscaleServeEnabled: tailscaleServeFlag,
@@ -290,44 +279,22 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     cwd: flags.cwd ?? Option.none(),
     devUrl: flags.devUrl ?? Option.none(),
     noBrowser: flags.noBrowser ?? Option.none(),
-    bootstrapFd: flags.bootstrapFd ?? Option.none(),
     autoBootstrapProjectFromCwd: flags.autoBootstrapProjectFromCwd ?? Option.none(),
     logWebSocketEvents: flags.logWebSocketEvents ?? Option.none(),
     tailscaleServeEnabled: flags.tailscaleServeEnabled ?? Option.none(),
     tailscaleServePort: flags.tailscaleServePort ?? Option.none(),
     lan: flags.lan ?? Option.none(),
   } satisfies CliServerFlags;
-  const bootstrapFd = Option.getOrUndefined(normalizedFlags.bootstrapFd) ?? env.bootstrapFd;
-  const bootstrapEnvelope =
-    bootstrapFd !== undefined
-      ? yield* readBootstrapEnvelope(DesktopBackendBootstrap, bootstrapFd)
-      : Option.none();
-  const bootstrap = Option.getOrUndefined(bootstrapEnvelope);
-
-  const mode: ServerConfig.RuntimeMode = Option.getOrElse(
-    resolveOptionPrecedence(
-      normalizedFlags.mode,
-      Option.fromUndefinedOr(env.mode),
-      Option.fromUndefinedOr(bootstrap?.mode),
-    ),
-    () => "web",
-  );
-
   const devUrl = Option.getOrElse(
     resolveOptionPrecedence(normalizedFlags.devUrl, Option.fromUndefinedOr(env.devUrl)),
     () => undefined,
   );
-  const devAuthToken =
-    mode === "web" && devUrl !== undefined ? yield* DevAuthTokenConfig : undefined;
+  const devAuthToken = devUrl !== undefined ? yield* DevAuthTokenConfig : undefined;
   const explicitBaseDir = resolveOptionPrecedence(
     normalizedFlags.baseDir,
     Option.fromUndefinedOr(env.t3Home),
   ).pipe(Option.filter((value) => value.trim().length > 0));
-  const baseDir = yield* resolveBaseDir(
-    Option.getOrUndefined(
-      resolveOptionPrecedence(explicitBaseDir, Option.fromUndefinedOr(bootstrap?.t3Home)),
-    ),
-  );
+  const baseDir = yield* resolveBaseDir(Option.getOrUndefined(explicitBaseDir));
   const rawCwd = Option.getOrElse(normalizedFlags.cwd, () => process.cwd());
   const cwd = path.resolve(yield* expandHomePath(rawCwd.trim()));
   const profile = yield* PaperkiteRuntime.Profile;
@@ -338,7 +305,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   });
   // An interactive CLI must not start over a discovered server. Lifetime locking
   // and supervisor handoff are separate; this preflight cannot arbitrate two starts.
-  if (options?.rejectRunningServer && mode === "web") {
+  if (options?.rejectRunningServer) {
     const runtime = yield* readPersistedServerRuntimeState(derivedPaths.serverRuntimeStatePath);
     // A killed container can leave a record whose PID is now ours or an unrelated process's.
     // Lock-aware records are live only while their owner still holds the lock.
@@ -379,20 +346,9 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
       isHeadlessStartup ? Option.some(true) : Option.none(),
       normalizedFlags.noBrowser,
       Option.fromUndefinedOr(env.noBrowser),
-      Option.fromUndefinedOr(bootstrap?.noBrowser),
     ),
-    () => mode === "desktop",
+    () => false,
   );
-  const desktopBootstrapToken = bootstrap?.desktopBootstrapToken;
-  const desktopBootstrapSecret = bootstrap?.desktopBootstrapSecret;
-  const desktopReadinessSecret = bootstrap?.desktopReadinessSecret;
-  const shellEnvironmentPrepared = bootstrap?.shellEnvironmentPrepared;
-  const desktopTelemetryFd = bootstrap?.desktopTelemetryFd;
-  const desktopTelemetryControlFd = bootstrap?.desktopTelemetryControlFd;
-  const desktopAppUpdate = bootstrap?.desktopAppUpdate;
-  const desktopBrowserFd = bootstrap?.desktopBrowserFd;
-  const desktopBrowserControlFd = bootstrap?.desktopBrowserControlFd;
-  const resourceMonitorPath = bootstrap?.resourceMonitorPath;
   const autoBootstrapProjectFromCwd = Option.getOrElse(
     resolveOptionPrecedence(
       Option.fromUndefinedOr(options?.forceAutoBootstrapProjectFromCwd),
@@ -400,7 +356,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
       normalizedFlags.autoBootstrapProjectFromCwd,
       Option.fromUndefinedOr(env.autoBootstrapProjectFromCwd),
     ),
-    () => mode === "web",
+    () => true,
   );
   const logWebSocketEvents = Option.getOrElse(
     resolveOptionPrecedence(
@@ -413,7 +369,6 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     resolveOptionPrecedence(
       normalizedFlags.tailscaleServeEnabled,
       Option.fromUndefinedOr(env.tailscaleServeEnabled),
-      Option.fromUndefinedOr(bootstrap?.tailscaleServeEnabled),
     ),
     () => false,
   );
@@ -421,7 +376,6 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     resolveOptionPrecedence(
       normalizedFlags.tailscaleServePort,
       Option.fromUndefinedOr(env.tailscaleServePort),
-      Option.fromUndefinedOr(bootstrap?.tailscaleServePort),
     ),
     () => 443,
   );
@@ -429,7 +383,6 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const explicitHost = resolveOptionPrecedence(
     normalizedFlags.host,
     Option.fromUndefinedOr(env.host),
-    Option.fromUndefinedOr(bootstrap?.host),
   );
   // Private networks only, so clients learn a LAN address and prefer it over
   // T3 Connect. `t3 service install` writes T3CODE_LAN=false for a new
@@ -437,28 +390,18 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const lan = resolveOptionPrecedence(normalizedFlags.lan, Option.fromUndefinedOr(env.lan));
   const privateNetworkOnly =
     Option.isNone(explicitHost) &&
-    mode === "web" &&
     (Option.isSome(lan)
       ? lan.value
       : yield* resolveServiceLauncherMode().pipe(
           Effect.map((launcher) => launcher.managed),
           Effect.orElseSucceed(() => false),
         ));
-  const host = Option.getOrElse(explicitHost, () =>
-    privateNetworkOnly ? "0.0.0.0" : mode === "desktop" ? "127.0.0.1" : undefined,
-  );
+  const host = Option.getOrElse(explicitHost, () => (privateNetworkOnly ? "0.0.0.0" : undefined));
   const port = yield* Option.match(
-    resolveOptionPrecedence(
-      normalizedFlags.port,
-      Option.fromUndefinedOr(env.port),
-      Option.fromUndefinedOr(bootstrap?.port),
-    ),
+    resolveOptionPrecedence(normalizedFlags.port, Option.fromUndefinedOr(env.port)),
     {
       onSome: (value) => Effect.succeed(value),
       onNone: () => {
-        if (mode === "desktop") {
-          return Effect.succeed(ServerConfig.DEFAULT_PORT);
-        }
         return selectAutomaticPort(ServerConfig.DEFAULT_PORT, host);
       },
     },
@@ -477,7 +420,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     "traces",
     { url: env.otlpTracesUrl, export: signalExport },
     {
-      bootstrapUrl: bootstrap?.otlpTracesUrl,
+      bootstrapUrl: undefined,
       settingsUrl: persistedObservabilitySettings.otlpTracesUrl,
     },
   );
@@ -486,7 +429,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     "metrics",
     { url: env.otlpMetricsUrl, export: signalExport },
     {
-      bootstrapUrl: bootstrap?.otlpMetricsUrl,
+      bootstrapUrl: undefined,
       settingsUrl: persistedObservabilitySettings.otlpMetricsUrl,
     },
   );
@@ -495,7 +438,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     "logs",
     { url: env.otlpLogsUrl, export: signalExport },
     {
-      bootstrapUrl: bootstrap?.otlpLogsUrl,
+      bootstrapUrl: undefined,
       settingsUrl: persistedObservabilitySettings.otlpLogsUrl,
     },
   );
@@ -520,7 +463,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     ...(logs !== undefined ? { otlpLogsSource: logs.source } : {}),
     ...(logs?.variable !== undefined ? { otlpLogsVariable: logs.variable } : {}),
     otelEnvironment: otel,
-    mode,
+    mode: "web",
     port,
     cwd,
     baseDir: dataBaseDir,
@@ -534,16 +477,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     devAllowedOrigins: env.devAllowedOrigins,
     noBrowser,
     startupPresentation,
-    desktopBootstrapToken,
-    ...(desktopBootstrapSecret === undefined ? {} : { desktopBootstrapSecret }),
-    ...(desktopReadinessSecret === undefined ? {} : { desktopReadinessSecret }),
-    ...(shellEnvironmentPrepared === undefined ? {} : { shellEnvironmentPrepared }),
-    desktopTelemetryFd,
-    desktopTelemetryControlFd,
-    ...(desktopAppUpdate === undefined ? {} : { desktopAppUpdate }),
-    desktopBrowserFd,
-    desktopBrowserControlFd,
-    resourceMonitorPath,
+    desktopBootstrapToken: undefined,
     autoBootstrapProjectFromCwd,
     logWebSocketEvents,
     tailscaleServeEnabled,
@@ -567,7 +501,6 @@ export const resolveCliAuthConfig = (
       cwd: Option.none(),
       devUrl: flags.devUrl ?? Option.none(),
       noBrowser: Option.none(),
-      bootstrapFd: Option.none(),
       autoBootstrapProjectFromCwd: Option.none(),
       logWebSocketEvents: Option.none(),
       tailscaleServeEnabled: Option.none(),
