@@ -396,7 +396,6 @@ export default function ChatView(props: ChatViewProps) {
   } = props;
   const embedded = parentPanel !== undefined;
   const application = useContext(ApplicationPanel);
-  const workspace = embedded ? null : application;
   const canOperateThread = useServerScope(AuthOrchestrationOperateScope);
   const draftId = routeKind === "draft" ? props.draftId : null;
   const handleNewThread = useNewThreadHandler();
@@ -1057,6 +1056,11 @@ export default function ChatView(props: ChatViewProps) {
     panelAnimationDurationMs,
   );
   const rightPanelPresent = rightPanelPresence.present;
+  // The assistant shares the right column with tools, including during panel transitions.
+  const workspace =
+    embedded || !application
+      ? null
+      : { ...application, showChat: application.showChat && !rightPanelOpen && !rightPanelPresent };
   const rightPanelControlsInPanel =
     shouldUsePlanSidebarSheet && rightPanelPresent && rightPanelOpen;
   const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet;

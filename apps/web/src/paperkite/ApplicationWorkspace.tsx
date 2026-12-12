@@ -113,7 +113,7 @@ export function ApplicationWorkspace({
   const [error, setError] = useState("");
   const panelRequest = useRef<PanelRequest | null>(null);
   const [area, setArea] = useState("overview");
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(target?.kind !== "server");
   const [request, setRequest] = useState(() => load);
   const createProject = useAtomCommand(projectCommands.create, { reportFailure: false });
   const stopSession = useAtomCommand(threadCommands.stopSession, { reportFailure: false });
@@ -166,7 +166,7 @@ export function ApplicationWorkspace({
     setSelection(id);
     setLocalStorageItem(selectionKey, id, Schema.String);
     setError("");
-    setCollapsed(false);
+    setCollapsed(true);
     if (target) void navigate({ to: "/" });
   }
   async function fillFromPosting() {
