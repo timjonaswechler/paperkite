@@ -1,4 +1,4 @@
-import { CommandDialog, CommandDialogPopup } from "../components/ui/command";
+import { Dialog, DialogPopup } from "../components/ui/dialog";
 import { projectRef } from "@t3tools/client-runtime/single-server/references";
 import { ProjectId } from "@t3tools/contracts/single-server";
 import {
@@ -98,6 +98,7 @@ export function ApplicationWorkspace({
   const [selection, setSelection] = useState(() =>
     getLocalStorageItem(selectionKey, Schema.String),
   );
+  const postingUrlInput = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<ApplicationInput | null>(null);
   const [step, setStep] = useState<"position" | "details">("position");
   const [postingUrl, setPostingUrl] = useState("");
@@ -400,6 +401,7 @@ export function ApplicationWorkspace({
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
                 <Input
+                  ref={postingUrlInput}
                   id="posting-url"
                   inputMode="url"
                   placeholder="https://…"
@@ -544,16 +546,22 @@ export function ApplicationWorkspace({
     </form>
   );
   const createDialog = (
-    <CommandDialog
+    <Dialog
       open={creating}
       onOpenChange={(open) => {
         if (!open) cancelEditing();
       }}
     >
-      <CommandDialogPopup aria-label={gt("New application")} className="max-h-full overflow-hidden">
+      <DialogPopup
+        aria-label={gt("New application")}
+        initialFocus={postingUrlInput}
+        showCloseButton={false}
+        bottomStickOnMobile={false}
+        className="max-w-xl overflow-hidden"
+      >
         {creating ? form : null}
-      </CommandDialogPopup>
-    </CommandDialog>
+      </DialogPopup>
+    </Dialog>
   );
   if (target && routeProject && !isApplicationProject(routeProject)) {
     return (

@@ -1289,6 +1289,9 @@ it("opens the new application dialog from the sidebar and dismisses it without n
   const dialog = page.getByRole("dialog", { name: "New application" });
   await page.getByRole("button", { name: "New application", exact: true }).click();
   await expect.element(dialog).toBeVisible();
+  const backdrop = document.querySelector<HTMLElement>('[data-slot="dialog-backdrop"]');
+  expect(backdrop).toBeVisible();
+  expect(getComputedStyle(backdrop!).backdropFilter).toContain("blur(");
   await dialog.getByLabelText("Company").fill("Nordlicht");
   await dialog.getByLabelText("Position").fill("Design");
   await dialog.getByRole("button", { name: "Continue" }).click();
