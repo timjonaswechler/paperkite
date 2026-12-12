@@ -4,7 +4,7 @@
 
 - **Paperkite** is our product. Use this name in the web UI, CLI, server output, CI and product documentation.
 - **T3 Upstream** is the pinned dependency under `vendor/t3/`. **T3 Code** means the original application. Preserve native package names, SDK contracts, external service identities, license notices and factual attribution.
-- **Paperkite Stable** serves a successful build of `main`. **Paperkite Dev** previews the selected PR and otherwise follows Stable. The two instances have separate data.
+- **Paperkite Stable** serves a successful build of `main`. **Paperkite Dev** previews the selected PR or a locally published commit and otherwise follows Stable. The two instances have separate data.
 
 ## Product boundary
 
@@ -27,7 +27,8 @@ The engineering guidance in [T3's AGENTS.md](vendor/t3/AGENTS.md) applies to own
 - Add integrations before replacing upstream files. Every replacement needs a reason and the original file's SHA-256 in `integration/t3/composition.json`.
 - Use `pnpm setup`, `pnpm compose`, `pnpm check`, `pnpm test` and `pnpm build`; see [development](docs/operations/development.md). Builds precede web typechecks because T3 generates route types during its build.
 - The dependency-free bootstrap and its Node tests are the pre-install exception described in T3's scripts guidance. Application and post-install service/CLI code follow Effect conventions; do not extend the bootstrap into a domain runtime.
-- Production access, data migration, deployment and changes to the agreed access policy require separate explicit permission.
+- After completing and checking a product change, publish it directly to Paperkite Dev on beast unless the user asks otherwise. Use the local preview procedure in `.local/t3/ops/README.md`, verify the running commit and report the Dev link. The user has authorized this Dev deployment workflow.
+- Production access, deployments outside Dev, data migration and changes to the agreed access policy require separate explicit permission.
 - Development state stays in this checkout's `.local/t3/`, with seeding disabled. Never read credentials into fixtures or point a process at existing Paperkite/T3 data. Track and stop only processes you started.
 - Use focused checks while iterating. CI owns full suites. Do not weaken checks or hide unsupported upstream tooling behind a successful exit.
 - Keep the upstream license and trademark policy intact. Paperkite is an independent, unofficial derivative. Do not present it as a T3 Tools product.

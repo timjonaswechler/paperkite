@@ -18,6 +18,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
+import { ServerBrowser } from "../../preview/ServerBrowser.ts";
 import { importPosting } from "./JobPosting.ts";
 import * as Runtime from "./Runtime.ts";
 
@@ -45,6 +46,7 @@ const handlers = HttpApiBuilder.group(
   "runtime",
   Effect.fnUntraced(function* (group) {
     const policy = yield* RuntimePolicy.RuntimePolicy;
+    const browser = yield* ServerBrowser;
     const sql = yield* SqlClient.SqlClient;
     const path = yield* Path.Path;
     const config = yield* ServerConfig.ServerConfig;
@@ -53,7 +55,7 @@ const handlers = HttpApiBuilder.group(
       workspaceRoot: path.join(config.cwd, applicationProject(row.id)),
     });
     return group
-      .handle("importPosting", ({ payload }) => importPosting(payload.url))
+      .handle("importPosting", ({ payload }) => importPosting(payload.url, browser.offlinePage))
       .handle("applications", () =>
         listApplications().pipe(
           Effect.provideService(SqlClient.SqlClient, sql),

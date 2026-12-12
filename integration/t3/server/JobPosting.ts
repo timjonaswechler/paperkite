@@ -1,4 +1,7 @@
 import * as NodeDnsPromises from "node:dns/promises";
+import type { Page } from "playwright-core";
+import type { ServerBrowser } from "../../preview/ServerBrowser.ts";
+import { constVoid } from "effect/Function";
 import { Client } from "undici";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -29,7 +32,7 @@ export function postingUrl(value: string, base?: URL) {
 
 // Pin each connection to the checked DNS answer, including every redirect. Keep TLS
 // verification and the Host header bound to the original name. No cookies or proxy.
-async function download(value: string, signal: AbortSignal) {
+async function download(value: string, signal: AbortSignal, headers: Record<string, string>) {
   let url = postingUrl(value);
   for (let hop = 0; hop <= 4; hop++) {
     const { address } = await NodeDnsPromises.lookup(url.hostname, { family: 4 });
@@ -47,19 +50,16 @@ async function download(value: string, signal: AbortSignal) {
         method: "GET",
         path: url.pathname + url.search,
         signal,
-        headers: { Accept: "text/html, text/plain", "Accept-Encoding": "identity" },
+        headers: { ...headers, "Accept-Encoding": "identity" },
       });
       const location = response.headers.location;
+      const body = Buffer.from(await response.body.arrayBuffer());
       if ([301, 302, 303, 307, 308].includes(response.statusCode) && typeof location === "string") {
         url = postingUrl(location, url);
         continue;
       }
-      if (
-        response.statusCode !== 200 ||
-        !/^text\/(html|plain)\b/i.test(String(response.headers["content-type"] ?? ""))
-      )
-        break;
-      return postingText(await response.body.text());
+      if (response.statusCode !== 200) break;
+      return { body, contentType: String(response.headers["content-type"] ?? ""), url };
     } finally {
       await client.destroy();
     }
@@ -165,19 +165,136 @@ const extract = Effect.fn("JobPosting.extract")(function* (text: string) {
   return usablePosting(fields) ?? ("unavailable" as const);
 });
 
-export const importPosting = (url: string) =>
-  Effect.tryPromise({
-    try: (signal) => download(url, signal),
+const documentType = /^text\/(html|plain)\b/i;
+const readableResources = new Set(["document", "script", "stylesheet", "xhr", "fetch"]);
+
+// The browser is offline. Only bounded GETs through the same pinned public HTTPS
+// transport as the direct reader are fulfilled. Never forward cookies or credentials.
+export async function renderPosting(page: Page, url: string, signal: AbortSignal, read = download) {
+  const controller = new AbortController();
+  const stopped = AbortSignal.any([signal, controller.signal]);
+  let requests = 0;
+  let bytes = 0;
+  try {
+    await page.context().route("**/*", async (route) => {
+      const request = route.request();
+      try {
+        if (
+          request.method() !== "GET" ||
+          !readableResources.has(request.resourceType()) ||
+          ++requests > 80 ||
+          bytes >= 12_000_000
+        )
+          return await route.abort();
+        const headers = request.headers();
+        const response = await read(postingUrl(request.url()).href, stopped, {
+          accept: headers.accept ?? "*/*",
+          "user-agent": headers["user-agent"] ?? "Paperkite",
+          "accept-language": headers["accept-language"] ?? "en",
+        });
+        bytes += response.body.length;
+        if (
+          bytes > 12_000_000 ||
+          (request.resourceType() === "document" && !documentType.test(response.contentType))
+        )
+          return await route.abort();
+        await route.fulfill({ body: response.body, contentType: response.contentType });
+      } catch {
+        await route.abort().catch(constVoid);
+      }
+    });
+    // Do not lose an already readable job because an unrelated script is slow.
+    await page.goto(url, { waitUntil: "commit", timeout: 18000 });
+    await page.waitForLoadState("domcontentloaded", { timeout: 6000 }).catch(constVoid);
+    // Some portals hydrate the visible page with POSTs. Their JobPosting metadata
+    // already contains the full ad, without submitting any requests on the user's behalf.
+    const structured = async () => {
+      const blocks = await page.locator('script[type="application/ld+json"]').allTextContents();
+      const job = blocks.find((block) =>
+        /"@type"\s*:\s*(?:\[\s*)?"(?:https?:\/\/schema\.org\/)?JobPosting"/i.test(block),
+      );
+      if (!job) return "";
+      return postingText(
+        job
+          .slice(0, 200000)
+          .replaceAll("&lt;", "<")
+          .replaceAll("&gt;", ">")
+          .replaceAll("&quot;", '"'),
+      );
+    };
+    const initial = await structured();
+    if (initial.length >= 300 && /"description"\s*:/i.test(initial)) {
+      return [await page.title(), initial].join("\n").slice(0, 48000);
+    }
+    await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(constVoid);
+    await page
+      .waitForFunction("(document.body?.innerText.trim().length ?? 0) >= 300", undefined, {
+        timeout: 4000,
+        polling: 200,
+      })
+      .catch(constVoid);
+    const main = page.locator("main, [role=main], article").first();
+    const content = (await main.isVisible()) ? await main.innerText() : "";
+    const text = content.trim().length >= 300 ? content : await page.locator("body").innerText();
+    const metadata = await structured();
+    if (!text.trim() && !metadata) return "";
+    return [await page.title(), metadata, text].filter(Boolean).join("\n").slice(0, 48000);
+  } finally {
+    controller.abort();
+  }
+}
+
+type OfflinePage = ServerBrowser["Service"]["offlinePage"];
+const readRendered = (url: string, offlinePage: OfflinePage) =>
+  offlinePage.pipe(
+    Effect.flatMap((page) =>
+      Effect.tryPromise({
+        try: (signal) => renderPosting(page, url, signal),
+        catch: () => "unavailable" as const,
+      }).pipe(Effect.timeout("38 seconds")),
+    ),
+    Effect.scoped,
+    Effect.orElseSucceed(() => ""),
+  );
+
+const analyze = (text: string) =>
+  extract(text).pipe(
+    Effect.scoped,
+    Effect.timeout("90 seconds"),
+    Effect.orElseSucceed(() => "failed" as const),
+  );
+
+export const importPosting = Effect.fn("JobPosting.import")(function* (
+  url: string,
+  offlinePage: OfflinePage,
+) {
+  const valid = yield* Effect.try({
+    try: () => postingUrl(url),
+    catch: () => "invalid" as const,
+  }).pipe(Effect.orElseSucceed(() => null));
+  if (!valid) return "unavailable" as const;
+  const direct = yield* Effect.tryPromise({
+    try: async (signal) => {
+      const response = await download(valid.href, signal, { accept: "text/html, text/plain" });
+      return {
+        url: response.url.href,
+        text: documentType.test(response.contentType)
+          ? postingText(response.body.toString("utf8"))
+          : "",
+      };
+    },
     catch: () => "unavailable" as const,
   }).pipe(
     Effect.timeout("15 seconds"),
-    Effect.matchEffect({
-      onFailure: () => Effect.succeed("unavailable" as const),
-      onSuccess: (text) =>
-        extract(text).pipe(
-          Effect.scoped,
-          Effect.timeout("90 seconds"),
-          Effect.orElseSucceed(() => "failed" as const),
-        ),
-    }),
+    Effect.orElseSucceed(() => ({ url: valid.href, text: "" })),
   );
+  // Avoid spending a model request on a JavaScript shell.
+  const analyzed = direct.text.length >= 300;
+  const result = analyzed ? yield* analyze(direct.text) : ("unavailable" as const);
+  if (result !== "unavailable") return result;
+  const rendered = yield* readRendered(direct.url, offlinePage);
+  const text = rendered || direct.text;
+  if (!text || (analyzed && text.replace(/\s+/g, " ") === direct.text))
+    return "unavailable" as const;
+  return yield* analyze(text);
+});

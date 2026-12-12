@@ -254,6 +254,7 @@ export type ProfileReporter = (input: PreviewReportProfilesInput) => Effect.Effe
 export class ServerBrowser extends Context.Service<
   ServerBrowser,
   {
+    readonly offlinePage: Effect.Effect<Page, ServerBrowserLaunchError, Scope.Scope>;
     readonly attachViewer: (input: {
       readonly threadId: string;
       readonly tabId: string;
@@ -3219,6 +3220,27 @@ const make = Effect.gen(function* () {
     });
 
   return ServerBrowser.of({
+    // Consumers fulfill approved requests explicitly. Never inherit a profile or a user's tabs.
+    offlinePage: previewBrowser.executable.pipe(
+      // The installer keeps running while the interactive preview reports progress.
+      // An import has no retry button for installation, so wait for that same download.
+      Effect.retry({ while: (error) => error._tag === "PreviewBrowserInstallingError", times: 14 }),
+      Effect.mapError((cause) => new ServerBrowserLaunchError({ cause })),
+      Effect.andThen(
+        Effect.acquireRelease(
+          Effect.tryPromise({
+            try: () =>
+              contexts.scratchPage({
+                offline: true,
+                serviceWorkers: "block",
+                acceptDownloads: false,
+              }),
+            catch: (cause) => new ServerBrowserLaunchError({ cause }),
+          }),
+          (page) => Effect.promise(() => page.context().close().catch(constVoid)),
+        ),
+      ),
+    ),
     attachViewer,
     clearProfile,
     profileReporter,
