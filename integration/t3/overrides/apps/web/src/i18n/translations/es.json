@@ -7914,5 +7914,16 @@
   "4a00305dda1a153e": "Nuevo chat",
   "dc8b0f21fc87be70": "Minimizar",
   "6cc23f676a476af2": "Añadir candidatura",
-  "2ac3935e922e0d48": "Aún no hay candidaturas"
+  "2ac3935e922e0d48": "Aún no hay candidaturas",
+  "ff9af416775988bc": "Paso {step} de 2",
+  "9f35dee5b2ca3b01": "¿A qué puesto te presentas?",
+  "b0999bb08ae62382": "Estos datos son opcionales. Puedes añadirlos más tarde.",
+  "40889d9704f938ab": "Crear candidatura",
+  "ce22b96bb8b2c15d": "No se pudo leer la oferta. Comprueba el enlace HTTPS público o introduce los datos manualmente.",
+  "97a85005255103b5": "Codex no pudo rellenar el formulario. Inténtalo de nuevo o introduce los datos manualmente.",
+  "afa54996a0e333ee": "Pega el enlace de la oferta para que Codex complete los datos que faltan o introdúcelos manualmente.",
+  "d2e5823b7c94a7db": "Enlace a la oferta",
+  "a5dc012bbd20c5fc": "Leyendo oferta…",
+  "1cc853a033e8f4d7": "Rellenar con IA",
+  "fc11b165d82c3c40": "Revisa los datos de ambos pasos antes de guardar."
 }

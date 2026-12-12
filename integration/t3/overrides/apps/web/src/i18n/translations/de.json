@@ -7916,5 +7916,16 @@
   "4a00305dda1a153e": "Neuer Chat",
   "dc8b0f21fc87be70": "Minimieren",
   "6cc23f676a476af2": "Bewerbung hinzufügen",
-  "2ac3935e922e0d48": "Noch keine Bewerbungen"
+  "2ac3935e922e0d48": "Noch keine Bewerbungen",
+  "ff9af416775988bc": "Schritt {step} von 2",
+  "9f35dee5b2ca3b01": "Auf welche Stelle bewirbst du dich?",
+  "b0999bb08ae62382": "Diese Angaben sind freiwillig. Du kannst sie später ergänzen.",
+  "40889d9704f938ab": "Bewerbung anlegen",
+  "ce22b96bb8b2c15d": "Die Anzeige konnte nicht gelesen werden. Prüfe den öffentlichen HTTPS-Link oder trage die Daten selbst ein.",
+  "97a85005255103b5": "Codex konnte das Formular nicht ausfüllen. Versuche es erneut oder trage die Daten selbst ein.",
+  "afa54996a0e333ee": "Füge einen Link ein, damit Codex fehlende Angaben ergänzt, oder fülle das Formular selbst aus.",
+  "d2e5823b7c94a7db": "Link zur Stellenanzeige",
+  "a5dc012bbd20c5fc": "Anzeige wird gelesen…",
+  "1cc853a033e8f4d7": "Mit KI ausfüllen",
+  "fc11b165d82c3c40": "Prüfe die Vorschläge in beiden Schritten vor dem Speichern."
 }

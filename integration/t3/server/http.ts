@@ -1,6 +1,8 @@
 import {
   Application,
   ApplicationInput,
+  PostingRequest,
+  PostingResult,
   applicationProject,
 } from "@t3tools/contracts/single-server/applications";
 import * as Path from "effect/Path";
@@ -16,10 +18,15 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
+import { importPosting } from "./JobPosting.ts";
 import * as Runtime from "./Runtime.ts";
 
 const api = HttpApi.make("paperkite").add(
   HttpApiGroup.make("runtime").add(
+    HttpApiEndpoint.post("importPosting", "/api/paperkite/applications/import", {
+      payload: PostingRequest,
+      success: PostingResult,
+    }),
     HttpApiEndpoint.get("applications", "/api/paperkite/applications", {
       success: Schema.Array(Application),
     }),
@@ -46,6 +53,7 @@ const handlers = HttpApiBuilder.group(
       workspaceRoot: path.join(config.cwd, applicationProject(row.id)),
     });
     return group
+      .handle("importPosting", ({ payload }) => importPosting(payload.url))
       .handle("applications", () =>
         listApplications().pipe(
           Effect.provideService(SqlClient.SqlClient, sql),

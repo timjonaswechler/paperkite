@@ -7918,5 +7918,16 @@
   "4a00305dda1a153e": "Ny chatt",
   "dc8b0f21fc87be70": "Minimera",
   "6cc23f676a476af2": "Lägg till ansökan",
-  "2ac3935e922e0d48": "Inga ansökningar ännu"
+  "2ac3935e922e0d48": "Inga ansökningar ännu",
+  "ff9af416775988bc": "Steg {step} av 2",
+  "9f35dee5b2ca3b01": "Vilken tjänst söker du?",
+  "b0999bb08ae62382": "Uppgifterna är frivilliga. Du kan lägga till dem senare.",
+  "40889d9704f938ab": "Skapa ansökan",
+  "ce22b96bb8b2c15d": "Annonsen kunde inte läsas. Kontrollera den offentliga HTTPS-länken eller fyll i manuellt.",
+  "97a85005255103b5": "Codex kunde inte fylla i formuläret. Försök igen eller fyll i manuellt.",
+  "afa54996a0e333ee": "Klistra in annonslänken så fyller Codex i tomma fält, eller fyll i manuellt.",
+  "d2e5823b7c94a7db": "Länk till annonsen",
+  "a5dc012bbd20c5fc": "Läser annons…",
+  "1cc853a033e8f4d7": "Fyll i med AI",
+  "fc11b165d82c3c40": "Kontrollera båda stegen innan du sparar."
 }

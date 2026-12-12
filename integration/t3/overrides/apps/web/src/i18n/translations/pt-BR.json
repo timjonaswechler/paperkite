@@ -7914,5 +7914,16 @@
   "4a00305dda1a153e": "Nova conversa",
   "dc8b0f21fc87be70": "Minimizar",
   "6cc23f676a476af2": "Adicionar candidatura",
-  "2ac3935e922e0d48": "Nenhuma candidatura ainda"
+  "2ac3935e922e0d48": "Nenhuma candidatura ainda",
+  "ff9af416775988bc": "Etapa {step} de 2",
+  "9f35dee5b2ca3b01": "Para qual vaga você está se candidatando?",
+  "b0999bb08ae62382": "Esses dados são opcionais. Você pode adicioná-los depois.",
+  "40889d9704f938ab": "Criar candidatura",
+  "ce22b96bb8b2c15d": "Não foi possível ler a vaga. Confira o link HTTPS público ou preencha manualmente.",
+  "97a85005255103b5": "O Codex não conseguiu preencher o formulário. Tente novamente ou preencha manualmente.",
+  "afa54996a0e333ee": "Cole o link da vaga para o Codex completar os campos vazios ou preencha manualmente.",
+  "d2e5823b7c94a7db": "Link da vaga",
+  "a5dc012bbd20c5fc": "Lendo vaga…",
+  "1cc853a033e8f4d7": "Preencher com IA",
+  "fc11b165d82c3c40": "Revise as duas etapas antes de salvar."
 }

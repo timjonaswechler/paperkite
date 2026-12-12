@@ -7915,5 +7915,16 @@
   "4a00305dda1a153e": "Nouvelle discussion",
   "dc8b0f21fc87be70": "Réduire",
   "6cc23f676a476af2": "Ajouter une candidature",
-  "2ac3935e922e0d48": "Aucune candidature pour le moment"
+  "2ac3935e922e0d48": "Aucune candidature pour le moment",
+  "ff9af416775988bc": "Étape {step} sur 2",
+  "9f35dee5b2ca3b01": "À quel poste postulez-vous ?",
+  "b0999bb08ae62382": "Ces informations sont facultatives. Vous pourrez les ajouter plus tard.",
+  "40889d9704f938ab": "Créer la candidature",
+  "ce22b96bb8b2c15d": "Offre illisible. Vérifiez le lien HTTPS public ou saisissez les données manuellement.",
+  "97a85005255103b5": "Codex n’a pas pu remplir le formulaire. Réessayez ou remplissez-le manuellement.",
+  "afa54996a0e333ee": "Collez le lien pour que Codex complète les champs vides ou remplissez-les vous-même.",
+  "d2e5823b7c94a7db": "Lien vers l’offre",
+  "a5dc012bbd20c5fc": "Lecture de l’offre…",
+  "1cc853a033e8f4d7": "Remplir avec l’IA",
+  "fc11b165d82c3c40": "Vérifiez les deux étapes avant d’enregistrer."
 }

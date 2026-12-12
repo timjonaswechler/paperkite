@@ -19,3 +19,19 @@ export const Application = Schema.Struct({
 });
 export type Application = typeof Application.Type;
 export const applicationProject = (id: string) => "application-" + id;
+
+export const PostingRequest = Schema.Struct({
+  url: Schema.String.check(Schema.isMaxLength(4096)),
+});
+export const PostingFields = Schema.Struct({
+  company: Schema.String.check(Schema.isMaxLength(160)),
+  position: Schema.String.check(Schema.isMaxLength(160)),
+  contact: Schema.String.check(Schema.isMaxLength(300)),
+  deadline: ApplicationInput.fields.deadline,
+  posting: Schema.String.check(Schema.isMaxLength(24000)),
+});
+export type PostingFields = typeof PostingFields.Type;
+export const PostingResult = Schema.Union([
+  PostingFields,
+  Schema.Literals(["unavailable", "failed"]),
+]);
