@@ -10026,6 +10026,13 @@
       "upstreamSha256": "debfb8a38124bab69ff6f1e50040bdb568ad2c93ffb2dca63aa592c0205eb5d4",
       "reason": "Use ordinary terminal input without the Electron Windows launcher shim.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/src/diagnostics/ProcessDiagnostics.test.ts",
+      "target": "apps/server/src/diagnostics/ProcessDiagnostics.test.ts",
+      "upstreamSha256": "281b94fc77f3eb858d7f8551682d453dd85d19a2cf33b04d60405cc3bcaede5e",
+      "reason": "Exercise process signal refusal with external identities from native snapshots. Intercept OS signals so a regression cannot terminate another test worker and assert no signal was attempted.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
     }
   ],
   "removals": [
