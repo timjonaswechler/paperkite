@@ -2031,9 +2031,7 @@
   "fcaffe60c85338e2": "Impossible de charger les fils plus anciens. Réessayer",
   "43acfc82011a8fc2": "{count, plural, one {Afficher {count} de plus} other {Afficher {count} de plus}}",
   "08ff4b5e32bc46b8": "Aucun projet correspondant.",
-  "6392f9e0f61ae70c": "Pas encore de projet",
   "19df05d390e2c3ae": "Afficher tous les projets",
-  "84fa7d3765db7e84": "Aucun fil pour l’instant",
   "e8347ce8761562be": "{count, plural, one {{count} requête attend} other {{count} requêtes attendent}} depuis plus de {thresholdSeconds} s.",
   "16def5c06e932801": "Masquer les requêtes",
   "4d46e9446c062922": "Afficher les requêtes",
@@ -7915,5 +7913,7 @@
   "38d81b17f6f37e48": "Créez une candidature pour chaque poste qui vous intéresse.",
   "a2f0aed8b5e1967f": "Historique",
   "4a00305dda1a153e": "Nouvelle discussion",
-  "dc8b0f21fc87be70": "Réduire"
+  "dc8b0f21fc87be70": "Réduire",
+  "6cc23f676a476af2": "Ajouter une candidature",
+  "2ac3935e922e0d48": "Aucune candidature pour le moment"
 }

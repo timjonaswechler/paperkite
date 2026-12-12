@@ -2031,9 +2031,7 @@
   "fcaffe60c85338e2": "Kunde inte läsa in äldre trådar. Försök igen",
   "43acfc82011a8fc2": "{count, plural, one {Visa {count} till} other {Visa {count} till}}",
   "08ff4b5e32bc46b8": "Inga matchande projekt.",
-  "6392f9e0f61ae70c": "Inga projekt än",
   "19df05d390e2c3ae": "Visa alla projekt",
-  "84fa7d3765db7e84": "Inga trådar än",
   "e8347ce8761562be": "{count, plural, one {{count} begäran} other {{count} begäranden}} har väntat längre än {thresholdSeconds} s.",
   "16def5c06e932801": "Dölj begäranden",
   "4d46e9446c062922": "Visa begäranden",
@@ -7918,5 +7916,7 @@
   "38d81b17f6f37e48": "Skapa en ansökan för varje tjänst du vill söka.",
   "a2f0aed8b5e1967f": "Historik",
   "4a00305dda1a153e": "Ny chatt",
-  "dc8b0f21fc87be70": "Minimera"
+  "dc8b0f21fc87be70": "Minimera",
+  "6cc23f676a476af2": "Lägg till ansökan",
+  "2ac3935e922e0d48": "Inga ansökningar ännu"
 }

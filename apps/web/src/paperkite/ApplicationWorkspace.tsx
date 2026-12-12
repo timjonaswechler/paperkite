@@ -226,20 +226,6 @@ export function ApplicationWorkspace({
     <ApplicationSidebar>
       <SidebarGroup role="navigation" aria-label={gt("Applications")}>
         <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              disabled={busy || !!editing}
-              onClick={() => {
-                setError("");
-                setEditing(blank());
-                if (isMobile) setOpenMobile(false);
-                if (target) void navigate({ to: "/" });
-              }}
-            >
-              <PlusIcon />
-              <span>{gt("New application")}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
           {records.map((row) => (
             <SidebarMenuItem key={row.id}>
               <SidebarMenuButton
@@ -263,6 +249,25 @@ export function ApplicationWorkspace({
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
+        <div
+          className={`flex flex-col items-center gap-2 px-2 text-center text-xs text-muted-foreground/60 ${records.length === 0 ? "py-6" : "py-2"}`}
+        >
+          {records.length === 0 && <span>{gt("No applications yet")}</span>}
+          <button
+            type="button"
+            disabled={busy || !!editing}
+            onClick={() => {
+              setError("");
+              setEditing(blank());
+              if (isMobile) setOpenMobile(false);
+              if (target) void navigate({ to: "/" });
+            }}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground disabled:cursor-default disabled:opacity-64"
+          >
+            <PlusIcon className="-mx-0.5 size-3" />
+            {gt("Add application")}
+          </button>
+        </div>
       </SidebarGroup>
     </ApplicationSidebar>
   );

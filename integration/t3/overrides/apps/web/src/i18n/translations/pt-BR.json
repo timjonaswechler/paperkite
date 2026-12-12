@@ -2031,9 +2031,7 @@
   "fcaffe60c85338e2": "Não foi possível carregar threads mais antigas. Tentar novamente",
   "43acfc82011a8fc2": "{count, plural, one {Mostrar mais {count}} other {Mostrar mais {count}}}",
   "08ff4b5e32bc46b8": "Nenhum projeto correspondente.",
-  "6392f9e0f61ae70c": "Nenhum projeto ainda",
   "19df05d390e2c3ae": "Mostrar todos os projetos",
-  "84fa7d3765db7e84": "Nenhuma thread ainda",
   "e8347ce8761562be": "{count, plural, one {{count} solicitação aguardando} other {{count} solicitações aguardando}} há mais de {thresholdSeconds}s.",
   "16def5c06e932801": "Ocultar solicitações",
   "4d46e9446c062922": "Mostrar solicitações",
@@ -7914,5 +7912,7 @@
   "38d81b17f6f37e48": "Crie uma candidatura para cada vaga de interesse.",
   "a2f0aed8b5e1967f": "Histórico",
   "4a00305dda1a153e": "Nova conversa",
-  "dc8b0f21fc87be70": "Minimizar"
+  "dc8b0f21fc87be70": "Minimizar",
+  "6cc23f676a476af2": "Adicionar candidatura",
+  "2ac3935e922e0d48": "Nenhuma candidatura ainda"
 }

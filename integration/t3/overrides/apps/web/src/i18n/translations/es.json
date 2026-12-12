@@ -2031,9 +2031,7 @@
   "fcaffe60c85338e2": "No se pudieron cargar los hilos anteriores. Reintentar",
   "43acfc82011a8fc2": "{count, plural, one {Mostrar {count} más} other {Mostrar {count} más}}",
   "08ff4b5e32bc46b8": "No hay proyectos que coincidan.",
-  "6392f9e0f61ae70c": "Aún no hay proyectos",
   "19df05d390e2c3ae": "Mostrar todos los proyectos",
-  "84fa7d3765db7e84": "Aún no hay hilos",
   "e8347ce8761562be": "{count, plural, one {{count} solicitud lleva} other {{count} solicitudes llevan}} esperando más de {thresholdSeconds} s.",
   "16def5c06e932801": "Ocultar solicitudes",
   "4d46e9446c062922": "Mostrar solicitudes",
@@ -7914,5 +7912,7 @@
   "38d81b17f6f37e48": "Crea una candidatura para cada puesto que te interese.",
   "a2f0aed8b5e1967f": "Historial",
   "4a00305dda1a153e": "Nuevo chat",
-  "dc8b0f21fc87be70": "Minimizar"
+  "dc8b0f21fc87be70": "Minimizar",
+  "6cc23f676a476af2": "Añadir candidatura",
+  "2ac3935e922e0d48": "Aún no hay candidaturas"
 }
