@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { ApplicationPanel, ApplicationPanelBody } from "~/paperkite/ApplicationPanel";
+import { ApplicationPanel } from "~/paperkite/ApplicationPanel";
 import { useDocumentComparisonStore } from "~/paperkite/DocumentComparisonStore";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/single-server";
 import { type AssistantCitation } from "@t3tools/contracts/single-server";
@@ -1056,11 +1056,9 @@ export default function ChatView(props: ChatViewProps) {
     panelAnimationDurationMs,
   );
   const rightPanelPresent = rightPanelPresence.present;
-  // The assistant shares the right column with tools, including during panel transitions.
-  const workspace =
-    embedded || !application
-      ? null
-      : { ...application, showChat: application.showChat && !rightPanelOpen && !rightPanelPresent };
+  const workspace = embedded ? null : application;
+  const chatVisible =
+    !workspace || (rightPanelOpen && activeRightPanelSurface?.kind === "assistant");
   const rightPanelControlsInPanel =
     shouldUsePlanSidebarSheet && rightPanelPresent && rightPanelOpen;
   const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet;
@@ -1138,8 +1136,10 @@ export default function ChatView(props: ChatViewProps) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops file surfaces from the right panel store once bootstrap shows the thread has no workspace
   useEffect(() => {
     if (!activeThreadRef || !activeEnvironmentBootstrapComplete) return;
+    // Application drafts restore before the project subscription delivers its first value.
+    if (application && !activeProject) return;
     useRightPanelStore.getState().reconcileFileSurfaces(activeThreadRef, activeProject !== null);
-  }, [activeEnvironmentBootstrapComplete, activeProject, activeThreadRef]);
+  }, [activeEnvironmentBootstrapComplete, activeProject, activeThreadRef, application]);
   const activeEnvironment = currentServer;
   const activeEnvironmentUnavailable =
     activeEnvironment !== null && activeEnvironment.connection.phase !== "connected";
@@ -1819,20 +1819,14 @@ export default function ChatView(props: ChatViewProps) {
   useFocusComposerOnThreadOpen(
     activeThreadRef,
     workspaceLayoutElement,
-    !embedded && workspace?.showChat !== false,
+    !embedded && chatVisible,
     false,
     isCoarsePointer ? ignoreComposerFocus : focusComposerStable,
   );
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window focus listener that refocuses the composer after the window regains focus on a fine pointer
   useEffect(() => {
-    if (
-      embedded ||
-      !activeThread?.id ||
-      workspace?.showChat === false ||
-      isMobileViewport ||
-      isCoarsePointer
-    ) {
+    if (embedded || !activeThread?.id || !chatVisible || isMobileViewport || isCoarsePointer) {
       return;
     }
     let frame: number | null = null;
@@ -1863,7 +1857,7 @@ export default function ChatView(props: ChatViewProps) {
     focusComposerStable,
     isCoarsePointer,
     isMobileViewport,
-    workspace?.showChat,
+    chatVisible,
   ]);
 
   // Promotion drops draftId while a send may still be dispatching, so key by thread.
@@ -2335,10 +2329,7 @@ export default function ChatView(props: ChatViewProps) {
     },
     fallback: () => undefined,
   });
-  usePasteToFocusComposer(
-    embedded || workspace?.showChat === false ? null : activeThreadId,
-    composerRef,
-  );
+  usePasteToFocusComposer(embedded || !chatVisible ? null : activeThreadId, composerRef);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consume the initial toolbar click once the native workspace actions are available
   useLayoutEffect(() => {
     if (!workspace || !activeThreadRef || !activeProject) return;
@@ -2350,7 +2341,6 @@ export default function ChatView(props: ChatViewProps) {
     activeThread?.lineage.relationshipToParent === "subagent" || delegatedFrom !== null;
   // Side chats do not nest or start from subagents, and older servers would fork a listed thread.
   const sideChatsOffered =
-    !applicationChat &&
     !embedded &&
     canOperateThread &&
     activeThread?.lineage.sideChat !== true &&
@@ -2725,25 +2715,11 @@ export default function ChatView(props: ChatViewProps) {
     addFiles: addDroppedFilesToComposer,
     addFolders: addDroppedFoldersToComposer,
   });
-  const content = (
-    <div
-      ref={setWorkspaceLayoutElement}
-      className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
-    >
-      {(rightPanelControlsAtRoot || (workspace && !rightPanelControlsInPanel)) && !embedded
-        ? panelLayoutControls
-        : null}
-      <ApplicationPanelBody
-        workspace={workspace}
-        className={cn(
-          "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
-          rightPanelMaximized ? "w-0 flex-none" : "flex-1",
-        )}
-        data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
-        data-chat-column
-        inert={rightPanelMaximized}
-        onMouseUp={preventMiddleClickPasteOutsideEditable}
-      >
+  // The first conversation owns the draft and its composer. Render it in the native tab
+  // without embedding the host thread recursively or creating an empty parent session.
+  const chatColumn =
+    workspace && renderedRightPanelSurface?.kind !== "assistant" ? null : (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {embedded || applicationChat ? null : (
           <header
             ref={threadPanelPopoverAnchorRef}
@@ -3266,7 +3242,28 @@ export default function ChatView(props: ChatViewProps) {
             )}
           </ThreadFindCanvas>
         </div>
-      </ApplicationPanelBody>
+      </div>
+    );
+  const content = (
+    <div
+      ref={setWorkspaceLayoutElement}
+      className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
+    >
+      {(rightPanelControlsAtRoot || (workspace && !rightPanelControlsInPanel)) && !embedded
+        ? panelLayoutControls
+        : null}
+      <div
+        className={cn(
+          "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
+          rightPanelMaximized ? "w-0 flex-none" : "flex-1",
+        )}
+        data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
+        data-chat-column
+        inert={rightPanelMaximized}
+        onMouseUp={preventMiddleClickPasteOutsideEditable}
+      >
+        {workspace ? workspace.overview : chatColumn}
+      </div>
 
       {rightPanelPresent && activeThreadRef && !embedded ? (
         <ChatRightPanel
@@ -3314,11 +3311,10 @@ export default function ChatView(props: ChatViewProps) {
               : undefined
           }
           onAddSideChat={
-            workspace
-              ? () => {
-                  closePreviewPanelStable();
-                  workspace.openChat();
-                }
+            workspace &&
+            (!sideChat.available ||
+              !rightPanelState.surfaces.some((surface) => surface.kind === "assistant"))
+              ? () => useRightPanelStore.getState().open(activeThreadRef, "assistant")
               : sideChatsOffered
                 ? openSideChatStable
                 : undefined
@@ -3329,7 +3325,9 @@ export default function ChatView(props: ChatViewProps) {
           sideChatAvailable={workspace ? canOperateThread : sideChat.available}
           sideChatDisabledReason={workspace ? null : sideChatDisabledReason}
         >
-          {rightPanelContent}
+          {workspace && renderedRightPanelSurface?.kind === "assistant"
+            ? chatColumn
+            : rightPanelContent}
         </ChatRightPanel>
       ) : null}
 

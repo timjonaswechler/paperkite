@@ -12,7 +12,15 @@ import { resolveStorage } from "./lib/storage";
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
 
-const RIGHT_PANEL_KINDS = ["diff", "files", "file", "preview", "terminal", "thread"] as const;
+const RIGHT_PANEL_KINDS = [
+  "assistant",
+  "diff",
+  "files",
+  "file",
+  "preview",
+  "terminal",
+  "thread",
+] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
 export type RightPanelSurface =
@@ -26,6 +34,7 @@ export type RightPanelSurface =
       activeTerminalId: string;
       splitDirection?: "horizontal" | "vertical";
     }
+  | { id: "assistant"; kind: "assistant" }
   | { id: "diff"; kind: "diff" }
   | {
       id: "files";
@@ -161,6 +170,8 @@ const singletonSurface = (
   kind: Exclude<RightPanelKind, "file" | "preview" | "terminal" | "thread">,
 ): RightPanelSurface => {
   switch (kind) {
+    case "assistant":
+      return { id: "assistant", kind };
     case "diff":
       return { id: "diff", kind };
     case "files":
@@ -380,6 +391,7 @@ export function decodePersistedRightPanelState(persistedState: unknown): {
                 ? validThreadState.surfaces.flatMap<RightPanelSurface>((surface) => {
                     if (!surface || typeof surface !== "object") return [];
                     const kind = (surface as { kind?: string }).kind;
+                    if (kind === "assistant") return [singletonSurface("assistant")];
                     if (kind === "thread") {
                       const decoded = decodeThreadSurface(surface);
                       return decoded === null ? [] : [decoded];

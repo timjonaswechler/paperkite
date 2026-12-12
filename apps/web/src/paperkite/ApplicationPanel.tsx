@@ -1,18 +1,10 @@
-import {
-  createContext,
-  type ComponentPropsWithoutRef,
-  type ContextType,
-  type ReactNode,
-} from "react";
+import { createContext, type ReactNode } from "react";
 import { PanelLayoutControls } from "../components/chat/PanelLayoutControls";
 
 export type PanelRequest = "panel";
 
 export const ApplicationPanel = createContext<{
   overview: ReactNode;
-  chatHeader: ReactNode;
-  showChat: boolean;
-  openChat: () => void;
   takeRequest: () => PanelRequest | null;
 } | null>(null);
 
@@ -41,32 +33,5 @@ export function ApplicationPanelControls({
       rightPanelShortcutLabel={null}
       onToggleRightPanel={() => open("panel")}
     />
-  );
-}
-
-export function ApplicationPanelBody({
-  workspace,
-  children,
-  ...props
-}: ComponentPropsWithoutRef<"div"> & {
-  workspace: ContextType<typeof ApplicationPanel>;
-}) {
-  return (
-    <div {...props}>
-      {workspace ? (
-        <div className="flex min-h-0 min-w-0 flex-1">
-          {workspace.overview}
-          <aside
-            hidden={!workspace.showChat}
-            className="fixed inset-0 z-30 flex min-h-0 min-w-0 flex-col border-l bg-background md:static md:z-auto md:w-[44%] md:min-w-80"
-          >
-            {workspace.chatHeader}
-            {children}
-          </aside>
-        </div>
-      ) : (
-        children
-      )}
-    </div>
   );
 }

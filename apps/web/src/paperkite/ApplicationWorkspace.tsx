@@ -11,14 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { useGT } from "gt-react";
-import {
-  BriefcaseBusinessIcon,
-  MinusIcon,
-  ClipboardPenLineIcon,
-  PencilIcon,
-  PlusIcon,
-  XIcon,
-} from "lucide-react";
+import { BriefcaseBusinessIcon, ClipboardPenLineIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useRef, useEffect, useState } from "react";
 import { ApplicationNavigation } from "./ApplicationNavigation";
 import { ApplicationSidebar } from "./ApplicationSidebar";
@@ -54,7 +47,6 @@ import {
   waitForProject,
 } from "../state/entities";
 import { projectCommands } from "../state/projects";
-import { threadCommands } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import type { ThreadRouteTarget } from "../threadRoutes";
 
@@ -113,10 +105,8 @@ export function ApplicationWorkspace({
   const [error, setError] = useState("");
   const panelRequest = useRef<PanelRequest | null>(null);
   const [area, setArea] = useState("overview");
-  const [collapsed, setCollapsed] = useState(target?.kind !== "server");
   const [request, setRequest] = useState(() => load);
   const createProject = useAtomCommand(projectCommands.create, { reportFailure: false });
-  const stopSession = useAtomCommand(threadCommands.stopSession, { reportFailure: false });
   const openDraft = useNewThreadHandler();
   const ready = useServerShellBootstrapped();
   const threads = useVisibleThreadShells();
@@ -166,7 +156,6 @@ export function ApplicationWorkspace({
     setSelection(id);
     setLocalStorageItem(selectionKey, id, Schema.String);
     setError("");
-    setCollapsed(true);
     if (target) void navigate({ to: "/" });
   }
   async function fillFromPosting() {
@@ -247,14 +236,13 @@ export function ApplicationWorkspace({
     }
     return ref;
   }
-  async function chat(row: Application, fresh = false, panel: PanelRequest | null = null) {
+  async function openPanel(row: Application, panel: PanelRequest) {
     setBusy(true);
     setError("");
     try {
       panelRequest.current = panel;
-      setCollapsed(panel !== null);
-      if (!fresh && target) return;
-      if (!fresh && conversations[0]) {
+
+      if (conversations[0]) {
         await navigate({ to: "/threads/$threadId", params: { threadId: conversations[0].id } });
         return;
       }
@@ -270,20 +258,6 @@ export function ApplicationWorkspace({
       setBusy(false);
     }
   }
-  async function closeChat() {
-    if (!active) return;
-    if (target?.kind === "server") {
-      setBusy(true);
-      const result = await stopSession({ threadId: target.threadRef.threadId });
-      setBusy(false);
-      if (result._tag === "Failure") {
-        setError(gt("Could not disconnect agent session"));
-        return;
-      }
-    }
-    select(active.id);
-  }
-
   const navigation = records && (
     <ApplicationSidebar>
       <SidebarGroup role="navigation" aria-label={gt("Applications")}>
@@ -364,7 +338,6 @@ export function ApplicationWorkspace({
   const creating = editing?.revision === 0;
   const firstStep = creating && step === "position";
   const mounted = target && active && routeProject === applicationProject(active.id);
-  const showChat = !!mounted && !collapsed && !editing;
   const overview = (
     <main className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both">
       <div
@@ -572,7 +545,7 @@ export function ApplicationWorkspace({
               ) : (
                 <ApplicationPanelControls
                   available={ready && !busy}
-                  open={(request) => void chat(active, false, request)}
+                  open={(request) => void openPanel(active, request)}
                 />
               )
             }
@@ -631,56 +604,6 @@ export function ApplicationWorkspace({
       </div>
     </main>
   );
-  const chatHeader = target && active && (
-    <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 border-b p-2 pr-12">
-      <span className="min-w-0 flex-1 truncate px-2 text-sm font-medium">{gt("AI assistant")}</span>
-      {conversations.length > 0 && (
-        <Select
-          value={target.kind === "server" ? target.threadRef.threadId : null}
-          onValueChange={(value) => {
-            if (value) void navigate({ to: "/threads/$threadId", params: { threadId: value } });
-          }}
-        >
-          <SelectTrigger variant="ghost" aria-label={gt("History")}>
-            {gt("History")}
-          </SelectTrigger>
-          <SelectPopup>
-            {conversations.map((thread) => (
-              <SelectItem key={thread.id} value={thread.id}>
-                {thread.title}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-      )}
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={gt("New chat")}
-        disabled={busy || target.kind === "draft"}
-        onClick={() => void chat(active, true)}
-      >
-        <PlusIcon />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={gt("Minimize")}
-        onClick={() => setCollapsed(true)}
-      >
-        <MinusIcon />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={gt("Close")}
-        disabled={busy}
-        onClick={() => void closeChat()}
-      >
-        <XIcon />
-      </Button>
-    </div>
-  );
   return (
     <div
       className="flex h-dvh w-full min-w-0 flex-col overflow-hidden bg-background md:flex-row"
@@ -691,9 +614,6 @@ export function ApplicationWorkspace({
         <ApplicationPanel
           value={{
             overview,
-            chatHeader,
-            showChat,
-            openChat: () => setCollapsed(false),
             takeRequest: () => {
               const request = panelRequest.current;
               panelRequest.current = null;

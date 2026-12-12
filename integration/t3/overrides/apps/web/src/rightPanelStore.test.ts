@@ -37,6 +37,23 @@ async function reloadRightPanelStore() {
 }
 
 describe("rightPanelStore", () => {
+  it("keeps the application conversation alongside files across switches and reloads", async () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "assistant");
+    store.open(refA, "files");
+    store.open(refA, "assistant");
+    await reloadRightPanelStore();
+    const panels = useRightPanelStore.getState().byThreadKey;
+    expect(selectThreadRightPanelState(panels, refA).surfaces.map((surface) => surface.id)).toEqual(
+      ["assistant", "files"],
+    );
+    expect(selectActiveRightPanelSurface(panels, refA)?.kind).toBe("assistant");
+    expect(selectThreadRightPanelState(panels, refB).surfaces).toEqual([]);
+    useRightPanelStore.getState().closeSurface(refA, "assistant");
+    expect(
+      selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)?.kind,
+    ).toBe("files");
+  });
   it("opens a hosted side chat's panel actions in its parent's panel until unhosted", () => {
     const store = useRightPanelStore.getState();
     const unhost = hostRightPanel(refB, refA);

@@ -495,6 +495,8 @@ function surfaceTitle(
       return surface.relativePath.slice(
         Math.max(surface.relativePath.lastIndexOf("/"), surface.relativePath.lastIndexOf("\\")) + 1,
       );
+    case "assistant":
+      return resolve(msg("Side chat"));
     case "terminal":
       return "";
     case "thread":
@@ -574,6 +576,8 @@ function SurfaceIcon({
           className="size-3"
         />
       );
+    case "assistant":
+      return <MessagesSquare className="size-3 shrink-0" />;
     case "terminal":
       return null;
     case "thread":
