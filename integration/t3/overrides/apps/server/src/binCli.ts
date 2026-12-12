@@ -41,8 +41,8 @@ import { traceCommand } from "./cli/trace.ts";
 const layerCliRuntime = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer);
 
 export const makeCli = () =>
-  Command.make("t3", { ...sharedServerCommandFlags }).pipe(
-    Command.withDescription("Run T3 Code in this terminal and open it in your browser."),
+  Command.make("paperkite", { ...sharedServerCommandFlags }).pipe(
+    Command.withDescription("Run Paperkite in this terminal and open it in your browser."),
     // Retired command names must not fall through to the default positional cwd.
     Command.validate(({ cwd }) =>
       Option.isSome(cwd) &&
@@ -50,7 +50,7 @@ export const makeCli = () =>
         ? Effect.fail(
             new CliError.UnknownSubcommand({
               subcommand: cwd.value,
-              parent: ["t3"],
+              parent: ["paperkite"],
               suggestions: [],
             }),
           )
@@ -61,7 +61,7 @@ export const makeCli = () =>
       Command.make("help").pipe(
         Command.withDescription("Show command help."),
         Command.withHandler(() =>
-          Effect.fail(new CliError.ShowHelp({ commandPath: ["t3"], errors: [] })),
+          Effect.fail(new CliError.ShowHelp({ commandPath: ["paperkite"], errors: [] })),
         ),
       ),
       acpMcpBridgeCommand,

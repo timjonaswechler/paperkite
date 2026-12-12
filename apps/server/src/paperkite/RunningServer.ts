@@ -22,7 +22,7 @@ export class RunningServerUnreachableError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("RunningServerUnreachableError", { origin: Schema.String, cause: Schema.Defect() }) {
   override get message(): string {
-    return `The T3 Code server at ${this.origin} is running but refused the connection, so nothing was changed. Retry, or restart the server and retry.`;
+    return `The Paperkite server at ${this.origin} is running but refused the connection, so nothing was changed. Retry, or restart the server and retry.`;
   }
 }
 
@@ -31,7 +31,7 @@ export class RunningServerNoReplyError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("RunningServerNoReplyError", { origin: Schema.String, cause: Schema.Defect() }) {
   override get message(): string {
-    return `The T3 Code server at ${this.origin} did not reply, so the change may or may not have been made. Check the current state before you retry.`;
+    return `The Paperkite server at ${this.origin} did not reply, so the change may or may not have been made. Check the current state before you retry.`;
   }
 }
 

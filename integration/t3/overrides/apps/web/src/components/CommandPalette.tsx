@@ -793,7 +793,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:use-in-another-app",
       searchTerms: ["mcp", "another app", "connect"],
-      title: gt("Use T3 Code in another app (MCP)"),
+      title: gt("Use Paperkite in another app (MCP)"),
       icon: <LinkIcon className={ITEM_ICON_CLASS} />,
       run: async () => openUseInAnotherApp(),
     },

@@ -1,6 +1,10 @@
 # Paperkite
 
-**Zielarchitektur festgelegt; Schritt 3 in Umsetzung und Prüfung.** Der Neuaufbau erfolgt getrennt von der bisherigen Anwendung im Branch `architecture/upstream-core`. Dieser Stand ist kein einsatzbereiter Ersatz der Bewerbungsverwaltung.
+**Zielarchitektur festgelegt; Schritt 3 in Umsetzung und Prüfung.** Die neue Grundlage liegt auf `main`. Dieser Stand ist kein einsatzbereiter Ersatz der Bewerbungsverwaltung.
+
+Paperkite ist ein unabhängiges, inoffizielles Projekt auf Basis des Quellcodes von T3 Code. Es ist weder mit T3 Tools, Inc. verbunden noch wird es von T3 Tools unterstützt oder gewartet.
+
+**Paperkite Stable** zeigt den zuletzt erfolgreich gebauten Stand von `main`. **Paperkite Dev** zeigt den ausgewählten Pull Request und folgt ohne aktiven PR dem Stable-Stand. Beide Instanzen haben eigene Daten.
 
 ## Festgelegte Architektur
 
@@ -10,7 +14,7 @@ Die [T3-Quellbefunde](docs/internals/t3-integration.md) begründen die notwendig
 
 ## Vorhandener Arbeitsstand
 
-T3 liegt unverändert als Git-Submodul unter `vendor/t3/`; der genaue Stand steht im [Upstream-Pin](integration/t3/upstream.json). Eigene Server- und Web-Einstiege, Runtime-Verträge und -Policy, Integrations-Overrides, Produkt-Lockstand, Bootstrap und CI-Konfiguration sind vorhanden. Der Zwischenstand ist noch nicht vollständig abgenommen; insbesondere ist der Produktionsbuild noch unbestätigt. Alte App, produktive Daten und Betriebsdateien werden hier nicht mitgeführt.
+T3 liegt unverändert als Git-Submodul unter `vendor/t3/`; der genaue Stand steht im [Upstream-Pin](integration/t3/upstream.json). Eigene Server- und Web-Einstiege, Runtime-Verträge und -Policy, Integrations-Overrides, Produkt-Lockstand, Bootstrap und CI-Konfiguration sind vorhanden. Der Produktionsbuild ist nachgewiesen. Die vollständige Abnahme des Neuaufbaus steht noch aus. Alte App, produktive Daten und Betriebsdateien werden hier nicht mitgeführt.
 
 - [Vorhandenes Entwicklungsgerüst und Prüfbefehle](docs/operations/development.md)
 - [Aktueller Updateablauf](docs/operations/upstream.md)

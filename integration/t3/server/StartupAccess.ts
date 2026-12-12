@@ -11,7 +11,7 @@ export interface ServerAccessInfo {
 
 export const formatHeadlessServeOutput = ({ connectionString }: ServerAccessInfo): string =>
   [
-    "T3 Code server is ready.",
+    "Paperkite server is ready.",
     `Connection string: ${connectionString}`,
     "",
     "Warning: authentication is disabled. Anyone who can reach this server can access files and run commands.",

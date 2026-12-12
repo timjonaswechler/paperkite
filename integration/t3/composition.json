@@ -2,6 +2,11 @@
   "productLock": "integration/t3/product-lock.yaml",
   "additions": [
     {
+      "source": "apps/web/public",
+      "target": "apps/web/paperkite-public",
+      "reason": "Serve only Paperkite install metadata and icons in the web build."
+    },
+    {
       "source": "integration/t3/overrides/apps/server/src/preview/browserTestIsolation.ts",
       "target": "apps/server/src/preview/browserTestIsolation.ts",
       "reason": "Intercept Native browser test launches before provider imports, give Chromium its own fresh canonical environment, and install exact HTTP/WS denial before the first page; unexpected attempts invalidate the test instead of being ignored."
@@ -768,6 +773,97 @@
     }
   ],
   "overrides": [
+    {
+      "source": "integration/t3/overrides/packages/client-runtime/src/state/projectRemoval.ts",
+      "target": "packages/client-runtime/src/state/projectRemoval.ts",
+      "upstreamSha256": "9ef7cae5980e5e888c0b5959517375f1bbeeb7330850f5edfa2714e1e2563690",
+      "reason": "Identify Paperkite as the owner of the conversations being deleted in project removal confirmations.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/server/scripts/cli.ts",
+      "target": "apps/server/scripts/cli.ts",
+      "upstreamSha256": "5f1970ac12579613f65791fe5a780593f9e20a44e2b5c013031b0dbc158f4fe3",
+      "reason": "Preserve the Paperkite web assets when embedding the client in the server build.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/T3Wordmark.tsx",
+      "target": "apps/web/src/components/T3Wordmark.tsx",
+      "upstreamSha256": "ba20ddca13c7436ca7ad1f25fbc1acc67b95b9242573fd6e70611f389deabf4d",
+      "reason": "Use a folded kite in all existing toolbar and timeline slots without changing consumer imports.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/lib/bootError.ts",
+      "target": "apps/web/src/lib/bootError.ts",
+      "upstreamSha256": "be180a3a4fd4d20bc337e85e54d9fa8dc3ced72628471a8f620ae7cbebf60a7c",
+      "reason": "Direct browser startup failures to the Paperkite repository.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/chat/ThreadActivityAnnouncer.browser.test.tsx",
+      "target": "apps/web/src/components/chat/ThreadActivityAnnouncer.browser.test.tsx",
+      "upstreamSha256": "3b42523aa0c450b31aef9911d4788eb93bfcec17d884beda542f54a42eb93cb1",
+      "reason": "Exercise accessible Paperkite author announcements in the browser.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/chat/turnDetailAnnouncement.test.ts",
+      "target": "apps/web/src/components/chat/turnDetailAnnouncement.test.ts",
+      "upstreamSha256": "5bbd02126399716e12cb5276a1fc43dbcc153badc227dafe42cfe1af3441732d",
+      "reason": "Check Paperkite announcements with the original turn ordering and content.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/chat/turnDetailAnnouncement.ts",
+      "target": "apps/web/src/components/chat/turnDetailAnnouncement.ts",
+      "upstreamSha256": "19f6b20b865bb0398857a6035a1d9019a7f67b0b599b21c4bbf3a8404c276fd8",
+      "reason": "Keep spoken message authors consistent with the visible Paperkite heading.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarFolderDrop.tsx",
+      "target": "apps/web/src/components/sidebar/SidebarFolderDrop.tsx",
+      "upstreamSha256": "1f833e67d975095b38be5e9e25092086b2c0834045ac87e8b05ab73ed0d16b00",
+      "reason": "Name Paperkite in folder drop errors.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/promptLinks/linkedPrompt.ts",
+      "target": "apps/web/src/components/promptLinks/linkedPrompt.ts",
+      "upstreamSha256": "8c9812e749c841c6d2dc7be660e8da9d2c765882ea543cd0a57eaa02e3761e60",
+      "reason": "Name Paperkite in the prompt sanitization notice.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/providerStatus.ts",
+      "target": "apps/web/src/components/settings/providerStatus.ts",
+      "upstreamSha256": "bdb9b0b91b26c0fe96e160e1f6f7ff7203ded192d57e14c168d1300a9922438a",
+      "reason": "Name Paperkite in disabled provider explanations.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/ThemePreviewCircles.tsx",
+      "target": "apps/web/src/components/settings/ThemePreviewCircles.tsx",
+      "upstreamSha256": "6a2b3127a23cf55e4b5eb4a51459d6c559a8a78355038c2e14783cd513843b95",
+      "reason": "Identify the default theme by the product it ships with.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/ui/standalone-page.tsx",
+      "target": "apps/web/src/components/ui/standalone-page.tsx",
+      "upstreamSha256": "f492d44af5f39f69a737c756c4072e705262a699db38f398568329071c73d35e",
+      "reason": "Render the Paperkite mark and accessible name on standalone pages.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/branding.ts",
+      "target": "apps/web/src/branding.ts",
+      "upstreamSha256": "d209c2b64453cfd56772712dc7a5cd684628f89a1313f574277ac409814b3ace",
+      "reason": "Use the Paperkite product name in browser titles and navigation.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
+    },
     {
       "source": "integration/t3/overrides/apps/server/src/preview/ServerBrowserPage.test.ts",
       "target": "apps/server/src/preview/ServerBrowserPage.test.ts",
