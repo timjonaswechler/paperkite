@@ -2313,7 +2313,6 @@
   "5c8d181d1e9664f6": "Buscar candidaturas…",
   "45c063246b34dde6": "No se encontraron resultados.",
   "163771e46af0c314": "Nueva candidatura",
-  "9756b09ffd8a55c6": "En curso",
   "eaa2860c82d46227": "Enviada",
   "dbd441da8cb72755": "Entrevista",
   "aa9b440a11b96136": "Oferta",
@@ -7948,5 +7947,8 @@
   "6f7a040ff9765c38": "No se pudieron copiar las celdas seleccionadas.",
   "628799e25f2ae9fd": "Hojas",
   "60aa1b1bd2558b88": "Más de {count} páginas",
-  "59dff62c096fda75": "La vista previa se limita a 1000 páginas."
+  "59dff62c096fda75": "La vista previa se limita a 1000 páginas.",
+  "05f764d233890b5f": "Abierta",
+  "9834d3c542acbfce": "Guardada",
+  "b4fc6cfa13a47105": "Retirada"
 }

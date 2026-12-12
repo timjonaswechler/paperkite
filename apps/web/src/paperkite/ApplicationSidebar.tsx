@@ -50,7 +50,7 @@ export function ApplicationSidebarProvider({ children }: { children: ReactNode }
 
 export function ApplicationSidebarSlot() {
   const register = useContext(Register);
-  return register ? <div ref={register} className="empty:hidden" /> : null;
+  return register ? <div ref={register} className="flex grow flex-col empty:hidden" /> : null;
 }
 
 export function ApplicationSidebar({ children }: { children: ReactNode }) {

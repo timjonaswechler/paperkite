@@ -2313,8 +2313,7 @@
   "5c8d181d1e9664f6": "Bewerbungen durchsuchen…",
   "45c063246b34dde6": "Keine Ergebnisse gefunden.",
   "163771e46af0c314": "Neue Bewerbung",
-  "9756b09ffd8a55c6": "In Bearbeitung",
-  "eaa2860c82d46227": "Versendet",
+  "eaa2860c82d46227": "Beworben",
   "dbd441da8cb72755": "Vorstellungsgespräch",
   "aa9b440a11b96136": "Angebot",
   "8bf6a8d4200352a1": "Absage",
@@ -7950,5 +7949,8 @@
   "6f7a040ff9765c38": "Die ausgewählten Zellen konnten nicht kopiert werden.",
   "628799e25f2ae9fd": "Tabellenblätter",
   "60aa1b1bd2558b88": "{count}+ Seiten",
-  "59dff62c096fda75": "Vorschau auf 1.000 Seiten begrenzt."
+  "59dff62c096fda75": "Vorschau auf 1.000 Seiten begrenzt.",
+  "05f764d233890b5f": "Offen",
+  "9834d3c542acbfce": "Gemerkt",
+  "b4fc6cfa13a47105": "Zurückgezogen"
 }

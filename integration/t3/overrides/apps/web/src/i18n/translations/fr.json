@@ -2313,7 +2313,6 @@
   "5c8d181d1e9664f6": "Rechercher des candidatures…",
   "45c063246b34dde6": "Aucun résultat trouvé.",
   "163771e46af0c314": "Nouvelle candidature",
-  "9756b09ffd8a55c6": "En cours",
   "eaa2860c82d46227": "Envoyée",
   "dbd441da8cb72755": "Entretien",
   "aa9b440a11b96136": "Offre",
@@ -7949,5 +7948,8 @@
   "6f7a040ff9765c38": "Les cellules sélectionnées n’ont pas pu être copiées.",
   "628799e25f2ae9fd": "Feuilles",
   "60aa1b1bd2558b88": "{count}+ pages",
-  "59dff62c096fda75": "Aperçu limité à 1 000 pages."
+  "59dff62c096fda75": "Aperçu limité à 1 000 pages.",
+  "05f764d233890b5f": "Ouverte",
+  "9834d3c542acbfce": "Enregistrée",
+  "b4fc6cfa13a47105": "Retirée"
 }

@@ -2313,7 +2313,6 @@
   "5c8d181d1e9664f6": "Sök ansökningar…",
   "45c063246b34dde6": "Inga resultat hittades.",
   "163771e46af0c314": "Ny ansökan",
-  "9756b09ffd8a55c6": "Pågående",
   "eaa2860c82d46227": "Skickad",
   "dbd441da8cb72755": "Intervju",
   "aa9b440a11b96136": "Erbjudande",
@@ -7952,5 +7951,8 @@
   "6f7a040ff9765c38": "De markerade cellerna kunde inte kopieras.",
   "628799e25f2ae9fd": "Blad",
   "60aa1b1bd2558b88": "{count}+ sidor",
-  "59dff62c096fda75": "Förhandsvisningen är begränsad till 1 000 sidor."
+  "59dff62c096fda75": "Förhandsvisningen är begränsad till 1 000 sidor.",
+  "05f764d233890b5f": "Öppen",
+  "9834d3c542acbfce": "Sparad",
+  "b4fc6cfa13a47105": "Återkallad"
 }

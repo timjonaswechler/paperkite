@@ -2979,7 +2979,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         {!isSearchingThreads && <ApplicationSidebarSlot />}
-        <SidebarGroup className="flex-1" role="presentation">
+        <SidebarGroup
+          className={applicationSidebar && !isSearchingThreads ? undefined : "flex-1"}
+          role="presentation"
+        >
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <TooltipProvider
