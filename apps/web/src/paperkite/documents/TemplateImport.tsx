@@ -882,14 +882,16 @@ export function DocumentSetup({ onSaved }: { onSaved?: (template: Template) => v
   const gt = useGT();
   return (
     <section className={onSaved ? "space-y-3 px-3 sm:px-4" : "space-y-3 border-t py-5"}>
-      {!onSaved && <h2 className="font-medium">{gt("Document templates (optional)")}</h2>}
+      {!onSaved && <h2 className="font-medium">{gt("Document templates")}</h2>}
       <p className="text-sm text-muted-foreground">
         {gt(
-          "Import a Word, LibreOffice or LaTeX file now or later in an application. Original files, templates and profile details are shared with everyone who has server access.",
+          "Each CV or cover letter needs its own template to create a PDF. You can import the template now or later.",
         )}{" "}
-        {gt(
-          "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
-        )}{" "}
+        {onSaved
+          ? gt("Import a DOCX, ODT or TEX file, or a LaTeX project as a ZIP.")
+          : gt(
+              "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
+            )}{" "}
         {gt("Imports are saved on this server until you approve or delete them.")}
       </p>
       <div className="flex flex-wrap gap-2">

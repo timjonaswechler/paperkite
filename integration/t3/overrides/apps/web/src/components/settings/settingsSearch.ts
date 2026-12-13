@@ -21,7 +21,6 @@ export type SettingsPath =
   | "/settings/projects"
   | "/settings/general"
   | "/settings/profile"
-  | "/settings/attachments"
   | "/settings/diagnostics"
   | "/settings/voice"
   | "/settings/appearance"
@@ -93,7 +92,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
   "/settings/profile": msg("My profile"),
-  "/settings/attachments": msg("Application attachments"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
   "/settings/keybindings": msg("Keybindings"),
@@ -129,7 +127,6 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     paths: [
       "/settings/general",
       "/settings/profile",
-      "/settings/attachments",
       "/settings/appearance",
       "/settings/chat",
       "/settings/keybindings",
@@ -226,15 +223,16 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "document-templates",
-    title: msg("Document templates (optional)"),
+    title: msg("Document templates"),
     to: "/settings/profile",
     searchTerms: [msg("Import CV"), msg("Import cover letter")],
   },
   {
     id: "attachment-library",
-    title: msg("Attachment library"),
-    to: "/settings/attachments",
+    title: msg("Application attachments"),
+    to: "/settings/profile",
     searchTerms: [
+      msg("Attachment library"),
       msg("Employment references"),
       msg("Degrees"),
       msg("Certificates"),
@@ -1229,7 +1227,6 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/projects": "project",
   "/settings/general": null,
   "/settings/profile": null,
-  "/settings/attachments": null,
   "/settings/voice": null,
   "/settings/appearance": null,
   "/settings/chat": null,

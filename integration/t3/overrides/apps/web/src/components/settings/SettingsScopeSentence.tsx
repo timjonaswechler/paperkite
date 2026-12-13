@@ -42,7 +42,6 @@ export function SettingsScopeSentence() {
   if (
     scope === null ||
     pathname === "/settings/profile" ||
-    pathname === "/settings/attachments" ||
     SETTINGS_DEVICE_ONLY_PATHS.has(pathname)
   )
     return null;

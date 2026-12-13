@@ -1,5 +1,6 @@
 import type { Library } from "@paperkite/contracts/documents";
 import { useGT } from "gt-react";
+import { Files } from "lucide-react";
 import { useState } from "react";
 import { useAppRouteModalCloseGuard } from "../../components/AppRouteModal";
 import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
@@ -7,6 +8,7 @@ import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
 import { DocumentSetup } from "./TemplateImport";
 import { DocumentLibrary } from "./Controls";
+import { AttachmentSettingsPanel } from "./AttachmentLibrary";
 import { ProfileCv } from "./ProfileCv";
 import { ProfileFields, profileSections, useProfileForm } from "./ProfileEditor";
 
@@ -23,9 +25,6 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
   return (
     <>
       <SettingsPageContainer>
-        <p className="px-3 text-sm text-muted-foreground sm:px-4">
-          {gt("Anyone with access to this server can view and edit this profile.")}
-        </p>
         {profileSections
           .filter(({ key }) => key === "personal" || key === "signature")
           .map(({ key, icon: Icon }) => (
@@ -42,13 +41,15 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
         <ProfileCv form={form} />
         <SettingsSection
           id="document-templates"
-          title={gt("Document templates (optional)")}
+          title={gt("Document templates")}
+          icon={<Files className="size-4" />}
           variant="plain"
         >
           <fieldset disabled={busy || dirty}>
             <DocumentSetup onSaved={reload} />
           </fieldset>
         </SettingsSection>
+        <AttachmentSettingsPanel />
       </SettingsPageContainer>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3">
         {error ? (

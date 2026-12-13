@@ -8,9 +8,21 @@ import { Base64 } from "effect/encoding";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { useGT, useLocale } from "gt-react";
-import { Check, Download, Eye, FolderOpen, Pencil, Plus, UploadCloud } from "lucide-react";
+import {
+  ArrowDownAZ,
+  CalendarDays,
+  Check,
+  Copy,
+  Download,
+  Eye,
+  FolderOpen,
+  HardDrive,
+  Pencil,
+  Plus,
+  UploadCloud,
+} from "lucide-react";
 import { useState } from "react";
-import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
+import { SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -316,6 +328,8 @@ function Library({
           onChange={setCategory}
         />
         <DocumentSort
+          listLabel={gt("Application attachments")}
+          icons={{ recent: CalendarDays, name: ArrowDownAZ, size: HardDrive, uses: Copy }}
           labels={sortLabels}
           value={sort}
           onChange={setSort}
@@ -430,21 +444,19 @@ export function AttachmentSettingsPanel() {
   const gt = useGT();
   const controller = useAttachments(null);
   return (
-    <SettingsPageContainer>
-      <SettingsSection
-        id="attachment-library"
-        title={gt("Attachment library")}
-        icon={<FolderOpen className="size-4" />}
-        variant="plain"
-      >
-        <div className="space-y-4 px-3 sm:px-4">
-          <p className="text-sm text-muted-foreground">
-            {gt("Store certificates and other files here to reuse them across applications.")}
-          </p>
-          <Library controller={controller} applicationId={null} />
-        </div>
-      </SettingsSection>
-    </SettingsPageContainer>
+    <SettingsSection
+      id="attachment-library"
+      title={gt("Application attachments")}
+      icon={<FolderOpen className="size-4" />}
+      variant="plain"
+    >
+      <div className="space-y-4 px-3 sm:px-4">
+        <p className="text-sm text-muted-foreground">
+          {gt("Store certificates and other files here to reuse them across applications.")}
+        </p>
+        <Library controller={controller} applicationId={null} />
+      </div>
+    </SettingsSection>
   );
 }
 

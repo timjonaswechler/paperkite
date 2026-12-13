@@ -69,7 +69,7 @@ it("selects a library file, checks page ranges and saves them only for this appl
   });
 });
 
-it("opens a standalone library and handles a file that became used after loading", async () => {
+it("opens the profile library and handles a file that became used after loading", async () => {
   await page.viewport(1024, 800);
   using network = vi
     .mocked(requestAttachment)
@@ -79,7 +79,7 @@ it("opens a standalone library and handles a file that became used after loading
         : { type: "error", reason: "inUse" },
     );
   await using _screen = await render(<AttachmentSettingsPanel />, {
-    router: "/settings/attachments",
+    router: "/settings/profile",
   });
   await expect.element(page.getByText(document.name)).toBeVisible();
   expect(network).toHaveBeenCalledWith(
@@ -102,13 +102,14 @@ it("opens a standalone library and handles a file that became used after loading
   await expect.element(page.getByText(document.name)).toBeVisible();
 });
 
-it("finds the library after the profile and filters and edits library metadata without reading originals", async () => {
+it("finds the library inside the profile and filters and edits library metadata without reading originals", async () => {
   await page.viewport(1040, 800);
   const paths = settingsNavGroups(false).flatMap((group) => group.paths);
-  expect(paths[paths.indexOf("/settings/profile") + 1]).toBe("/settings/attachments");
+  expect(paths).toContain("/settings/profile");
+  expect(paths).not.toContain("/settings/attachments");
   expect(
     searchSettings("Employment references").some(
-      (item) => item.to === "/settings/attachments" && item.id === "attachment-library",
+      (item) => item.to === "/settings/profile" && item.id === "attachment-library",
     ),
   ).toBe(true);
   let library: LibraryAttachment[] = [
@@ -126,7 +127,7 @@ it("finds the library after the profile and filters and edits library metadata w
     return { type: "error", reason: "storage" };
   });
   await using _screen = await render(<AttachmentSettingsPanel />, {
-    router: "/settings/attachments",
+    router: "/settings/profile",
   });
   const search = page.getByRole("searchbox", { name: "Search files" });
   await search.fill("Degree");
@@ -142,7 +143,7 @@ it("finds the library after the profile and filters and edits library metadata w
         .getByRole("button", { name: "Delete file" }),
     )
     .toBeDisabled();
-  await button("Sort and filter").click();
+  await button("Sort and filter · Application attachments").click();
   await page.getByRole("menuitemradio", { name: "Most used" }).click();
   await expect.element(page.getByRole("listitem").first().getByText("Degree.pdf")).toBeVisible();
   await button("Category").click();

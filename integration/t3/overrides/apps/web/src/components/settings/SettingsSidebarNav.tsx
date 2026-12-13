@@ -14,7 +14,6 @@ import {
   KeyRoundIcon,
   MicIcon,
   PaletteIcon,
-  PaperclipIcon,
   SearchIcon,
   ServerIcon,
   Settings2Icon,
@@ -60,7 +59,6 @@ const SETTINGS_SECTION_ICONS: Readonly<
 > = {
   "/settings/general": Settings2Icon,
   "/settings/profile": UserRoundIcon,
-  "/settings/attachments": PaperclipIcon,
   "/settings/diagnostics": WrenchIcon,
   "/settings/voice": MicIcon,
   "/settings/appearance": PaletteIcon,

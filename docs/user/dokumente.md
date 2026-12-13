@@ -1,6 +1,6 @@
 # Vom eigenen Dokument zur Bewerbung
 
-Du kannst bei der Einrichtung einen Lebenslauf und ein Anschreiben importieren. Das ist freiwillig. Später findest du den Import unter **Einstellungen → Mein Profil → Dokumentvorlagen** und in jeder Bewerbung unter **Lebenslauf** und **Anschreiben**. Ohne Bewerbung stehen beide Importe auf der Startseite zur Verfügung.
+Für den PDF-Export brauchst du pro Dokument eine passende Vorlage. Importiere deinen Lebenslauf oder dein Anschreiben bei der Einrichtung, unter **Einstellungen → Mein Profil → Dokumentvorlagen** oder in der Bewerbung unter **Lebenslauf** und **Anschreiben**. Ohne Bewerbung stehen beide Importe auf der Startseite zur Verfügung.
 
 ## Vorlage und Profil anlegen
 
@@ -33,11 +33,11 @@ Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die
 
 Unter **Einstellungen → Mein Profil** kannst du deine persönlichen Daten, Berufserfahrung, Ausbildung und Kenntnisse auch ohne geöffnete Bewerbung bearbeiten. Hier siehst du die Angaben, die du beim Import ins Profil übernommen hast. Du kannst dein Profil auch von Hand anlegen.
 
-Im Abschnitt **Lebenslauf** findest du alle Stationen in einer Liste. Filtere nach **Berufserfahrung**, **Ausbildung** oder **Kenntnisse**. Die Suche berücksichtigt auch die Hintergrundnotizen. Über **Sortieren und filtern** kannst du nur Einträge mit Notizen anzeigen oder die Liste alphabetisch sortieren. Das ändert die Reihenfolge im Lebenslauf nicht.
+Im Abschnitt **Lebenslauf** findest du alle Stationen in einer Liste. Filtere nach **Berufserfahrung**, **Ausbildung** oder **Kenntnisse**. Die Suche berücksichtigt auch die Hintergrundnotizen. Über **Sortieren und filtern** kannst du nur Einträge mit Notizen anzeigen oder die Liste alphabetisch sortieren. Die alphabetische Ansicht verändert die gespeicherte Reihenfolge nicht. Welche Bereiche im PDF erscheinen und wo sie stehen, hängt von der gewählten Vorlage und ihren Feldzuordnungen ab.
 
 - Wähle **Eintrag hinzufügen** und den passenden Bereich. Ist bereits ein Bereich ausgewählt, öffnet sich die Eingabe direkt.
 - Über **Bearbeiten** öffnest du den vollständigen Text. Unter **Hintergrundnotizen** kannst du etwa „Team aus fünf Personen geleitet“ ergänzen. Leere das Notizfeld, um die Notiz zu entfernen. Wähle anschließend **Übernehmen**.
-- Mit den Pfeilen verschiebst du eine Station samt Notiz innerhalb ihres Bereichs. Die Pfeile erscheinen bei **Lebenslauf-Reihenfolge**, wenn die Suche leer und **Nur mit Hintergrundnotizen** ausgeschaltet ist. Der Papierkorb entfernt den Eintrag aus dem Profilentwurf.
+- Mit den Pfeilen verschiebst du eine Station samt Notiz innerhalb ihres Bereichs. Die Pfeile erscheinen bei **Profilreihenfolge**, wenn die Suche leer und **Nur mit Hintergrundnotizen** ausgeschaltet ist. Der Papierkorb entfernt den Eintrag aus dem Profilentwurf.
 
 Wähle **Profil speichern**, damit der nächste KI-Auftrag deine Änderungen berücksichtigt. In den Reitern **Lebenslauf** und **Anschreiben** öffnet **Mein Profil** dieselben Angaben. Vorhandene Bewerbungsfassungen bleiben unverändert.
 
@@ -102,7 +102,7 @@ Die Gestaltung kommt aus der Originaldatei. Prüfe insbesondere Seitenumbrüche,
 
 ## Zeugnisse und andere Anlagen
 
-Unter **Einstellungen → Anlagen** kannst du Zeugnisse und andere Dateien einmal hochladen und in mehreren Bewerbungen verwenden. Ziehe die Dateien auf **Dateien hier ablegen** oder wähle **In Bibliothek hochladen**. Wenn du vorher eine Kategorie auswählst, erhalten alle neuen Dateien diese Kategorie. Ohne Auswahl landen sie unter **Sonstiges**.
+Unter **Einstellungen → Mein Profil → Anlagen** kannst du Zeugnisse und andere Dateien einmal hochladen und in mehreren Bewerbungen verwenden. Ziehe die Dateien auf **Dateien hier ablegen** oder wähle **In Bibliothek hochladen**. Wenn du vorher eine Kategorie auswählst, erhalten alle neuen Dateien diese Kategorie. Ohne Auswahl landen sie unter **Sonstiges**.
 
 Suche nach Dateinamen oder filtere nach **Arbeitszeugnisse**, **Abschlüsse**, **Zertifikate** und **Sonstiges**. Über den Stift kannst du Name und Kategorie ändern. Der neue Name gilt für alle Bewerbungen, die diese Datei verwenden. Das Original und deine Seitenauswahl bleiben erhalten. Die Zahl der Bewerbungen bezieht sich auf die aktuelle Auswahl. Über **Sortieren und filtern** findest du auch ungenutzte Dateien.
 
@@ -113,7 +113,7 @@ Du kannst mehrere Dateien auf einmal wählen. Pro Bewerbung sind bis zu 50 Anlag
 - Mit den Pfeilen änderst du die Reihenfolge. Paperkite speichert sie sofort für diese Bewerbung.
 - Öffne bei einem mehrseitigen PDF **Seiten wählen**. Für Seite 4 gefolgt von den Seiten 1 und 2 gib `4, 1–2` ein. Jede Seite darf nur einmal vorkommen. Für alle Seiten in Originalreihenfolge lass das Feld leer.
 - **Auswahl anzeigen** zeigt die gewählten Seiten. **PDF herunterladen** lädt die gerade angezeigte Fassung. Über **Original anzeigen** kannst du das vollständige PDF prüfen. Übernimm deine Eingabe mit **Seitenauswahl speichern**. Andere Bewerbungen und das Original bleiben unverändert.
-- Mit dem Kreuz entfernst du eine Bibliotheksdatei aus der Bewerbung. Löschen kannst du das Original unter **Einstellungen → Anlagen**, sobald es keine Bewerbung mehr verwendet. Bei einer Einzeldatei löscht der Papierkorb nach Bestätigung auch die gespeicherte Datei.
+- Mit dem Kreuz entfernst du eine Bibliotheksdatei aus der Bewerbung. Löschen kannst du das Original unter **Einstellungen → Mein Profil → Anlagen**, sobald es keine Bewerbung mehr verwendet. Bei einer Einzeldatei löscht der Papierkorb nach Bestätigung auch die gespeicherte Datei.
 
 Die Seitenauswahl erzeugt eine neue PDF-Datei. Wenn du eine digitale Signatur im Original erhalten möchtest, verwende die vollständige Originaldatei. Alle Personen mit Zugang zu diesem Paperkite-Server können die vollständigen Dateien einsehen. Die Zuordnung zu einer Bewerbung regelt die Ablage. Das Zusammenstellen der Anlagen löst keinen Versand aus.
 

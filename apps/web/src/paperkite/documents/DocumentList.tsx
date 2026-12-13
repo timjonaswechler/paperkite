@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { ArrowDownUp, ListFilter, Search } from "lucide-react";
+import { ArrowDownUp, ListFilter, Search, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Menu,
@@ -59,17 +59,28 @@ type Options<T extends string> = {
   onChange: (value: T) => void;
 };
 
-function Choices<T extends string>({ labels, value, onChange }: Options<T>) {
+function Choices<T extends string>({
+  labels,
+  value,
+  onChange,
+  icons,
+}: Options<T> & { icons?: Record<T, LucideIcon> }) {
   return (
     <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as T)}>
-      {(Object.keys(labels) as T[]).map((key) => (
-        <MenuRadioItem key={key} value={key} closeOnClick>
-          <span className="flex items-center justify-between gap-3">
-            {labels[key]}
-            <MenuRadioItemIndicator />
-          </span>
-        </MenuRadioItem>
-      ))}
+      {(Object.keys(labels) as T[]).map((key) => {
+        const Icon: LucideIcon | undefined = icons?.[key];
+        return (
+          <MenuRadioItem key={key} value={key} closeOnClick>
+            <span className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2">
+                {Icon && <Icon aria-hidden="true" />}
+                {labels[key]}
+              </span>
+              <MenuRadioItemIndicator />
+            </span>
+          </MenuRadioItem>
+        );
+      })}
     </MenuRadioGroup>
   );
 }
@@ -94,7 +105,7 @@ export function DocumentFilter<T extends string>({
           {options.labels[options.value]}
         </span>
       </MenuTrigger>
-      <MenuPopup align="end">
+      <MenuPopup align="end" width="content">
         <MenuGroup>
           <MenuGroupLabel>{label}</MenuGroupLabel>
           <Choices {...options} />
@@ -105,11 +116,14 @@ export function DocumentFilter<T extends string>({
 }
 
 export function DocumentSort<T extends string>({
+  listLabel,
   filterLabel,
   checked,
   onCheckedChange,
   ...options
 }: Options<T> & {
+  icons: Record<T, LucideIcon>;
+  listLabel: string;
   filterLabel: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
@@ -119,20 +133,20 @@ export function DocumentSort<T extends string>({
     <Menu>
       <MenuTrigger
         render={<Button variant={checked ? "secondary" : "outline"} />}
-        aria-label={gt("Sort and filter")}
+        aria-label={gt("Sort and filter") + " · " + listLabel}
       >
         <ArrowDownUp />
         <span className="hidden @min-[34rem]/documents:inline">
           {options.labels[options.value]}
         </span>
       </MenuTrigger>
-      <MenuPopup align="end">
+      <MenuPopup align="end" width="content">
         <MenuGroup>
           <MenuGroupLabel>{gt("Sort by")}</MenuGroupLabel>
           <Choices {...options} />
         </MenuGroup>
         <MenuSeparator />
-        <MenuCheckboxItem checked={checked} onCheckedChange={onCheckedChange}>
+        <MenuCheckboxItem variant="switch" checked={checked} onCheckedChange={onCheckedChange}>
           {filterLabel}
         </MenuCheckboxItem>
       </MenuPopup>

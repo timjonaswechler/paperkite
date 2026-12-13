@@ -1,7 +1,7 @@
 import type { ProfileField } from "@paperkite/contracts/documents";
 import { entryText } from "@paperkite/core/Documents";
 import { useGT, useLocale } from "gt-react";
-import { FileText, NotebookPen, Pencil, Plus } from "lucide-react";
+import { ArrowDownAZ, FileText, ListOrdered, NotebookPen, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { SettingsSection } from "../../components/settings/settingsLayout";
 import { Badge } from "../../components/ui/badge";
@@ -39,7 +39,7 @@ export function ProfileCv({ form }: { form: ReturnType<typeof useProfileForm> })
   const { labels, entries, change, busy } = form;
   const [query, setQuery] = useState("");
   const [section, setSection] = useState<"all" | EntrySection>("all");
-  const [sort, setSort] = useState<"cv" | "name">("cv");
+  const [sort, setSort] = useState<"profile" | "name">("profile");
   const [notesOnly, setNotesOnly] = useState(false);
   const [draft, setDraft] = useState<Draft>();
   const sections = {
@@ -48,7 +48,7 @@ export function ProfileCv({ form }: { form: ReturnType<typeof useProfileForm> })
     education: labels.education,
     skills: labels.skills,
   };
-  const sortLabels = { cv: gt("CV order"), name: gt("Name") };
+  const sortLabels = { profile: gt("Profile order"), name: gt("Name") };
   const rows = cvRows(entries, labels, {
     section,
     query,
@@ -129,6 +129,8 @@ export function ProfileCv({ form }: { form: ReturnType<typeof useProfileForm> })
             onChange={setSection}
           />
           <DocumentSort
+            listLabel={gt("CV")}
+            icons={{ profile: ListOrdered, name: ArrowDownAZ }}
             labels={sortLabels}
             value={sort}
             onChange={setSort}
@@ -204,7 +206,7 @@ export function ProfileCv({ form }: { form: ReturnType<typeof useProfileForm> })
                       entries={entries(key)}
                       index={index}
                       label={label}
-                      allowMove={!filtered && sort === "cv"}
+                      allowMove={!filtered && sort === "profile"}
                       onChange={(values) => change(key, values)}
                     />
                   </>

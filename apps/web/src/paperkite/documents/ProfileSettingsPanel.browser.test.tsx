@@ -11,6 +11,14 @@ import { ProfileSettingsPanel } from "./ProfileSettingsPanel";
 vi.mock("../../components/chat/GlobalVoiceInputIndicator", () => ({
   GlobalVoiceInputIndicator: () => null,
 }));
+vi.mock(import("./attachmentApi"), () => ({
+  requestAttachment: async () => ({
+    type: "state" as const,
+    revision: 0,
+    selection: [],
+    library: [],
+  }),
+}));
 vi.mock(import("./documentApi"), () => ({ requestDocument: vi.fn() }));
 
 it("edits imported profile entries without an application and preserves a newer revision", async () => {
@@ -42,6 +50,8 @@ it("edits imported profile entries without an application and preserves a newer 
   await expect.element(page.getByText("Studio", { exact: true })).toBeVisible();
   for (const query of [
     "Import CV",
+    "Attachment library",
+    "Certificates",
     "CV",
     "Signature",
     "Postal code",
@@ -77,7 +87,7 @@ it("edits imported profile entries without an application and preserves a newer 
   await expect.element(page.getByText("Newer", { exact: true })).toBeVisible();
 });
 
-it("organizes CV entries in a narrow profile and saves only the applied changes in CV order", async () => {
+it("organizes CV entries in a narrow profile and saves only the applied changes in profile order", async () => {
   await page.viewport(390, 844);
   const position = { id: "11111111-2222-4333-8444-555555555555", text: "Studio", note: "Team 8" };
   let profile: Library["profile"] = {
@@ -124,7 +134,7 @@ it("organizes CV entries in a narrow profile and saves only the applied changes 
   await page.getByRole("textbox", { name: "Skills 1", exact: true }).fill("Editing");
   await button("Apply").click();
   await button("Clear filters").click();
-  await button("Sort and filter").click();
+  await button("Sort and filter · CV").click();
   await page.getByRole("menuitemradio", { name: "Name" }).click();
   await expect.element(button("Move down · Work experience 1")).not.toBeInTheDocument();
   await button("Remove entry · Education 1").click();
