@@ -12,7 +12,7 @@ import { checkMappings, defaultFields, isProfile } from "@paperkite/core/Documen
 import { Base64 } from "effect/encoding";
 import { useGT } from "gt-react";
 import { FileUp, PenLine, History, Plus, ScanText, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -28,8 +28,9 @@ import { Select, SelectItem, SelectPopup, SelectTrigger } from "../../components
 import { Input } from "../../components/ui/input";
 import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
-import { randomUUID } from "../../lib/utils";
+import { cn, randomUUID } from "../../lib/utils";
 import { FieldsForm, Pdf, SourceSelect, useDocumentActions, useFieldLabels } from "./Controls";
+import { DocumentDropZone } from "./DocumentDropZone";
 import { isAddress } from "./ApplicantAddress";
 import { ProfileEditor } from "./ProfileEditor";
 import { SignatureInput } from "./SignatureInput";
@@ -182,6 +183,61 @@ function draftWriter(
   };
 }
 
+function TemplateFileInput({
+  children,
+  label,
+  disabled,
+  loading,
+  title,
+  onFiles,
+}: {
+  children?: ReactNode;
+  label: string;
+  disabled: boolean;
+  loading: boolean;
+  title?: string;
+  onFiles: (files: File[]) => void;
+}) {
+  const gt = useGT();
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <DocumentDropZone
+      disabled={disabled}
+      onFiles={onFiles}
+      className={cn(
+        "min-w-0 flex-auto justify-center gap-x-3 gap-y-1 px-3",
+        children ? "py-10" : "py-2",
+      )}
+    >
+      {children}
+      <input
+        type="file"
+        ref={input}
+        hidden
+        disabled={disabled}
+        accept=".docx,.odt,.tex,.zip"
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = "";
+          if (files.length) onFiles(files);
+        }}
+      />
+      <Button
+        title={title}
+        variant="outline"
+        size="multiline"
+        className="max-w-full"
+        disabled={disabled}
+        onClick={() => input.current?.click()}
+      >
+        {loading ? <Spinner /> : <FileUp />}
+        <span className="wrap-anywhere">{label}</span>
+      </Button>
+      <span className="text-xs text-muted-foreground">{gt("or drop a file here")}</span>
+    </DocumentDropZone>
+  );
+}
+
 function TemplateEditor({
   kind,
   data,
@@ -198,7 +254,7 @@ function TemplateEditor({
   onSaved: (item: Template) => void;
   onCancel: () => void;
   onSession: (session: ImportSession) => void;
-  read: (file: File, ticket: { id: string; revision: number }) => Promise<void>;
+  read: (files: File[], ticket: { id: string; revision: number }) => Promise<void>;
   reading: boolean;
   readError: string;
   lock: (blocked: boolean) => void;
@@ -227,7 +283,6 @@ function TemplateEditor({
     id: data.id,
     revision: data.revision,
   });
-  const file = useRef<HTMLInputElement>(null);
   const unresolved = !data.segments.length;
   const blocked = busy || reading || status === "saving";
   const stale = draft.profile !== null && data.profile.revision !== draft.profile.revision;
@@ -408,27 +463,12 @@ function TemplateEditor({
             </p>
           )}
           {!proof && replacement && (
-            <>
-              <input
-                type="file"
-                ref={file}
-                hidden
-                accept=".docx,.odt,.tex,.zip"
-                onChange={(event) => {
-                  const selected = event.target.files?.[0];
-                  event.target.value = "";
-                  if (selected) void read(selected, writer.ticket());
-                }}
-              />
-              <Button
-                variant="outline"
-                disabled={blocked || status === "failed"}
-                onClick={() => file.current?.click()}
-              >
-                <FileUp />
-                {data.baseId ? gt("Upload revised file") : gt("Upload corrected file")}
-              </Button>
-            </>
+            <TemplateFileInput
+              label={data.baseId ? gt("Upload revised file") : gt("Upload corrected file")}
+              disabled={blocked || status === "failed"}
+              loading={reading}
+              onFiles={(files) => void read(files, writer.ticket())}
+            />
           )}
           {stale && (
             <div role="alert" className="space-y-2">
@@ -649,16 +689,17 @@ function TemplateEditor({
   );
 }
 export function TemplateImport({
+  children,
   kind,
   onSaved,
   selectedId,
 }: {
+  children?: ReactNode;
   kind: DocumentKind;
   selectedId?: string | undefined;
   onSaved?: ((template: Template) => void) | undefined;
 }) {
   const gt = useGT();
-  const input = useRef<HTMLInputElement>(null);
   const versionLabel = useVersionLabel();
   const [data, setData] = useState<ImportSession | null>(null);
   const [mount, setMount] = useState(0);
@@ -688,8 +729,13 @@ export function TemplateImport({
     );
     return () => controller.abort();
   }, [listQuery, data]);
-  const read = async (file: File, ticket?: { id: string; revision: number }) => {
+  const read = async (files: File[], ticket?: { id: string; revision: number }) => {
     setSaved("");
+    const [file] = files;
+    if (!file || files.length !== 1) {
+      setError(gt("Import one file at a time."));
+      return;
+    }
     const ext = file.name.split(".").pop()?.toLowerCase();
     if (
       (ext !== "docx" && ext !== "odt" && ext !== "tex" && ext !== "zip") ||
@@ -732,30 +778,21 @@ export function TemplateImport({
   };
   return (
     <div className="min-w-0 space-y-1">
-      <input
-        type="file"
-        ref={input}
-        hidden
-        accept=".docx,.odt,.tex,.zip"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) void read(file);
-        }}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button
+      <div className="flex flex-wrap items-center gap-2">
+        <TemplateFileInput
+          label={kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
           title={gt("Imports are saved on this server until you approve or delete them.")}
-          variant="outline"
-          disabled={busy || reading}
-          onClick={() => input.current?.click()}
+          disabled={busy || reading || !!data || !!selected}
+          loading={busy || reading}
+          onFiles={(files) => void read(files)}
         >
-          {reading || busy ? <Spinner /> : <FileUp />}
-          {kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
-        </Button>
+          {children}
+        </TemplateFileInput>
         {!!versions.length && (
           <Button
             variant="outline"
+            size="multiline"
+            className="max-w-full"
             disabled={busy || reading}
             onClick={() => {
               setError("");
@@ -763,7 +800,9 @@ export function TemplateImport({
             }}
           >
             <History />
-            {kind === "cv" ? gt("CV versions") : gt("Cover letter versions")}
+            <span className="wrap-anywhere">
+              {kind === "cv" ? gt("CV versions") : gt("Cover letter versions")}
+            </span>
           </Button>
         )}
       </div>
@@ -773,7 +812,7 @@ export function TemplateImport({
             <Button
               variant="ghost"
               size="sm"
-              className="max-w-60"
+              className="max-w-[min(100%,15rem)]"
               disabled={busy || reading}
               onClick={() => void resume(item.id)}
             >
@@ -894,11 +933,13 @@ export function DocumentSetup({ onSaved }: { onSaved?: (template: Template) => v
             )}{" "}
         {gt("Imports are saved on this server until you approve or delete them.")}
       </p>
-      <div className="flex flex-wrap gap-2">
-        <TemplateImport kind="cv" onSaved={onSaved} />
-        <TemplateImport kind="cover" onSaved={onSaved} />
-        {!onSaved && <SetupSignature />}
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-2 @min-[29rem]:grid-cols-2">
+          <TemplateImport kind="cv" onSaved={onSaved} />
+          <TemplateImport kind="cover" onSaved={onSaved} />
+        </div>
       </div>
+      {!onSaved && <SetupSignature />}
     </section>
   );
 }

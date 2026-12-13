@@ -8,6 +8,77 @@ import { TemplateImport } from "./TemplateImport";
 
 vi.mock(import("./documentApi"), () => ({ requestDocument: vi.fn() }));
 
+function drop(target: Element, ...names: string[]) {
+  const dataTransfer = new DataTransfer();
+  for (const name of names) dataTransfer.items.add(new File([name], name));
+  for (const type of ["dragenter", "dragover", "drop"]) {
+    const event = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer });
+    target.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  }
+}
+
+it("rejects blocked and ambiguous drops, then imports and corrects only the targeted draft", async () => {
+  const id = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+  const session: ImportSession = {
+    type: "session",
+    id,
+    revision: 1,
+    baseId: null,
+    format: "zip",
+    main: "main.tex",
+    roots: ["main.tex"],
+    files: ["main.tex"],
+    unavailableFonts: [],
+    missing: ["logo.png"],
+    segments: [],
+    proof: null,
+    profile: { revision: 0, fields: [] },
+    draft: { name: "Letter", mappings: [], reviewing: false, profile: null },
+  };
+  using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
+    if (request.action === "imports") return { type: "imports", templates: [], items: [] };
+    if (request.action === "beginImport") return session;
+    if (request.action === "replaceImport")
+      return { ...session, revision: 2, missing: ["signature.png"] };
+    return { type: "error", reason: "invalid" };
+  });
+  await using _screen = await render(
+    <>
+      <fieldset disabled>
+        <TemplateImport kind="cv" />
+      </fieldset>
+      <TemplateImport kind="cover" />
+    </>,
+  );
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  drop(page.getByText("or drop a file here").first().element(), "Blocked.tex");
+  const cover = button("Import cover letter").element();
+  drop(cover, "One.tex", "Two.tex");
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Import one file at a time.");
+  drop(cover, "Document.pdf");
+  await expect.element(page.getByText(/Choose a DOCX/)).toBeVisible();
+  drop(cover, "Letter.ZIP");
+  await expect.element(page.getByText("logo.png")).toBeVisible();
+  drop(button("Upload corrected file").element(), "Fixed.zip");
+  await expect.element(page.getByText("signature.png")).toBeVisible();
+  expect(network.mock.calls.map(([r]) => r).filter((r) => r.action !== "imports")).toEqual([
+    {
+      action: "beginImport",
+      id: expect.any(String),
+      kind: "cover",
+      name: "Letter",
+      original: { format: "zip", data: btoa("Letter.ZIP") },
+    },
+    {
+      action: "replaceImport",
+      id,
+      revision: 1,
+      original: { format: "zip", data: btoa("Fixed.zip") },
+    },
+  ]);
+});
+
 it("resumes a project, saves field edits and retries the check without any model request", async () => {
   await page.viewport(1280, 900);
   let session: ImportSession = {

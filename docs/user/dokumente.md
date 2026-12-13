@@ -4,7 +4,7 @@ Für den PDF-Export brauchst du pro Dokument eine passende Vorlage. Importiere d
 
 ## Vorlage und Profil anlegen
 
-1. Wähle eine Word-Datei (`.docx`), eine LibreOffice-Writer-Datei (`.odt`) oder ein LaTeX-Projekt (`.zip`) bis 5 MiB. Auch eine eigenständige LaTeX-Datei (`.tex`, UTF-8) bis 300 kB ist möglich. Prüfe die Vorschau und gib der Vorlage einen Namen.
+1. Ziehe eine einzelne Datei auf das gestrichelte Feld für **Lebenslauf importieren** oder **Anschreiben importieren**. Du kannst die Datei auch über die jeweilige Schaltfläche auswählen. Unterstützt werden Word (`.docx`), LibreOffice Writer (`.odt`) und LaTeX-Projekte (`.zip`) bis 5 MiB sowie einzelne LaTeX-Dateien (`.tex`, UTF-8) bis 300 kB. Prüfe die Vorschau und gib der Vorlage einen Namen.
 2. **Felder mit Codex erkennen** schickt den ausgelesenen Text zur Analyse an Codex. Dabei können Kosten entstehen. Wenn du das vermeiden möchtest, nutze **Alle Textstellen anzeigen** und das Plus neben einer Textstelle. Paperkite erkennt auch einfache Platzhalter wie `{{Firma}}` lokal.
 3. Bestimme für jedes Feld, welchen Text Paperkite ersetzen soll. Bei „Bewerbung bei Nordlicht GmbH“ kannst du beispielsweise nur „Nordlicht GmbH“ auswählen und dem Feld **Unternehmen** zuordnen. Der Wortlaut muss in dieser Textstelle genau einmal vorkommen. Für unabhängige Freitexte vergib unterschiedliche Feldnamen.
 4. Ordne jeder beruflichen Station die Quelle **Berufserfahrung** zu. So entsteht eine Liste. **Ausbildung** und **Kenntnisse** funktionieren genauso. Bei mehrteiligen Tabellen oder komplexen LaTeX-Befehlen prüfe die Zuordnung besonders sorgfältig.

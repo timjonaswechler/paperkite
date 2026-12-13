@@ -34,6 +34,7 @@ import {
   DialogFooter,
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
+import { DocumentDropZone } from "./DocumentDropZone";
 import {
   DocumentList,
   DocumentListRow,
@@ -44,7 +45,7 @@ import {
 import { Select, SelectTrigger, SelectItem, SelectPopup } from "../../components/ui/select";
 import { Spinner } from "../../components/ui/spinner";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../../components/ui/tooltip";
-import { normalizeSearchText, cn } from "../../lib/utils";
+import { normalizeSearchText } from "../../lib/utils";
 import { AttachmentViewer } from "./AttachmentViewer";
 import {
   DeleteFile,
@@ -232,7 +233,6 @@ function Library({
   const { busy, notice, state, mutate } = controller;
   const [view, setView] = useState<LibraryAttachment>();
   const [edit, setEdit] = useState<LibraryAttachment>();
-  const [dragging, setDragging] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category>("all");
   const [sort, setSort] = useState<Sort>("recent");
@@ -274,34 +274,7 @@ function Library({
   const filterLabel = applicationId ? gt("Selected only") : gt("Unused only");
   return (
     <div className="@container/documents space-y-3">
-      <div
-        className={cn(
-          "flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-3",
-          dragging ? "border-primary bg-primary/5" : "border-border bg-muted/20",
-        )}
-        onDragOver={(event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          event.stopPropagation();
-          event.preventDefault();
-          event.dataTransfer.dropEffect = busy ? "none" : "copy";
-          setDragging(!busy);
-        }}
-        onDragLeave={(event) => {
-          if (
-            !(
-              event.relatedTarget instanceof Node &&
-              event.currentTarget.contains(event.relatedTarget)
-            )
-          )
-            setDragging(false);
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          setDragging(false);
-          upload(Array.from(event.dataTransfer.files));
-        }}
-      >
+      <DocumentDropZone disabled={busy || !state} onFiles={upload} className="gap-3 p-3">
         <UploadCloud
           className="hidden size-5 shrink-0 text-muted-foreground @min-[29rem]/documents:block"
           aria-hidden="true"
@@ -318,7 +291,7 @@ function Library({
           )}
         </div>
         <UploadFiles controller={controller} applicationId={null} onFiles={upload} />
-      </div>
+      </DocumentDropZone>
       <div className="flex min-w-0 gap-2">
         <DocumentSearch label={gt("Search files")} value={query} onChange={setQuery} />
         <DocumentFilter

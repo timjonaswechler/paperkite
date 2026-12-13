@@ -184,6 +184,27 @@ function Editor({
         return [{ key: field.key + ":" + i, label: field.label, original, text }];
       }),
     ) ?? [];
+  const firstTemplate = !templates.length && !draft;
+  const guidance = !draft && (
+    <div className="grid w-full justify-items-center gap-3">
+      {busy ? <Spinner /> : <FileText className="size-8 text-muted-foreground" />}
+      <h2 className="text-lg font-medium">{title}</h2>
+      <p className="text-sm text-balance text-muted-foreground">
+        {templates.length
+          ? gt("Choose a template for this application.")
+          : gt("Import a DOCX, ODT or TEX file, or a LaTeX project as a ZIP.")}
+      </p>
+    </div>
+  );
+  const importer = (
+    <TemplateImport
+      kind={target.kind}
+      selectedId={draft?.templateId}
+      onSaved={(item) => void imported(item)}
+    >
+      {firstTemplate && <div className="mb-4 w-full">{guidance}</div>}
+    </TemplateImport>
+  );
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -212,11 +233,7 @@ function Editor({
             </Select>
           </div>
         )}
-        <TemplateImport
-          kind={target.kind}
-          selectedId={draft?.templateId}
-          onSaved={(item) => void imported(item)}
-        />
+        {!firstTemplate && importer}
         <Button variant="outline" disabled={busy} onClick={() => void editProfile()}>
           <UserRound />
           {gt("My profile")}
@@ -407,14 +424,8 @@ function Editor({
           </div>
         </div>
       ) : (
-        <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-16 text-center">
-          {busy ? <Spinner /> : <FileText className="size-8 text-muted-foreground" />}
-          <h2 className="text-lg font-medium">{title}</h2>
-          <p className="text-sm text-balance text-muted-foreground">
-            {templates.length
-              ? gt("Choose a template for this application.")
-              : gt("Import a DOCX, ODT or TEX file, or a LaTeX project as a ZIP.")}
-          </p>
+        <div className="mx-auto max-w-lg space-y-3 py-16 text-center">
+          {firstTemplate ? importer : guidance}
           <p className="text-xs text-balance text-muted-foreground">
             {gt("Anyone with server access can see imports and your profile.")}
           </p>
