@@ -64,6 +64,7 @@ import {
   threadWithHistory,
   threadWithQuestion,
 } from "../../test/fakeServer";
+import { isolatedDrafts } from "../../test/isolatedDrafts";
 import { act, fakeTimers } from "../../test/render";
 import { renderWithNetwork as render } from "../../test/w02NetworkRender";
 
@@ -1161,6 +1162,7 @@ it("offers conversation-only rewind for a missing snapshot and keeps the draft o
 });
 
 it("sends selected models in order from an ordinary folder and restores failures for retry", async () => {
+  using _drafts = isolatedDrafts();
   using _style = await installStyles();
   await using _server = installFakeServer([]);
   __setClientSettingsForTests({
@@ -1277,6 +1279,7 @@ it("opening Settings without a page event closes the composer model picker and p
 });
 
 it("keeps open applications ungrouped and collapses inactive applications by stage", async () => {
+  using _drafts = isolatedDrafts();
   using _style = await installStyles();
   await using _server = installFakeServer([], {
     applications: (["draft", "sent", "sent", "rejected"] as const).map((status, index) => ({
@@ -1344,6 +1347,7 @@ it("opens the new application dialog from the sidebar and dismisses it without n
 });
 
 it("keeps the first application send in its tab through draft promotion", async () => {
+  using _drafts = isolatedDrafts();
   using _style = await installStyles();
   const id = "913b122e-5d1b-4258-afbc-20a3652d811c";
   const projectId = ProjectId.make("application-" + id);
