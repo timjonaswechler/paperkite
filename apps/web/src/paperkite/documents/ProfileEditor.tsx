@@ -134,6 +134,147 @@ function PersonalDetails({
   );
 }
 
+type Entry = ProfileField["entries"][number];
+
+export function EntryFields({
+  entry,
+  section,
+  label,
+  onChange,
+  inputRef,
+  children,
+}: {
+  entry: Entry;
+  section: ListKey;
+  label: string;
+  onChange: (entry: Entry) => void;
+  inputRef?: React.Ref<HTMLTextAreaElement>;
+  children?: React.ReactNode;
+}) {
+  const gt = useGT();
+  const placeholder = {
+    experience: gt("Dates, role, employer and responsibilities"),
+    education: gt("Dates, qualification and institution"),
+    skills: gt("Skill or area of expertise"),
+  }[section];
+  const note = typeof entry === "string" ? "" : entry.note;
+  const update = (patch: Partial<Pick<ProfileEntry, "text" | "note">>) => {
+    if (typeof entry === "string" && patch.text !== undefined) {
+      onChange(patch.text);
+      return;
+    }
+    const row = typeof entry === "string" ? { id: randomUUID(), text: entry, note: "" } : entry;
+    onChange({ ...row, ...patch });
+  };
+  return (
+    <div className="grid gap-1.5">
+      <Textarea
+        aria-label={label}
+        placeholder={placeholder}
+        rows={section === "skills" ? 1 : 2}
+        maxLength={8000}
+        value={entryText(entry)}
+        ref={inputRef}
+        onChange={(event) => update({ text: event.target.value })}
+      />
+      <Collapsible defaultOpen={!!note}>
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <CollapsibleTrigger
+            render={<Button variant="ghost-muted" size="xs" />}
+            className="group"
+            aria-label={gt("Background notes") + " · " + label}
+          >
+            <ChevronRightIcon className="size-3.5 group-data-panel-open:rotate-90" />
+            {gt("Background notes")}
+            {note && <span aria-hidden className="size-1.5 rounded-full bg-primary" />}
+          </CollapsibleTrigger>
+          {children}
+        </div>
+        <CollapsiblePanel>
+          <div className="grid gap-1.5 pt-1">
+            <Textarea
+              aria-label={gt("Background notes") + " · " + label}
+              rows={3}
+              placeholder={gt("Projects, responsibilities, results or limits of your experience")}
+              maxLength={8000}
+              value={note}
+              onChange={(event) => update({ note: event.target.value })}
+            />
+            <p className="text-xs text-muted-foreground">
+              {gt(
+                "Saved notes go to the application assistant and Codex, even for hidden entries. They stay out of the PDF.",
+              )}
+            </p>
+          </div>
+        </CollapsiblePanel>
+      </Collapsible>
+    </div>
+  );
+}
+
+export function EntryActions({
+  entries,
+  index,
+  label,
+  allowMove,
+  onChange,
+}: {
+  entries: ProfileField["entries"];
+  index: number;
+  label: string;
+  allowMove: boolean;
+  onChange: (entries: ProfileField["entries"]) => void;
+}) {
+  const gt = useGT();
+  const entry = entries[index]!;
+  const move = (offset: number) => {
+    const target = index + offset;
+    onChange(entries.with(index, entries[target]!).with(target, entry));
+  };
+  const action = (
+    title: string,
+    icon: React.ReactNode,
+    onClick: () => void,
+    disabled = false,
+    remove = false,
+  ) => (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size="icon-sm"
+            variant={remove ? "ghost-destructive" : "ghost-muted"}
+            aria-label={title + " · " + label}
+            onClick={onClick}
+            disabled={disabled}
+          >
+            {icon}
+          </Button>
+        }
+      />
+      <TooltipPopup>{title}</TooltipPopup>
+    </Tooltip>
+  );
+
+  return (
+    <div className="ms-auto flex items-center">
+      {allowMove && entries.length > 1 && (
+        <>
+          {action(gt("Move up"), <ArrowUpIcon />, () => move(-1), index === 0)}
+          {action(gt("Move down"), <ArrowDownIcon />, () => move(1), index === entries.length - 1)}
+        </>
+      )}
+      {action(
+        gt("Remove entry"),
+        <Trash2Icon />,
+        () => onChange(entries.filter((_, i) => i !== index)),
+        false,
+        true,
+      )}
+    </div>
+  );
+}
+
 function ProfileEntries({
   section,
   entries,
@@ -146,11 +287,6 @@ function ProfileEntries({
   const gt = useGT();
   const labels = useFieldLabels();
   const focusNew = useRef(false);
-  const placeholder = {
-    experience: gt("Dates, role, employer and responsibilities"),
-    education: gt("Dates, qualification and institution"),
-    skills: gt("Skill or area of expertise"),
-  }[section];
   const add = (
     <Button
       variant={entries.length ? "ghost-muted" : "outline"}
@@ -181,112 +317,29 @@ function ProfileEntries({
     <SettingsGroup>
       {entries.map((entry, index) => {
         const label = labels[section] + " " + (index + 1);
-        const note = typeof entry === "string" ? "" : entry.note;
-        const update = (patch: Partial<Pick<ProfileEntry, "text" | "note">>) => {
-          if (typeof entry === "string" && patch.text !== undefined) {
-            onChange(entries.with(index, patch.text));
-            return;
-          }
-          const row =
-            typeof entry === "string" ? { id: randomUUID(), text: entry, note: "" } : entry;
-          onChange(entries.with(index, { ...row, ...patch }));
-        };
-        const move = (offset: number) => {
-          const target = index + offset;
-          onChange(entries.with(index, entries[target]!).with(target, entry));
-        };
-        const action = (
-          title: string,
-          icon: React.ReactNode,
-          onClick: () => void,
-          disabled = false,
-          remove = false,
-        ) => (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-sm"
-                  variant={remove ? "ghost-destructive" : "ghost-muted"}
-                  aria-label={title + " · " + label}
-                  onClick={onClick}
-                  disabled={disabled}
-                >
-                  {icon}
-                </Button>
-              }
-            />
-            <TooltipPopup>{title}</TooltipPopup>
-          </Tooltip>
-        );
+
         return (
-          <div className="grid gap-1.5 p-3" key={typeof entry === "string" ? label : entry.id}>
-            <Textarea
-              aria-label={label}
-              placeholder={placeholder}
-              rows={section === "skills" ? 1 : 2}
-              maxLength={8000}
-              value={entryText(entry)}
-              ref={(node) => {
+          <div className="p-3" key={typeof entry === "string" ? label : entry.id}>
+            <EntryFields
+              section={section}
+              entry={entry}
+              label={label}
+              onChange={(value) => onChange(entries.with(index, value))}
+              inputRef={(node) => {
                 if (node && focusNew.current && index === entries.length - 1) {
                   node.focus();
                   focusNew.current = false;
                 }
               }}
-              onChange={(event) => update({ text: event.target.value })}
-            />
-            <Collapsible defaultOpen={!!note}>
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <CollapsibleTrigger
-                  render={<Button variant="ghost-muted" size="xs" />}
-                  className="group"
-                  aria-label={gt("Background notes") + " · " + label}
-                >
-                  <ChevronRightIcon className="size-3.5 group-data-panel-open:rotate-90" />
-                  {gt("Background notes")}
-                  {note && <span aria-hidden className="size-1.5 rounded-full bg-primary" />}
-                </CollapsibleTrigger>
-                <div className="ms-auto flex items-center">
-                  {entries.length > 1 && (
-                    <>
-                      {action(gt("Move up"), <ArrowUpIcon />, () => move(-1), index === 0)}
-                      {action(
-                        gt("Move down"),
-                        <ArrowDownIcon />,
-                        () => move(1),
-                        index === entries.length - 1,
-                      )}
-                    </>
-                  )}
-                  {action(
-                    gt("Remove entry"),
-                    <Trash2Icon />,
-                    () => onChange(entries.filter((_, i) => i !== index)),
-                    false,
-                    true,
-                  )}
-                </div>
-              </div>
-              <CollapsiblePanel>
-                <div className="grid gap-1.5 pt-1">
-                  <Textarea
-                    aria-label={gt("Background notes") + " · " + label}
-                    rows={3}
-                    placeholder={gt(
-                      "Projects, responsibilities, results or limits of your experience",
-                    )}
-                    maxLength={8000}
-                    value={note}
-                    onChange={(event) => update({ note: event.target.value })}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {gt(
-                      "Saved notes go to the application assistant and Codex, even for hidden entries. They stay out of the PDF.",
-                    )}
-                  </p>
-                </div>
-              </CollapsiblePanel>
-            </Collapsible>
+            >
+              <EntryActions
+                entries={entries}
+                index={index}
+                label={label}
+                allowMove
+                onChange={onChange}
+              />
+            </EntryFields>
           </div>
         );
       })}

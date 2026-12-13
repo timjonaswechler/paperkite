@@ -33,7 +33,11 @@ Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die
 
 Unter **Einstellungen → Mein Profil** kannst du deine persönlichen Daten, Berufserfahrung, Ausbildung und Kenntnisse auch ohne geöffnete Bewerbung bearbeiten. Hier siehst du die Angaben, die du beim Import ins Profil übernommen hast. Du kannst dein Profil auch von Hand anlegen.
 
-Unter **Berufserfahrung**, **Ausbildung** und **Kenntnisse** kannst du zu jedem Eintrag **Hintergrundnotizen** ergänzen, etwa „Team aus fünf Personen geleitet“. Die Notiz gehört auch nach dem Umbenennen oder Verschieben zur selben Station. Leere das Notizfeld, um die Notiz zu entfernen.
+Im Abschnitt **Lebenslauf** findest du alle Stationen in einer Liste. Filtere nach **Berufserfahrung**, **Ausbildung** oder **Kenntnisse**. Die Suche berücksichtigt auch die Hintergrundnotizen. Über **Sortieren und filtern** kannst du nur Einträge mit Notizen anzeigen oder die Liste alphabetisch sortieren. Das ändert die Reihenfolge im Lebenslauf nicht.
+
+- Wähle **Eintrag hinzufügen** und den passenden Bereich. Ist bereits ein Bereich ausgewählt, öffnet sich die Eingabe direkt.
+- Über **Bearbeiten** öffnest du den vollständigen Text. Unter **Hintergrundnotizen** kannst du etwa „Team aus fünf Personen geleitet“ ergänzen. Leere das Notizfeld, um die Notiz zu entfernen. Wähle anschließend **Übernehmen**.
+- Mit den Pfeilen verschiebst du eine Station samt Notiz innerhalb ihres Bereichs. Die Pfeile erscheinen bei **Lebenslauf-Reihenfolge**, wenn die Suche leer und **Nur mit Hintergrundnotizen** ausgeschaltet ist. Der Papierkorb entfernt den Eintrag aus dem Profilentwurf.
 
 Wähle **Profil speichern**, damit der nächste KI-Auftrag deine Änderungen berücksichtigt. In den Reitern **Lebenslauf** und **Anschreiben** öffnet **Mein Profil** dieselben Angaben. Vorhandene Bewerbungsfassungen bleiben unverändert.
 

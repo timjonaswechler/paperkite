@@ -128,6 +128,11 @@ it("finds the library after the profile and filters and edits library metadata w
   await using _screen = await render(<AttachmentSettingsPanel />, {
     router: "/settings/attachments",
   });
+  const search = page.getByRole("searchbox", { name: "Search files" });
+  await search.fill("Degree");
+  await expect.element(page.getByText("Degree.pdf")).toBeVisible();
+  await expect.element(page.getByText(document.name)).not.toBeInTheDocument();
+  await search.fill("");
   await expect.element(page.getByText("Degree.pdf")).toBeVisible();
   await expect
     .element(
@@ -143,7 +148,7 @@ it("finds the library after the profile and filters and edits library metadata w
   await button("Category").click();
   await page.getByRole("menuitemradio", { name: "Employment references" }).click();
   await expect.element(page.getByText("Degree.pdf")).not.toBeInTheDocument();
-  await page.getByRole("searchbox", { name: "Search files" }).fill("unrelated");
+  await search.fill("unrelated");
   await expect.element(page.getByText("No matching files")).toBeVisible();
   await button("Clear filters").click();
   await page

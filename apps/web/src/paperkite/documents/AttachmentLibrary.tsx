@@ -8,18 +8,7 @@ import { Base64 } from "effect/encoding";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { useGT, useLocale } from "gt-react";
-import {
-  ArrowDownUp,
-  Check,
-  Download,
-  Eye,
-  FolderOpen,
-  ListFilter,
-  Pencil,
-  Plus,
-  Search,
-  UploadCloud,
-} from "lucide-react";
+import { Check, Download, Eye, FolderOpen, Pencil, Plus, UploadCloud } from "lucide-react";
 import { useState } from "react";
 import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
@@ -33,19 +22,13 @@ import {
   DialogFooter,
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "../../components/ui/input-group";
 import {
-  Menu,
-  MenuTrigger,
-  MenuPopup,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuRadioItemIndicator,
-  MenuSeparator,
-  MenuCheckboxItem,
-} from "../../components/ui/menu";
+  DocumentList,
+  DocumentListRow,
+  DocumentSearch,
+  DocumentFilter,
+  DocumentSort,
+} from "./DocumentList";
 import { Select, SelectTrigger, SelectItem, SelectPopup } from "../../components/ui/select";
 import { Spinner } from "../../components/ui/spinner";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../../components/ui/tooltip";
@@ -278,7 +261,7 @@ function Library({
   };
   const filterLabel = applicationId ? gt("Selected only") : gt("Unused only");
   return (
-    <div className="@container/files space-y-3">
+    <div className="@container/documents space-y-3">
       <div
         className={cn(
           "flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-3",
@@ -308,7 +291,7 @@ function Library({
         }}
       >
         <UploadCloud
-          className="hidden size-5 shrink-0 text-muted-foreground @min-[29rem]/files:block"
+          className="hidden size-5 shrink-0 text-muted-foreground @min-[29rem]/documents:block"
           aria-hidden="true"
         />
         <div className="min-w-0 flex-auto basis-44 space-y-1">
@@ -325,75 +308,21 @@ function Library({
         <UploadFiles controller={controller} applicationId={null} onFiles={upload} />
       </div>
       <div className="flex min-w-0 gap-2">
-        <InputGroup className="min-w-0 flex-1">
-          <InputGroupAddon>
-            <Search aria-hidden="true" />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            aria-label={gt("Search files")}
-            placeholder={gt("Search")}
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-          />
-        </InputGroup>
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button variant={category === "all" ? "outline" : "secondary"} className="max-w-52" />
-            }
-            aria-label={gt("Category")}
-          >
-            <ListFilter />
-            <span className="hidden truncate @min-[34rem]/files:inline">{labels[category]}</span>
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuGroup>
-              <MenuGroupLabel>{gt("Category")}</MenuGroupLabel>
-              <MenuRadioGroup
-                value={category}
-                onValueChange={(value) => setCategory(value as Category)}
-              >
-                {(["all", ...categories] as const).map((key) => (
-                  <MenuRadioItem key={key} value={key} closeOnClick>
-                    <span className="flex items-center justify-between gap-3">
-                      {labels[key]}
-                      <MenuRadioItemIndicator />
-                    </span>
-                  </MenuRadioItem>
-                ))}
-              </MenuRadioGroup>
-            </MenuGroup>
-          </MenuPopup>
-        </Menu>
-        <Menu>
-          <MenuTrigger
-            render={<Button variant={limited ? "secondary" : "outline"} />}
-            aria-label={gt("Sort and filter")}
-          >
-            <ArrowDownUp />
-            <span className="hidden @min-[34rem]/files:inline">{sortLabels[sort]}</span>
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuGroup>
-              <MenuGroupLabel>{gt("Sort by")}</MenuGroupLabel>
-              <MenuRadioGroup value={sort} onValueChange={(value) => setSort(value as Sort)}>
-                {(Object.keys(sortLabels) as Sort[]).map((key) => (
-                  <MenuRadioItem key={key} value={key} closeOnClick>
-                    <span className="flex items-center justify-between gap-3">
-                      {sortLabels[key]}
-                      <MenuRadioItemIndicator />
-                    </span>
-                  </MenuRadioItem>
-                ))}
-              </MenuRadioGroup>
-            </MenuGroup>
-            <MenuSeparator />
-            <MenuCheckboxItem checked={limited} onCheckedChange={setLimited}>
-              {filterLabel}
-            </MenuCheckboxItem>
-          </MenuPopup>
-        </Menu>
+        <DocumentSearch label={gt("Search files")} value={query} onChange={setQuery} />
+        <DocumentFilter
+          label={gt("Category")}
+          labels={labels}
+          value={category}
+          onChange={setCategory}
+        />
+        <DocumentSort
+          labels={sortLabels}
+          value={sort}
+          onChange={setSort}
+          filterLabel={filterLabel}
+          checked={limited}
+          onCheckedChange={setLimited}
+        />
       </div>
       {(limited || category !== "all" || needle) && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -413,91 +342,83 @@ function Library({
       )}
       {notice}
       {state && (
-        <div
-          className="max-h-96 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/60"
-          role="region"
-          aria-label={gt("Attachment library")}
-          tabIndex={0}
+        <DocumentList
+          label={gt("Attachment library")}
+          empty={files.length === 0}
+          message={
+            state.library.length ? gt("No matching files") : gt("Your attachment library is empty.")
+          }
         >
-          {files.length ? (
-            <ul className="divide-y divide-border/60">
-              {files.map((file) => {
-                const added = selected.has(file.id);
-                return (
-                  <li key={file.id} className="@container/entry px-3 py-3">
-                    <div className="flex flex-col gap-2.5 @min-[31rem]/entry:flex-row @min-[31rem]/entry:items-center @min-[31rem]/entry:gap-4">
-                      <Summary file={file} />
-                      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
-                        <Button size="sm" variant="outline" onClick={() => setView(file)}>
-                          <Eye />
-                          {gt("Preview")}
-                        </Button>
-                        {applicationId ? (
-                          <Button
-                            variant={added ? "secondary" : "outline"}
-                            size="sm"
-                            disabled={busy || added}
-                            onClick={() =>
-                              void mutate({
-                                action: "add",
-                                id: file.id,
-                                applicationId,
-                                revision: state.revision,
-                              })
+          {files.map((file) => {
+            const added = selected.has(file.id);
+            return (
+              <DocumentListRow
+                key={file.id}
+                summary={<Summary file={file} />}
+                actions={
+                  <>
+                    <Button size="sm" variant="outline" onClick={() => setView(file)}>
+                      <Eye />
+                      {gt("Preview")}
+                    </Button>
+                    {applicationId ? (
+                      <Button
+                        variant={added ? "secondary" : "outline"}
+                        size="sm"
+                        disabled={busy || added}
+                        onClick={() =>
+                          void mutate({
+                            action: "add",
+                            id: file.id,
+                            applicationId,
+                            revision: state.revision,
+                          })
+                        }
+                      >
+                        {added ? <Check /> : <Plus />}
+                        {added ? gt("Added") : gt("Add")}
+                      </Button>
+                    ) : (
+                      <>
+                        <DownloadFile file={file} />
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                variant="outline"
+                                size="icon-sm"
+                                aria-label={gt("Edit attachment")}
+                                disabled={busy}
+                                onClick={() => {
+                                  controller.clear();
+                                  setEdit(file);
+                                }}
+                              />
                             }
                           >
-                            {added ? <Check /> : <Plus />}
-                            {added ? gt("Added") : gt("Add")}
-                          </Button>
-                        ) : (
-                          <>
-                            <DownloadFile file={file} />
-                            <Tooltip>
-                              <TooltipTrigger
-                                render={
-                                  <Button
-                                    variant="outline"
-                                    size="icon-sm"
-                                    aria-label={gt("Edit attachment")}
-                                    disabled={busy}
-                                    onClick={() => {
-                                      controller.clear();
-                                      setEdit(file);
-                                    }}
-                                  />
-                                }
-                              >
-                                <Pencil />
-                              </TooltipTrigger>
-                              <TooltipPopup>{gt("Edit attachment")}</TooltipPopup>
-                            </Tooltip>
-                            <DeleteFile
-                              file={file}
-                              disabled={busy}
-                              remove={() =>
-                                void mutate({
-                                  action: "delete",
-                                  id: file.id,
-                                  revision: file.metadataRevision,
-                                })
-                              }
-                            />
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-              {state.library.length
-                ? gt("No matching files")
-                : gt("Your attachment library is empty.")}
-            </p>
-          )}
-        </div>
+                            <Pencil />
+                          </TooltipTrigger>
+                          <TooltipPopup>{gt("Edit attachment")}</TooltipPopup>
+                        </Tooltip>
+                        <DeleteFile
+                          file={file}
+                          disabled={busy}
+                          remove={() =>
+                            void mutate({
+                              action: "delete",
+                              id: file.id,
+                              revision: file.metadataRevision,
+                            })
+                          }
+                        />
+                      </>
+                    )}
+                  </>
+                }
+              />
+            );
+          })}
+        </DocumentList>
       )}
       {view && <AttachmentViewer file={view} close={() => setView(undefined)} />}
       {edit && <EditFile file={edit} controller={controller} close={() => setEdit(undefined)} />}

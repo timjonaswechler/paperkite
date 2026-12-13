@@ -7,6 +7,7 @@ import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
 import { DocumentSetup } from "./TemplateImport";
 import { DocumentLibrary } from "./Controls";
+import { ProfileCv } from "./ProfileCv";
 import { ProfileFields, profileSections, useProfileForm } from "./ProfileEditor";
 
 function ProfileSettings({ initial, reload }: { initial: Library["profile"]; reload: () => void }) {
@@ -25,17 +26,20 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
         <p className="px-3 text-sm text-muted-foreground sm:px-4">
           {gt("Anyone with access to this server can view and edit this profile.")}
         </p>
-        {profileSections.map(({ key, icon: Icon }) => (
-          <SettingsSection
-            key={key}
-            id={`profile-${key}`}
-            title={labels[key]}
-            icon={<Icon className="size-4" />}
-            variant="plain"
-          >
-            <ProfileFields section={key} form={form} />
-          </SettingsSection>
-        ))}
+        {profileSections
+          .filter(({ key }) => key === "personal" || key === "signature")
+          .map(({ key, icon: Icon }) => (
+            <SettingsSection
+              key={key}
+              id={`profile-${key}`}
+              title={labels[key]}
+              icon={<Icon className="size-4" />}
+              variant="plain"
+            >
+              <ProfileFields section={key} form={form} />
+            </SettingsSection>
+          ))}
+        <ProfileCv form={form} />
         <SettingsSection
           id="document-templates"
           title={gt("Document templates (optional)")}

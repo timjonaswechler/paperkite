@@ -208,7 +208,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Personal details"),
     to: "/settings/profile",
     searchTerms: [
-      msg("CV"),
       msg("Cover letter"),
       msg("Full name"),
       msg("First name"),
@@ -246,12 +245,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   { id: "profile-signature", title: msg("Signature"), to: "/settings/profile" },
-  { id: "profile-experience", title: msg("Work experience"), to: "/settings/profile" },
-  { id: "profile-education", title: msg("Education"), to: "/settings/profile" },
   {
-    id: "profile-skills",
-    title: msg("Skills", { $context: "professional skills on a CV" }),
+    id: "profile-cv",
+    title: msg("CV"),
     to: "/settings/profile",
+    searchTerms: [
+      msg("Work experience"),
+      msg("Education"),
+      msg("Skills", { $context: "professional skills on a CV" }),
+      msg("Background notes"),
+    ],
   },
   {
     id: "storage-delete-now",
