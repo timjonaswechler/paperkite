@@ -1,19 +1,15 @@
 import { useGT } from "gt-react";
-import { RotateCcw } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { useState } from "react";
 import { Button } from "../../../components/ui/button";
-import { Checkbox } from "../../../components/ui/checkbox";
 import { Input } from "../../../components/ui/input";
 import { Textarea } from "../../../components/ui/textarea";
-import { toggle, type Draft, type Entry } from "./example";
+import { DocumentList } from "../DocumentList";
+import { type Draft, type Entry } from "./example";
 
 export type Controls = { draft: Draft; change: (next: Draft) => void };
 
-export function EntryEditor({
-  entry,
-  draft,
-  change,
-  profile,
-}: Controls & { entry: Entry; profile: boolean }) {
+function ProfileEntry({ entry, draft, change }: Controls & { entry: Entry }) {
   const gt = useGT();
   const update = (patch: Partial<Entry>) =>
     change({
@@ -24,20 +20,19 @@ export function EntryEditor({
   const lines = entry.lines ?? [];
   return (
     <div className="space-y-3 border-t bg-muted/30 p-3 text-sm">
-      {profile &&
-        (["title", "detail", "date"] as const).map((key) =>
-          entry[key] === undefined ? null : (
-            <label key={key} className="grid gap-1">
-              <span className="text-xs text-muted-foreground">{fields[key]}</span>
-              <Input
-                size="sm"
-                value={entry[key]}
-                onChange={(event) => update({ [key]: event.currentTarget.value })}
-              />
-            </label>
-          ),
-        )}
-      {profile && entry.level !== undefined && (
+      {(["title", "detail", "date"] as const).map((key) =>
+        entry[key] === undefined ? null : (
+          <label key={key} className="grid gap-1">
+            <span className="text-xs text-muted-foreground">{fields[key]}</span>
+            <Input
+              size="sm"
+              value={entry[key]}
+              onChange={(event) => update({ [key]: event.currentTarget.value })}
+            />
+          </label>
+        ),
+      )}
+      {entry.level !== undefined && (
         <label className="grid gap-1">
           <span className="text-xs text-muted-foreground">{gt("Rating (0–5)")}</span>
           <Input
@@ -53,60 +48,75 @@ export function EntryEditor({
           />
         </label>
       )}
-      {lines.map((line, index) => {
-        const omitted = draft.omittedLines.includes(line.id);
-        const label = gt("Statement {number}", { number: index + 1 });
-        const custom = draft.wording[line.id] !== undefined;
-        return (
-          <div className="grid gap-1.5" key={line.id}>
-            <div className="flex items-center justify-between gap-2">
-              {profile ? (
-                <span className="text-xs text-muted-foreground">{label}</span>
-              ) : (
-                <label className="flex items-center gap-2">
-                  <Checkbox
-                    checked={!omitted}
-                    onCheckedChange={() =>
-                      change({ ...draft, omittedLines: toggle(draft.omittedLines, line.id) })
-                    }
-                  />
-                  {label}
-                </label>
-              )}
-              {!profile && custom && (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => {
-                    const wording = { ...draft.wording };
-                    delete wording[line.id];
-                    change({ ...draft, wording });
-                  }}
-                >
-                  <RotateCcw />
-                  {gt("Use profile text")}
-                </Button>
-              )}
-            </div>
-            <Textarea
-              size="sm"
-              aria-label={label}
-              disabled={!profile && omitted}
-              value={profile ? line.text : (draft.wording[line.id] ?? line.text)}
-              onChange={(event) => {
-                const text = event.currentTarget.value;
-                if (profile) update({ lines: lines.with(index, { ...line, text }) });
-                else change({ ...draft, wording: { ...draft.wording, [line.id]: text } });
-              }}
-            />
-            {profile && custom && (
-              <p className="text-xs text-muted-foreground">
-                {gt("This application uses its own wording.")}
-              </p>
-            )}
-          </div>
-        );
-      })}
+      {lines.map((line, index) => (
+        <label className="grid gap-1.5" key={line.id}>
+          <span className="text-xs text-muted-foreground">
+            {gt("Statement {number}", { number: index + 1 })}
+          </span>
+          <Textarea
+            size="sm"
+            value={line.text}
+            onChange={(event) =>
+              update({ lines: lines.with(index, { ...line, text: event.currentTarget.value }) })
+            }
+          />
+          {draft.wording[line.id] !== undefined && (
+            <span className="text-xs text-muted-foreground">
+              {gt("This application uses its own wording.")}
+            </span>
+          )}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export function SampleProfile({ draft, change }: Controls) {
+  const gt = useGT();
+  const [open, setOpen] = useState<string>();
+  const labels = {
+    work: gt("Work experience"),
+    project: gt("Projects"),
+    education: gt("Education"),
+    tool: gt("Tools"),
+    language: gt("Languages"),
+  };
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <p className="text-sm text-muted-foreground">
+        {gt("Edit the shared entries for both layouts.")}
+      </p>
+      {(["work", "project", "education", "tool", "language"] as const).map((kind) => (
+        <section key={kind} className="space-y-2">
+          <h3 className="text-sm font-medium">{labels[kind]}</h3>
+          <DocumentList label={labels[kind]} empty={false} message="">
+            {draft.profile
+              .filter((item) => item.kind === kind)
+              .map((entry) => {
+                const expanded = open === entry.id;
+                const title = entry.title.trim() || gt("Untitled");
+                return (
+                  <li key={entry.id}>
+                    <div className="flex items-center gap-2 px-3 py-2">
+                      <span className="min-w-0 flex-1 truncate text-sm">{title}</span>
+                      <span className="text-xs text-muted-foreground">{entry.date}</span>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={gt("Edit") + " · " + title}
+                        aria-expanded={expanded}
+                        onClick={() => setOpen(expanded ? undefined : entry.id)}
+                      >
+                        {expanded ? <ChevronUp /> : <ChevronDown />}
+                      </Button>
+                    </div>
+                    {expanded && <ProfileEntry entry={entry} draft={draft} change={change} />}
+                  </li>
+                );
+              })}
+          </DocumentList>
+        </section>
+      ))}
     </div>
   );
 }

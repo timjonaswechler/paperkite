@@ -108,3 +108,31 @@
     min-height: auto;
   }
 }
+
+/* The editing surface shares the printed document's palette, including in dark themes. */
+.canvas {
+  --ink: #232e59;
+  --background: #fafbff;
+  --contrast-foreground: #253350;
+  --muted: #f3f6fb;
+  --contrast-muted-foreground: #596b85;
+  --contrast-border: #d3dce9;
+  --contrast-input: #92a4bd;
+  --primary: #285dc3;
+  --primary-foreground: white;
+  --ring: var(--primary);
+  --secondary: #e8f0ff;
+  --contrast-secondary-foreground: #234d97;
+  --accent: #dbe8ff;
+  --contrast-accent-foreground: #112d60;
+  --popover: white;
+  --contrast-popover-foreground: var(--contrast-foreground);
+  &[data-layout="projects"] {
+    --ink: #115e59;
+    --primary: #107369;
+    --secondary: #e2f5f0;
+    --contrast-secondary-foreground: var(--ink);
+    --accent: #d0efe9;
+    --contrast-accent-foreground: #123f3b;
+  }
+}

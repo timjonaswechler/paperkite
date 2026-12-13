@@ -1,14 +1,7 @@
 import { useGT } from "gt-react";
 import { Star } from "lucide-react";
 import { cn } from "../../../lib/utils";
-import {
-  inSection,
-  projectPlacement,
-  sentences,
-  type Draft,
-  type Entry,
-  type Section,
-} from "./example";
+import { inSection, sentences, type Draft, type Entry, type Section } from "./example";
 
 import sample from "./lea-berger.json";
 import styles from "./page.module.css";
@@ -16,10 +9,6 @@ import styles from "./page.module.css";
 function Position({ entry, draft }: { entry: Entry; draft: Draft }) {
   const full = draft.layout === "projects";
   const lines = sentences(draft, entry);
-  const related =
-    entry.id === "nordlicht" && projectPlacement(draft) === "attach"
-      ? draft.profile.find((item) => item.id === "portal")
-      : undefined;
   return (
     <div className="break-inside-avoid">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
@@ -36,15 +25,6 @@ function Position({ entry, draft }: { entry: Entry; draft: Draft }) {
       ) : lines.length > 0 ? (
         <p>{lines.map((line) => line.text).join(" ")}</p>
       ) : null}
-      {related && (
-        <p>
-          <strong>{related.title}</strong>
-          {" · "}
-          {sentences(draft, related)
-            .map((line) => line.text)
-            .join(" ")}
-        </p>
-      )}
     </div>
   );
 }

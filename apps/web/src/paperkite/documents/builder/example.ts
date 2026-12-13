@@ -28,7 +28,6 @@ export type Draft = {
   omittedLines: readonly string[];
   wording: Readonly<Record<string, string>>;
   order: Record<Layout, readonly string[]>;
-  compactProject: "ask" | "attach" | "skip";
 };
 
 const ids = example.map((entry) => entry.id);
@@ -39,7 +38,6 @@ export const initialDraft: Draft = {
   omittedLines: ["mentoring"],
   wording: {},
   order: { compact: ids, projects: ids },
-  compactProject: "ask",
 };
 
 export const layouts = {
@@ -60,11 +58,10 @@ export function inSection(draft: Draft, section: Section) {
   });
 }
 
-export function projectPlacement(draft: Draft) {
-  if (!draft.selected.includes("portal")) return "excluded";
-  if (draft.layout === "projects") return "section";
-  if (draft.compactProject === "attach" && !draft.selected.includes("nordlicht")) return "ask";
-  return draft.compactProject;
+export function canPrint(draft: Draft) {
+  return layouts[draft.layout].some((section) =>
+    inSection(draft, section).some((entry) => draft.selected.includes(entry.id)),
+  );
 }
 
 export function toggle(values: readonly string[], id: string) {
@@ -82,11 +79,44 @@ export function move(draft: Draft, section: Section, id: string, delta: -1 | 1) 
   return { ...draft, order: { ...draft.order, [draft.layout]: order } };
 }
 
+export function statements(draft: Draft, entry: Entry) {
+  // The compact layout uses the employer’s paragraph. Project focus has its own row selection.
+  const related =
+    draft.layout === "compact" && entry.id === "nordlicht"
+      ? draft.profile.find((item) => item.id === "portal")?.lines
+      : undefined;
+  return [...(entry.lines ?? []), ...(related ?? [])].map((line) => ({
+    ...line,
+    original: line.text,
+    text: draft.wording[line.id] ?? line.text,
+    included:
+      entry.kind === "project"
+        ? draft.selected.includes(entry.id)
+        : !draft.omittedLines.includes(line.id),
+  }));
+}
+
+export type Statement = ReturnType<typeof statements>[number];
+
 export function sentences(draft: Draft, entry: Entry) {
-  return (entry.lines ?? [])
-    .filter((line) => !draft.omittedLines.includes(line.id))
-    .map((line) => ({
-      id: line.id,
-      text: draft.wording[line.id] ?? line.text,
-    }));
+  return statements(draft, entry)
+    .filter((line) => line.included)
+    .map(({ id, text }) => ({ id, text }));
+}
+
+export function editStatement(
+  draft: Draft,
+  entry: Entry,
+  line: Statement,
+  value: string,
+  flip: boolean,
+): Draft {
+  const wording = { ...draft.wording };
+  if (value === line.original) delete wording[line.id];
+  else wording[line.id] = value;
+  const next = { ...draft, wording };
+  if (!flip) return next;
+  return entry.kind === "project"
+    ? { ...next, selected: toggle(draft.selected, entry.id) }
+    : { ...next, omittedLines: toggle(draft.omittedLines, line.id) };
 }

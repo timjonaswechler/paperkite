@@ -2,7 +2,9 @@
 
 **Diskussionsentwurf.** Die folgenden Abläufe sind ein Vorschlag. Das heutige Verhalten beschreibt die [Anleitung zu Dokumenten](../user/dokumente.md).
 
-**Prototyp auf dem Entwicklungsbranch.** Unter **Mein Profil → Lebenslauf → Lebenslauf mit Beispieldaten gestalten** oder direkt unter `/cv-builder` lässt sich der fiktive Lebenslauf von Lea Berger ausprobieren. Im Beispielprofil bearbeitest du die gemeinsamen Angaben. In der Bewerbung wählst du Einträge und einzelne Aussagen aus, änderst deren Wortlaut und sortierst die Einträge je Vorlage. Lege für „Kompakt“ fest, ob das Kundenportal bei Nordlicht stehen oder entfallen soll. Wechsle zu „Projektfokus“ und zurück. Beide Ansichten lassen sich über den Browser drucken.
+**Prototyp auf dem Entwicklungsbranch.** Unter **Mein Profil → Lebenslauf → Lebenslauf mit Beispieldaten gestalten** oder direkt unter `/cv-builder` kannst du den fiktiven Lebenslauf von Lea Berger bearbeiten. Klicke im Lebenslauf auf einen Satz, um seinen Wortlaut für die Bewerbung zu ändern. Über die Satzanzahl öffnest du die Checkliste einer Station. Mit den Pfeilen sortierst du die ausgewählten Einträge je Vorlage.
+
+In **Kompakt** gehört der Satz zum Kundenportal zum Absatz von Nordlicht. In **Projektfokus** kannst du das Projekt unabhängig davon als eigenen Eintrag auswählen. Beide Vorlagen verwenden denselben Wortlaut. Die gemeinsamen Ausgangstexte bearbeitest du im **Beispielprofil**. Mit **Rückgängig** kannst du Änderungen zurücknehmen. **Vorschau** und **Lebenslauf drucken** zeigen nur die ausgewählten Inhalte der aktuellen Vorlage.
 
 Der Prototyp enthält zwei fest gestaltete Beispiele und kennt die Beziehung zwischen Nordlicht und dem Kundenportal. Er liest und speichert keine echten Profildaten. Beim Verlassen der Seite endet die Übung. Die Übertragung auf importierte Vorlagen, die automatische Aufteilung von Texten und die Prüfung geänderter Fassungen sind weiter offen.
 
