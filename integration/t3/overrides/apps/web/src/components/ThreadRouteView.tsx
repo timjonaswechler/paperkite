@@ -110,7 +110,6 @@ export function ThreadRouteView({
       ? serverThreadRef
       : null;
   const unlistedThreadDetail = useThreadState(unlistedThreadRef);
-  useOpenThreadFamily(serverThreadRef, bootstrapComplete && unlistedThreadRef !== null);
   const hiddenKeys = useAtomValue(threadShells.hiddenThreadKeysAtom);
   const unlistedThread = Option.getOrNull(Option.map(unlistedThreadDetail.data, (p) => p.thread));
   const unlistedParentKey =

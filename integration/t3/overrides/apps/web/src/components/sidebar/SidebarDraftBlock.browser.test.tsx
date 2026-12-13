@@ -3,6 +3,7 @@ import { MessageId, ProjectId, ThreadId } from "@t3tools/contracts/single-server
 import { Profiler } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
+import { isolatedDrafts } from "../../../test/isolatedDrafts";
 import { act, render } from "../../../test/render";
 import { formatAssistantCitationForComposer } from "../../composer-logic";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
@@ -26,19 +27,13 @@ function DraftBlock(props: { routeDraftId?: string | null }) {
 }
 
 it("keeps draft previews current through edits, promotion and removal", async () => {
+  using _drafts = isolatedDrafts();
   const initial = useComposerDraftStore.getState();
   const project = projectRef(ProjectId.make("draft-preview-project"));
   const draftId = DraftId.make("draft-preview");
   const nextDraftId = DraftId.make("next-draft-preview");
   const threadId = ThreadId.make("draft-preview-thread");
   const otherComposer = threadRef(ThreadId.make("other"));
-  const clearOwnedDrafts = () => {
-    initial.clearDraftThread(draftId);
-    initial.clearDraftThread(nextDraftId);
-    initial.clearDraftThread(otherComposer);
-  };
-  clearOwnedDrafts();
-  using _drafts = { [Symbol.dispose]: clearOwnedDrafts };
   const onRender = vi.fn();
   await using screen = await render(
     <Profiler id="draft-block" onRender={onRender}>
@@ -90,10 +85,10 @@ it("keeps draft previews current through edits, promotion and removal", async ()
 });
 
 it("keeps application drafts out of the thread list even with unsent content", async () => {
+  using _drafts = isolatedDrafts();
   const store = useComposerDraftStore.getState();
   const draftId = DraftId.make("application-chat-draft");
   const thread = threadRef(ThreadId.make("application-chat-thread"));
-  using _draft = { [Symbol.dispose]: () => store.clearDraftThread(draftId) };
   store.setProjectDraftThreadId(projectRef(ProjectId.make("application-example")), draftId, {
     threadId: thread.threadId,
   });

@@ -20,7 +20,7 @@ import { ApplicationStages } from "./ApplicationStages";
 import { ApplicationNavigation } from "./ApplicationNavigation";
 import { ApplicationPicker, ApplicationSidebar } from "./ApplicationSidebar";
 import { SidebarGroup, useSidebar } from "../components/ui/sidebar";
-import { ThreadRouteView } from "../components/ThreadRouteView";
+import { ThreadRouteView, useOpenThreadFamily } from "../components/ThreadRouteView";
 import { Button } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
 import { Input } from "../components/ui/input";
@@ -46,7 +46,8 @@ import {
 } from "../state/entities";
 import { projectCommands } from "../state/projects";
 import { useAtomCommand } from "../state/use-atom-command";
-import type { ThreadRouteTarget } from "../threadRoutes";
+import { useServerShellStatus } from "../state/shell";
+import { isThreadRouteSnapshotAuthoritative, type ThreadRouteTarget } from "../threadRoutes";
 
 import { ApplicationPanel, ApplicationPanelControls, type PanelRequest } from "./ApplicationPanel";
 const endpoint = "/api/paperkite/applications";
@@ -115,7 +116,15 @@ export function ApplicationWorkspace({
   const redirect = useComposerDraftStore((store) =>
     target?.kind === "draft" ? store.getPromotedDraftRedirect(target.draftId) : null,
   );
-  const shell = useQuietThreadShell(target?.kind === "server" ? target.threadRef : redirect);
+  const serverThread = target?.kind === "server" ? target.threadRef : null;
+  const shell = useQuietThreadShell(serverThread ?? redirect);
+  // An older settled thread can be absent from the initial shell. Hold its family
+  // across the switch between the ordinary and application thread surfaces.
+  const starting = useComposerDraftStore(
+    (store) => serverThread !== null && store.getDraftThreadByRef(serverThread) !== null,
+  );
+  const authoritative = isThreadRouteSnapshotAuthoritative(useServerShellStatus());
+  useOpenThreadFamily(serverThread, authoritative && shell === null && !starting);
   const draftProject = useComposerDraftStore((store) =>
     target?.kind === "draft" ? store.getDraftSession(target.draftId)?.projectId : undefined,
   );
@@ -545,7 +554,7 @@ export function ApplicationWorkspace({
       </DialogPopup>
     </Dialog>
   );
-  if (target && routeProject && !isApplicationProject(routeProject)) {
+  if (target && (!routeProject || !isApplicationProject(routeProject))) {
     return (
       <>
         {navigation}

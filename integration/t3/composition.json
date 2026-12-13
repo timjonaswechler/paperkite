@@ -2,6 +2,11 @@
   "productLock": "integration/t3/product-lock.yaml",
   "additions": [
     {
+      "source": "integration/t3/overrides/apps/web/test/isolatedDrafts.ts",
+      "target": "apps/web/test/isolatedDrafts.ts",
+      "reason": "Give browser fixtures that depend on the exact draft list their own scope and restore the previous store after unmount."
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/components/mcp/UseInAnotherAppDialog.browser.test.tsx",
       "target": "apps/web/src/components/mcp/UseInAnotherAppDialog.browser.test.tsx",
       "reason": "Verify the single-server MCP access warning and selectable endpoint in the actual dialog."
@@ -8540,6 +8545,13 @@
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "01fc8b92d64b91030d69fd943d08e35746d165a434ecb6ad18b73ba0f6a04f70",
       "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/lib/terminalCloseShortcut.test.ts",
+      "target": "apps/web/src/lib/terminalCloseShortcut.test.ts",
+      "reason": "Paperkite retired interactive terminals. Verify stale terminal bindings cannot consume desktop browser close shortcuts or their repeats on either modifier platform.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "ddea89ba73fc54719971de784a649c7b5c2f8a0b4bfc5dd85602ff544383f58f"
     },
     {
       "source": "integration/t3/overrides/apps/web/src/keybindings.test.ts",
