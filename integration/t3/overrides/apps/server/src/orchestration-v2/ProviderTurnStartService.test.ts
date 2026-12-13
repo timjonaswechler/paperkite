@@ -1,3 +1,5 @@
+import { makeStore } from "@paperkite/core/DocumentStore";
+import * as SqlClient from "effect/sql/SqlClient";
 import { applicationContext, saveApplication } from "../paperkite/integration/Applications.ts";
 import {
   serializeAssistantCitation,
@@ -74,6 +76,7 @@ const isDomainEvent = Schema.is(OrchestrationV2DomainEvent);
 
 function makeLocalCommandHarness(input: {
   readonly applicationId?: string;
+  readonly generalChat?: boolean;
   readonly text: string;
   readonly manualContinuation?: boolean;
   readonly nativeResumeUnsupported?: boolean;
@@ -791,7 +794,7 @@ function makeLocalCommandHarness(input: {
           startTurn(ProviderAdapter.resumeTurnInput(input)),
   };
   const open = vi.fn(() =>
-    input.sideChat !== undefined || input.applicationId !== undefined
+    input.sideChat !== undefined || input.applicationId !== undefined || input.generalChat === true
       ? Effect.succeed(sideChatSession as never)
       : input.interruptOpen === true
         ? Effect.interrupt
@@ -827,7 +830,7 @@ function makeLocalCommandHarness(input: {
       input: RunExecutionService.RunExecutionServiceV2StartRootRunInput,
     ) => Effect.Effect<void, RunExecutionService.RunExecutionServiceV2Error>
   >((runInput) =>
-    input.sideChat !== undefined || input.applicationId !== undefined
+    input.sideChat !== undefined || input.applicationId !== undefined || input.generalChat === true
       ? (runInput.resume
           ? runInput.session.resumeTurn!({
               ...runInput,
@@ -973,6 +976,7 @@ function makeLocalCommandHarness(input: {
           getTurnStartHistory: () =>
             input.sideChat !== undefined ||
             input.applicationId !== undefined ||
+            input.generalChat === true ||
             input.previousTurn !== undefined
               ? Effect.succeed([])
               : Effect.fail(
@@ -2687,3 +2691,136 @@ effectIt.effect("provides the selected job application only to its own provider 
     expect(applicationContext(updated!, first!)).not.toContain("Accessible design");
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
+
+const applicationForBackground = {
+  id: "12111111-2222-4333-8444-555555555555",
+  revision: 0,
+  company: "Orbit",
+  position: "Designer",
+  status: "draft" as const,
+  contact: "",
+  deadline: "",
+  posting: "Nordlicht-45",
+  notes: "",
+};
+const firstRole = {
+  id: "11111111-2222-4333-8444-555555555555",
+  text: "Studio",
+  note: "Fünf Personen\nProjekt Übersee-82",
+};
+const secondRole = {
+  id: "12222222-2222-4333-8444-555555555556",
+  text: "Studio",
+  note: "Nur intern-77",
+};
+
+effectIt.effect(
+  "applicant background reaches only the correct provider, including PDF exclusions",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeStore;
+      const first = applicationForBackground;
+      const second = {
+        ...first,
+        id: "13111111-2222-4333-8444-555555555555",
+        posting: "Westwind-99",
+      };
+      yield* saveApplication(first);
+      yield* saveApplication(second);
+      yield* store.putImport({
+        baseId: null,
+        id: first.id,
+        kind: "cv",
+        format: "tex",
+        data: "",
+        main: null,
+        revision: 0,
+        draft: {
+          name: "Layout",
+          mappings: [],
+          reviewing: true,
+          profile: {
+            revision: 0,
+            fields: [
+              { key: "experience", label: "Roles", entries: [firstRole, secondRole] },
+              { key: "phone", label: "Phone", entries: ["PRIVATE-123"] },
+            ],
+          },
+        },
+      });
+      yield* store.changeImport({ id: first.id, revision: 1 }, { proof: "fixture" });
+      yield* store.approve({ id: first.id, revision: 2 });
+      yield* store.save(first.id, "cv", {
+        revision: 0,
+        templateId: first.id,
+        fields: [
+          { key: "experience", label: "Roles", entries: ["First-CV-21", "Masked-33"], hidden: [1] },
+        ],
+      });
+      for (const app of [first, second]) {
+        const harness = makeLocalCommandHarness({ text: "Help me", applicationId: app.id });
+        yield* harness.start;
+        const prompt = harness.startTurn.mock.calls[0]?.[0].message.text;
+        expect(prompt).toContain(app.posting);
+        expect(prompt).not.toContain(app === first ? second.posting : first.posting);
+        expect(prompt).toContain(JSON.stringify(firstRole));
+        expect(prompt).toContain(JSON.stringify(secondRole));
+        expect(prompt).not.toContain("PRIVATE-123");
+        expect(prompt?.includes("First-CV-21")).toBe(app === first);
+        expect(prompt?.includes("Masked-33")).toBe(app === first);
+        expect(harness.projection().messages[0]?.text).toBe("Help me");
+      }
+      const general = makeLocalCommandHarness({ text: "Other chat", generalChat: true });
+      yield* general.start;
+      expect(general.startTurn.mock.calls[0]?.[0].message.text).toBe("Other chat");
+      yield* store.saveProfile({
+        revision: 1,
+        fields: [
+          {
+            key: "experience",
+            label: "Roles",
+            entries: [
+              { ...secondRole, note: "" },
+              { ...firstRole, text: "Studio West", note: "New-44" },
+            ],
+          },
+        ],
+      });
+      const updated = makeLocalCommandHarness({ text: "Again", applicationId: first.id });
+      yield* updated.start;
+      const prompt = updated.startTurn.mock.calls[0]?.[0].message.text;
+      expect(prompt).toContain("New-44");
+      expect(prompt).not.toContain("Übersee-82");
+      expect(prompt).not.toContain("Nur intern-77");
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+for (const reason of ["oversize", "unreadable"]) {
+  effectIt.effect("applicant background fails visibly before a provider call when " + reason, () =>
+    Effect.gen(function* () {
+      const app = applicationForBackground;
+      yield* saveApplication(app);
+      const sql = yield* SqlClient.SqlClient;
+      const fields = [
+        { key: "experience", label: "Roles", entries: [{ ...firstRole, note: "x".repeat(8000) }] },
+      ];
+      const data = reason === "oversize" ? JSON.stringify(fields) : "invalid";
+      yield* sql`UPDATE paperkite_profile SET fields=${data} WHERE id=1`;
+      const harness = makeLocalCommandHarness({
+        text: reason === "oversize" ? "x".repeat(115000) : "Hello",
+        applicationId: app.id,
+      });
+      yield* harness.start;
+      expect(harness.startTurn).not.toHaveBeenCalled();
+      expect(harness.projection().runs.at(-1)?.status).toBe("failed");
+      expect(harness.projection().turnItems).toMatchObject([
+        {
+          type: "error",
+          failure: {
+            message: expect.stringContaining(reason === "oversize" ? "120,000" : "profile"),
+          },
+        },
+      ]);
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+  );
+}

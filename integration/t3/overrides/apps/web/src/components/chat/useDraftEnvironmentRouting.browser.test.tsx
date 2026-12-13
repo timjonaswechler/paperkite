@@ -4,6 +4,7 @@ import { projectRef } from "@t3tools/client-runtime/single-server/references";
 import { expect, it, vi } from "vite-plus/test";
 import { useState } from "react";
 
+import { isolatedDrafts } from "../../../test/isolatedDrafts";
 import { renderWithNetwork as render } from "../../../test/w02NetworkRender";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
@@ -42,7 +43,6 @@ function Harness({ project }: { readonly project: ProjectRef }) {
 }
 
 function setup(name: string) {
-  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
   reads.projects.mockClear();
   const project = projectRef(ProjectId.make(name));
   const id = DraftId.make(name);
@@ -52,6 +52,7 @@ function setup(name: string) {
 }
 
 it("opens a current-server draft without retargeting or rewriting earlier unsent content", async () => {
+  using _drafts = isolatedDrafts();
   const { id, project, before } = setup("current-draft");
   const saved = before.getDraftSession(id);
   await using screen = await render(<Harness project={project} />);
@@ -67,6 +68,7 @@ it("opens a current-server draft without retargeting or rewriting earlier unsent
 });
 
 it("refuses a qualified saved draft without deleting it or navigating", async () => {
+  using _drafts = isolatedDrafts();
   const { id, project, before } = setup("foreign-saved-draft");
   const owner = before.getDraftSession(id);
   const saved = before.getDraftSessionByLogicalProjectKey(project.projectId)!;
@@ -90,6 +92,7 @@ it("refuses a qualified saved draft without deleting it or navigating", async ()
 });
 
 it("refuses a qualified project before reading current projects or writing a draft", async () => {
+  using _drafts = isolatedDrafts();
   const { project, before } = setup("foreign-project");
   const qualified = { ...project, environmentId: "retired-server" };
   using writes = vi.spyOn(before, "setLogicalProjectDraftThreadId");

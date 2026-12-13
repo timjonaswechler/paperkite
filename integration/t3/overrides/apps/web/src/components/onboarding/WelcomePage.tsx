@@ -1,3 +1,4 @@
+import { DocumentSetup } from "../../paperkite/documents/TemplateImport";
 import { useAtomValue } from "@effect/atom-react";
 import type {
   AgentSessionProjectCandidate,
@@ -260,6 +261,7 @@ export function WelcomePage({
               </T>
             </p>
             <div className="mt-10 border-t border-border/60">
+              <DocumentSetup />
               <AgentsSection label={label} onImportSourceEnabled={() => scan.refresh()} />
               <ProjectsSection
                 scan={scan}

@@ -1,0 +1,219 @@
+import * as Schema from "effect/Schema";
+
+const text = (max: number) =>
+  Schema.String.check(
+    Schema.isMaxLength(max),
+    Schema.isPattern(/^[^\u0000-\u0008\u000b\u000c\u000e-\u001f]*$/),
+  );
+const label = text(120).check(Schema.isPattern(/\S/));
+const revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const id = Schema.String.check(Schema.isPattern(/^[a-f0-9-]{36}$/));
+const kind = Schema.Literals(["cv", "cover"]);
+export type DocumentKind = typeof kind.Type;
+
+export const addressParts = [
+  "street",
+  "houseNumber",
+  "addressExtra",
+  "postalCode",
+  "city",
+  "country",
+] as const;
+export type AddressPart = (typeof addressParts)[number];
+const signature = Schema.optionalKey(Schema.String.check(Schema.isMaxLength(349528)));
+
+export const sources = [
+  "name",
+  "firstName",
+  "lastName",
+  "email",
+  "phone",
+  "address",
+  ...addressParts,
+  "signature",
+  "summary",
+  "experience",
+  "education",
+  "skills",
+  "company",
+  "position",
+  "contact",
+  "recipientAddress",
+  "text",
+] as const;
+export type FieldSource = (typeof sources)[number];
+export const Mapping = Schema.Struct({
+  index: revision,
+  match: text(8000).check(Schema.isPattern(/\S/)),
+  label,
+  source: Schema.Literals(sources),
+});
+export type Mapping = typeof Mapping.Type;
+export const Mappings = Schema.Array(Mapping).check(Schema.isMaxLength(160));
+export const Field = Schema.Struct({
+  signature,
+  key: text(130),
+  label,
+  hidden: Schema.optionalKey(Schema.Array(revision).check(Schema.isMaxLength(60))),
+  entries: Schema.Array(text(8000)).check(Schema.isMaxLength(60)),
+});
+export type Field = typeof Field.Type;
+export const Fields = Schema.Array(Field).check(Schema.isMaxLength(160));
+const original = Schema.Struct({
+  format: Schema.Literals(["docx", "odt", "tex", "zip"]),
+  data: Schema.String.check(Schema.isMaxLength(6990508)),
+});
+export type Original = typeof original.Type;
+const template = Schema.Struct({
+  id,
+  name: label,
+  kind,
+  format: original.fields.format,
+  version: Schema.Int.check(Schema.isGreaterThan(0)),
+  baseId: Schema.NullOr(id),
+});
+export type Template = typeof template.Type;
+const target = { applicationId: id, kind };
+const snapshot = Schema.Struct({ templateId: id, revision, fields: Fields });
+export type Snapshot = typeof snapshot.Type;
+// Only the shared profile can contain background notes. Rendering and saved
+// application snapshots deliberately keep the plain string Field contract.
+const profileEntry = Schema.Struct({ id, text: text(8000), note: text(8000) });
+export type ProfileEntry = typeof profileEntry.Type;
+const profileField = Schema.Struct({
+  signature,
+  structured: Schema.optionalKey(Schema.Boolean),
+  key: Field.fields.key,
+  label,
+  hidden: Field.fields.hidden,
+  entries: Schema.Array(Schema.Union([text(8000), profileEntry])).check(Schema.isMaxLength(60)),
+});
+export type ProfileField = typeof profileField.Type;
+export const ProfileFields = Schema.Array(profileField).check(Schema.isMaxLength(160));
+const profile = Schema.Struct({ revision, fields: ProfileFields });
+const path = text(240);
+const templateDetails = Schema.Struct({
+  type: Schema.Literal("template"),
+  template,
+  main: Schema.NullOr(path),
+  mappings: Mappings,
+  fields: Fields,
+  proof: Schema.NullOr(Schema.String),
+  sourceChanged: Schema.Boolean,
+});
+export type TemplateDetails = typeof templateDetails.Type;
+const ticket = { id, revision };
+export const ImportDraft = Schema.Struct({
+  signature,
+  name: text(120),
+  mappings: Schema.Array(
+    Schema.Struct({
+      index: revision,
+      match: text(8000),
+      label: text(120),
+      source: Mapping.fields.source,
+    }),
+  ).check(Schema.isMaxLength(160)),
+  reviewing: Schema.Boolean,
+  profile: Schema.NullOr(profile),
+});
+export type ImportDraft = typeof ImportDraft.Type;
+const importSummary = Schema.Struct({ ...ticket, name: Schema.String });
+export type ImportSummary = typeof importSummary.Type;
+const importSession = Schema.Struct({
+  type: Schema.Literal("session"),
+  ...ticket,
+  baseId: Schema.NullOr(id),
+  draft: ImportDraft,
+  baseHasSignature: Schema.optionalKey(Schema.Boolean),
+  format: original.fields.format,
+  main: Schema.NullOr(path),
+  roots: Schema.Array(path),
+  files: Schema.Array(path),
+  missing: Schema.Array(text(480)),
+  segments: Schema.Array(Schema.String),
+  unavailableFonts: Schema.NullOr(Schema.Array(label)),
+  profile,
+  proof: Schema.NullOr(Schema.String),
+});
+export type ImportSession = typeof importSession.Type;
+export const Library = Schema.Struct({
+  profile,
+  templates: Schema.Array(template),
+  document: Schema.NullOr(snapshot),
+});
+export type Library = typeof Library.Type;
+
+export const DocumentRequest = Schema.Union([
+  Schema.Struct({ action: Schema.Literal("library"), kind, applicationId: Schema.NullOr(id) }),
+  Schema.Struct({ action: Schema.Literal("inspect"), original }),
+  Schema.Struct({
+    action: Schema.Literal("analyze"),
+    segments: Schema.Array(text(8000)).check(Schema.isMaxLength(500)),
+    kind,
+  }),
+  Schema.Struct({ action: Schema.Literal("imports"), kind }),
+  Schema.Struct({ action: Schema.Literal("template"), id }),
+  Schema.Struct({ action: Schema.Literal("original"), id }),
+  Schema.Struct({ action: Schema.Literal("reviseTemplate"), id, baseId: id }),
+  Schema.Struct({ action: Schema.Literal("beginImport"), id, kind, name: label, original }),
+  Schema.Struct({ action: Schema.Literal("resumeImport"), id }),
+  Schema.Struct({ action: Schema.Literal("selectRoot"), ...ticket, main: path }),
+  Schema.Struct({ action: Schema.Literal("replaceImport"), ...ticket, original }),
+  Schema.Struct({ action: Schema.Literal("editImport"), ...ticket, draft: ImportDraft }),
+  Schema.Struct({ action: Schema.Literal("previewImport"), ...ticket }),
+  Schema.Struct({ action: Schema.Literal("checkImport"), ...ticket }),
+  Schema.Struct({ action: Schema.Literal("discardImport"), ...ticket }),
+  Schema.Struct({
+    action: Schema.Literal("approveImport"),
+    ...ticket,
+    comparedWith: Schema.optionalKey(id),
+  }),
+  Schema.Struct({ action: Schema.Literal("profile"), profile }),
+  Schema.Struct({ action: Schema.Literal("save"), ...target, document: snapshot }),
+  Schema.Struct({ action: Schema.Literal("preview"), templateId: id, fields: Fields }),
+  Schema.Struct({ action: Schema.Literal("pdf"), ...target, revision }),
+  Schema.Struct({ action: Schema.Literal("tailor"), ...target, fields: Fields }),
+  Schema.Struct({ action: Schema.Literal("open"), ...target, templateId: id }),
+]);
+export type DocumentRequest = typeof DocumentRequest.Type;
+export const DocumentResult = Schema.Union([
+  importSession,
+  templateDetails,
+  Schema.Struct({ type: Schema.Literal("original"), original }),
+  Schema.Struct({
+    type: Schema.Literal("imports"),
+    items: Schema.Array(importSummary),
+    templates: Schema.Array(template),
+  }),
+  Schema.Struct({ type: Schema.Literal("approved"), template }),
+  Schema.Struct({
+    type: Schema.Literal("question"),
+    roots: Schema.Array(path),
+    missing: Schema.Array(text(480)),
+  }),
+  Schema.Struct({ type: Schema.Literal("library"), library: Library }),
+  Schema.Struct({
+    type: Schema.Literal("inspection"),
+    segments: Schema.Array(Schema.String),
+    mappings: Mappings,
+    pdf: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({ type: Schema.Literal("analysis"), mappings: Mappings }),
+  Schema.Struct({ type: Schema.Literal("fields"), fields: Fields }),
+  Schema.Struct({ type: Schema.Literal("pdf"), data: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("saved") }),
+  Schema.Struct({
+    type: Schema.Literal("error"),
+    reason: Schema.Literals([
+      "invalid",
+      "conflict",
+      "renderer",
+      "agent",
+      "storage",
+      "contextLimit",
+      "signature",
+    ]),
+  }),
+]);
+export type DocumentResult = typeof DocumentResult.Type;

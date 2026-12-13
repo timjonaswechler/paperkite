@@ -2,6 +2,11 @@
   "productLock": "integration/t3/product-lock.yaml",
   "additions": [
     {
+      "source": "integration/t3/overrides/apps/web/test/isolatedDrafts.ts",
+      "target": "apps/web/test/isolatedDrafts.ts",
+      "reason": "Give browser fixtures that depend on the exact draft list their own scope and restore the previous store after unmount."
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/components/mcp/UseInAnotherAppDialog.browser.test.tsx",
       "target": "apps/web/src/components/mcp/UseInAnotherAppDialog.browser.test.tsx",
       "reason": "Verify the single-server MCP access warning and selectable endpoint in the actual dialog."
@@ -5525,6 +5530,13 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
+      "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarThreadHeader.tsx",
+      "target": "apps/web/src/components/sidebar/SidebarThreadHeader.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "6212c4a03a1d7537e37c5f683e5a03baa4943d8719f9b3844a10126b647d38cc",
+      "reason": "Let the application sidebar supply its own create action in place of the new thread button."
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarDraftBlock.tsx",
       "target": "apps/web/src/components/sidebar/SidebarDraftBlock.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -8535,6 +8547,13 @@
       "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions."
     },
     {
+      "source": "integration/t3/overrides/apps/web/src/lib/terminalCloseShortcut.test.ts",
+      "target": "apps/web/src/lib/terminalCloseShortcut.test.ts",
+      "reason": "Paperkite retired interactive terminals. Verify stale terminal bindings cannot consume desktop browser close shortcuts or their repeats on either modifier platform.",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "ddea89ba73fc54719971de784a649c7b5c2f8a0b4bfc5dd85602ff544383f58f"
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/keybindings.test.ts",
       "target": "apps/web/src/keybindings.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -9212,6 +9231,13 @@
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "6df6d5656ba96e320847de9acdd00328a5030ee625bfa88212926d5af6dec433",
       "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/components/AppRouteModal.tsx",
+      "target": "apps/web/src/components/AppRouteModal.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e01a5516f24610d45254081f7b1a884bd201c3d9bd494d78a8f388c31d4150de",
+      "reason": "Let a settings form guard dismissal before the modal unmounts its draft. Router blockers alone run after the closing animation."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/AppSidebarLayout.tsx",

@@ -65,7 +65,8 @@ Der erste freigegebene Bewerbungsablauf umfasst eine Bewerbung pro Stelle, die A
 - Die Produktdatenbank führt Bewerbungen unabhängig von Projekten und Threads. Eine Revision verhindert das Überschreiben neuerer Änderungen aus einem zweiten Fenster. Dies ist keine Dokumenthistorie.
 - Erst beim Öffnen des Assistenten wird ein technischer Arbeitsordner als Projekt registriert und ein regulärer Chatentwurf geöffnet oder eine Unterhaltung fortgesetzt. Ein Hauptthread als Elternobjekt entfällt. Erst das Senden erzeugt bei einem Entwurf den dauerhaften Thread. Minimieren blendet die Ansicht aus. Schließen trennt bei einem bestehenden Thread die Provider-Sitzung und behält den Verlauf.
 - Die erste reguläre Nachricht erhält die gespeicherten Bewerbungsfelder. Weitere Nachrichten erhalten geänderte Felder, solange der Server für die Provider-Sitzung den zugestellten Stand kennt. Nach Kontextkomprimierung oder Cacheverlust ist erneut ein vollständiger Stand möglich. Diese Auswahl des Kontexts ist keine Einschränkung von Betriebssystemrechten oder anderen Agentenwerkzeugen.
-- Bewerberprofil als KI-Kontext, Dokumentversionen, eine Ereigniszeitleiste und eigene Bewerbungswerkzeuge sind noch offen. Es wurden keine vorhandenen Projekte oder Unterhaltungen in Bewerbungen überführt.
+- Für jede reguläre Bewerbungsnachricht und für „Mit Codex anpassen“ liest der Server den gespeicherten beruflichen Hintergrund mit eintragsbezogenen Notizen und den zugehörigen Lebenslauf neu ein. Ausgeblendete Stationen bleiben als Kontext verfügbar. Die PDF-Befüllung verwendet nur die Dokumentfelder. Siehe [Dokumente](docs/user/dokumente.md).
+- Dokumentversionen, eine Ereigniszeitleiste und eigene Bewerbungswerkzeuge sind noch offen. Es wurden keine vorhandenen Projekte oder Unterhaltungen in Bewerbungen überführt.
 
 ## Aktueller Stand und unmittelbarer Arbeitsauftrag
 

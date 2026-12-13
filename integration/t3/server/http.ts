@@ -1,3 +1,9 @@
+import { PackageRequest, PackageResult } from "@paperkite/contracts/packages";
+import * as Packages from "./Packages.ts";
+import { AttachmentRequest, AttachmentResult } from "@paperkite/contracts/attachments";
+import * as Attachments from "./Attachments.ts";
+import { DocumentRequest, DocumentResult } from "@paperkite/contracts/documents";
+import * as Documents from "./Documents.ts";
 import {
   Application,
   ApplicationInput,
@@ -24,6 +30,18 @@ import * as Runtime from "./Runtime.ts";
 
 const api = HttpApi.make("paperkite").add(
   HttpApiGroup.make("runtime").add(
+    HttpApiEndpoint.post("package", "/api/paperkite/packages", {
+      payload: PackageRequest,
+      success: PackageResult,
+    }),
+    HttpApiEndpoint.post("attachment", "/api/paperkite/attachments", {
+      payload: AttachmentRequest,
+      success: AttachmentResult,
+    }),
+    HttpApiEndpoint.post("document", "/api/paperkite/documents", {
+      payload: DocumentRequest,
+      success: DocumentResult,
+    }),
     HttpApiEndpoint.post("importPosting", "/api/paperkite/applications/import", {
       payload: PostingRequest,
       success: PostingResult,
@@ -46,6 +64,9 @@ const handlers = HttpApiBuilder.group(
   "runtime",
   Effect.fnUntraced(function* (group) {
     const policy = yield* RuntimePolicy.RuntimePolicy;
+    const packages = yield* Packages.Packages;
+    const attachments = yield* Attachments.Attachments;
+    const documents = yield* Documents.Documents;
     const browser = yield* ServerBrowser;
     const sql = yield* SqlClient.SqlClient;
     const path = yield* Path.Path;
@@ -55,6 +76,9 @@ const handlers = HttpApiBuilder.group(
       workspaceRoot: path.join(config.cwd, applicationProject(row.id)),
     });
     return group
+      .handle("package", ({ payload }) => packages.execute(payload))
+      .handle("attachment", ({ payload }) => attachments.execute(payload))
+      .handle("document", ({ payload }) => documents.execute(payload))
       .handle("importPosting", ({ payload }) => importPosting(payload.url, browser.offlinePage))
       .handle("applications", () =>
         listApplications().pipe(
@@ -83,7 +107,11 @@ export const layer = Layer.unwrap(
       ? Layer.empty
       : Layer.mergeAll(
           HttpApiBuilder.layer(api).pipe(
-            Layer.provide(handlers.pipe(Layer.provide(RuntimePolicy.layer(profile)))),
+            Layer.provide(
+              handlers.pipe(
+                Layer.provide([RuntimePolicy.layer(profile), Packages.layer, Attachments.layer]),
+              ),
+            ),
           ),
           // Unknown API URLs must not fall through to the web app's HTML fallback.
           HttpRouter.add("GET", "/api/*", HttpServerResponse.empty({ status: 404 })),

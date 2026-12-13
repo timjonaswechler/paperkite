@@ -227,19 +227,19 @@ it("Esc in the keybindings search clears the query without closing Settings", as
 
 it("re-enables Save when a When editor closes on an expression it could not parse", async () => {
   await using screen = await render(<KeybindingsSettingsPanel />);
-  const whenTrigger = screen.getByRole("button", { name: "Edit when clause for Terminal: Toggle" });
+  const whenTrigger = screen.getByRole("button", { name: "Edit when clause for Sidebar: Toggle" });
   const expression = screen.getByRole("textbox", { name: "When expression" });
 
   await whenTrigger.click();
-  await userEvent.fill(expression, "terminalFocus");
+  await userEvent.fill(expression, "composerFocus");
   await expect.element(screen.getByRole("button", { name: "Save" })).toBeEnabled();
-  await userEvent.fill(expression, "terminalFocus &&");
+  await userEvent.fill(expression, "composerFocus &&");
   await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 
   await userEvent.keyboard("{Escape}");
   await whenTrigger.click();
 
-  await expect.element(expression).toHaveValue("terminalFocus");
+  await expect.element(expression).toHaveValue("composerFocus");
   await expect.element(screen.getByRole("button", { name: "Save" })).toBeEnabled();
 });
 

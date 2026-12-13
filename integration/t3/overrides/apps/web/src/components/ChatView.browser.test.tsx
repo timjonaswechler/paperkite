@@ -64,6 +64,7 @@ import {
   threadWithHistory,
   threadWithQuestion,
 } from "../../test/fakeServer";
+import { isolatedDrafts } from "../../test/isolatedDrafts";
 import { act, fakeTimers } from "../../test/render";
 import { renderWithNetwork as render } from "../../test/w02NetworkRender";
 
@@ -1161,6 +1162,7 @@ it("offers conversation-only rewind for a missing snapshot and keeps the draft o
 });
 
 it("sends selected models in order from an ordinary folder and restores failures for retry", async () => {
+  using _drafts = isolatedDrafts();
   using _style = await installStyles();
   await using _server = installFakeServer([]);
   __setClientSettingsForTests({
@@ -1276,7 +1278,76 @@ it("opening Settings without a page event closes the composer model picker and p
   await expect.element(permissions).not.toBeInTheDocument();
 });
 
+it("keeps open applications ungrouped and collapses inactive applications by stage", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await using _server = installFakeServer([], {
+    applications: (["draft", "sent", "sent", "rejected"] as const).map((status, index) => ({
+      id: "913b122e-5d1b-4258-afbc-20a3652d811" + index,
+      company: "Studio " + index,
+      position: "Design",
+      revision: 1,
+      posting: "",
+      status,
+      deadline: "",
+      notes: "",
+      contact: "",
+      workspaceRoot: "/workspace/application-" + index,
+    })),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const list = page.getByRole("navigation", { name: "Applications" });
+  await expect.element(list.getByText("Studio 0")).toBeVisible();
+  await expect.element(list.getByText("Open")).not.toBeInTheDocument();
+  await expect.element(list.getByText("Offer")).not.toBeInTheDocument();
+  const submitted = list.getByRole("button", { name: /Submitted/ });
+  await expect.element(submitted.getByText("2")).toBeVisible();
+  const openRow = list.getByText("Studio 0").element().getBoundingClientRect();
+  const firstGroup = submitted.element().getBoundingClientRect();
+  expect(openRow.bottom).toBeLessThan(window.innerHeight / 2);
+  expect(firstGroup.top).toBeGreaterThan(window.innerHeight / 2);
+  await submitted.click();
+  await expect.element(list.getByText("Studio 1")).not.toBeInTheDocument();
+  await expect.element(list.getByText("Studio 3")).not.toBeInTheDocument();
+  await list.getByRole("button", { name: /Rejected/ }).click();
+  await expect.element(list.getByText("Studio 3")).toBeVisible();
+  await expect.element(list.getByText("Studio 0")).toBeVisible();
+});
+
+it("opens the new application dialog from the sidebar and dismisses it without navigation", async () => {
+  using _style = await installStyles();
+  await using _server = installFakeServer([], { applications: [] });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const dialog = page.getByRole("dialog", { name: "New application" });
+  await page.getByRole("button", { name: "New application", exact: true }).click();
+  await expect.element(dialog).toBeVisible();
+  const backdrop = document.querySelector<HTMLElement>('[data-slot="dialog-backdrop"]');
+  expect(backdrop).toBeVisible();
+  expect(getComputedStyle(backdrop!).backdropFilter).toContain("blur(");
+  await dialog.getByLabelText("Company").fill("Nordlicht");
+  await dialog.getByLabelText("Position").fill("Design");
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/");
+});
+
 it("keeps the first application send in its tab through draft promotion", async () => {
+  using _drafts = isolatedDrafts();
   using _style = await installStyles();
   const id = "913b122e-5d1b-4258-afbc-20a3652d811c";
   const projectId = ProjectId.make("application-" + id);

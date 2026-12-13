@@ -4,9 +4,25 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./PackageStore": {
+      "types": "./src/PackageStore.ts",
+      "import": "./src/PackageStore.ts"
+    },
+    "./AttachmentStore": {
+      "types": "./src/AttachmentStore.ts",
+      "import": "./src/AttachmentStore.ts"
+    },
     "./RuntimePolicy": {
       "types": "./src/RuntimePolicy.ts",
       "import": "./src/RuntimePolicy.ts"
+    },
+    "./Documents": {
+      "types": "./src/Documents.ts",
+      "import": "./src/Documents.ts"
+    },
+    "./DocumentStore": {
+      "types": "./src/DocumentStore.ts",
+      "import": "./src/DocumentStore.ts"
     }
   },
   "scripts": {

@@ -20,6 +20,7 @@ import type { ResolvedSettingsScope } from "./settingsScope";
 export type SettingsPath =
   | "/settings/projects"
   | "/settings/general"
+  | "/settings/profile"
   | "/settings/diagnostics"
   | "/settings/voice"
   | "/settings/appearance"
@@ -90,6 +91,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/diagnostics": msg("OpenTelemetry export"),
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
+  "/settings/profile": msg("My profile"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
   "/settings/keybindings": msg("Keybindings"),
@@ -124,6 +126,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     headingHidden: true,
     paths: [
       "/settings/general",
+      "/settings/profile",
       "/settings/appearance",
       "/settings/chat",
       "/settings/keybindings",
@@ -197,6 +200,60 @@ export function sourceControlHostSearchItems(
 }
 /** For settings that apply to every host. */
 export const SETTINGS_SEARCH_ITEMS = [
+  {
+    id: "profile-personal",
+    title: msg("Personal details"),
+    to: "/settings/profile",
+    searchTerms: [
+      msg("Cover letter"),
+      msg("Full name"),
+      msg("First name"),
+      msg("Last name"),
+      msg("Email"),
+      msg("Phone"),
+      msg("Address"),
+      msg("Applicant address"),
+      msg("Street"),
+      msg("House number"),
+      msg("Postal code"),
+      msg("City"),
+      msg("Country"),
+      msg("Professional summary"),
+    ],
+  },
+  {
+    id: "document-templates",
+    title: msg("Document templates"),
+    to: "/settings/profile",
+    searchTerms: [msg("Import CV"), msg("Import cover letter")],
+  },
+  {
+    id: "attachment-library",
+    title: msg("Application attachments"),
+    to: "/settings/profile",
+    searchTerms: [
+      msg("Attachment library"),
+      msg("Employment references"),
+      msg("Degrees"),
+      msg("Certificates"),
+      msg("Upload to library"),
+      "PDF",
+      "PNG",
+      "JPEG",
+    ],
+  },
+  { id: "profile-signature", title: msg("Signature"), to: "/settings/profile" },
+  {
+    id: "profile-cv",
+    title: msg("CV"),
+    to: "/settings/profile",
+    searchTerms: [
+      msg("Work experience"),
+      msg("Education"),
+      msg("Skills", { $context: "professional skills on a CV" }),
+      msg("Background notes"),
+    ],
+  },
   {
     id: "storage-delete-now",
     title: msg("Delete now"),
@@ -1169,6 +1226,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/diagnostics": "environment",
   "/settings/projects": "project",
   "/settings/general": null,
+  "/settings/profile": null,
   "/settings/voice": null,
   "/settings/appearance": null,
   "/settings/chat": null,
