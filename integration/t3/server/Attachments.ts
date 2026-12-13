@@ -157,8 +157,10 @@ export const layer = Layer.effect(
         yield* store.upload(
           { id, applicationId, name, format, size: data.length, pageCount, digest, data },
           revision,
+          applicationId ? "other" : request.category,
         );
-      } else if (request.action === "delete") yield* store.remove(request.id);
+      } else if (request.action === "delete") yield* store.remove(request.id, request.revision);
+      else if (request.action === "edit") yield* store.edit(request);
       else yield* store.change(request);
       return { type: "saved" } as const;
     });

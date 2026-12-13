@@ -5,26 +5,36 @@ export const maxFilePages = 100;
 export const maxSelection = 50;
 const id = Schema.String.check(Schema.isPattern(/^[a-f0-9-]{36}$/));
 const revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
-const name = Schema.String.check(
+export const AttachmentName = Schema.String.check(
   Schema.isMaxLength(240),
   Schema.isPattern(/^[^/\\\u0000-\u001f\u007f]+\.(?:pdf|png|jpe?g)$/i),
 );
+export const categories = ["employment", "education", "certificate", "other"] as const;
+const category = Schema.Literals(categories);
+export type AttachmentCategory = typeof category.Type;
 const range = Schema.String.check(Schema.isMaxLength(500));
 const file = Schema.Struct({
   id,
-  name,
+  name: AttachmentName,
   format: Schema.Literals(["pdf", "png", "jpeg"]),
   size: Schema.Int,
   pageCount: Schema.Int,
   applicationId: Schema.NullOr(id),
 });
 export type Attachment = typeof file.Type;
+const libraryFile = Schema.Struct({
+  ...file.fields,
+  category,
+  metadataRevision: revision,
+  usageCount: revision,
+});
+export type LibraryAttachment = typeof libraryFile.Type;
 const selected = Schema.Struct({ ...file.fields, pages: range });
 export type SelectedAttachment = typeof selected.Type;
 const state = Schema.Struct({
   type: Schema.Literal("state"),
   revision,
-  library: Schema.Array(file),
+  library: Schema.Array(libraryFile),
   selection: Schema.Array(selected),
 });
 export type AttachmentState = typeof state.Type;
@@ -36,10 +46,12 @@ export const AttachmentRequest = Schema.Union([
     id,
     applicationId: Schema.NullOr(id),
     revision,
-    name,
+    name: AttachmentName,
+    category: Schema.optional(category),
     data: Schema.String.check(Schema.isMaxLength(4 * Math.ceil(maxFileBytes / 3))),
   }),
-  Schema.Struct({ action: Schema.Literal("delete"), id }),
+  Schema.Struct({ action: Schema.Literal("edit"), id, revision, name: AttachmentName, category }),
+  Schema.Struct({ action: Schema.Literal("delete"), id, revision: Schema.optional(revision) }),
   Schema.Struct({ action: Schema.Literals(["add", "remove", "up", "down"]), ...target }),
   Schema.Struct({ action: Schema.Literal("pages"), ...target, pages: range }),
   Schema.Struct({

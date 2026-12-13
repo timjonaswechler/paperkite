@@ -7,7 +7,11 @@ import {
   type PackagePlan,
   type PackageSource,
 } from "@paperkite/contracts/packages";
-import { createAttachments, makeAttachmentStore } from "@paperkite/core/AttachmentStore";
+import {
+  addAttachmentMetadata,
+  createAttachments,
+  makeAttachmentStore,
+} from "@paperkite/core/AttachmentStore";
 import { createDocuments } from "@paperkite/core/DocumentStore";
 import { createPackages, makePackageStore } from "@paperkite/core/PackageStore";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -87,6 +91,7 @@ it.effect(
       yield* createApplications;
       yield* createDocuments;
       yield* createAttachments;
+      yield* addAttachmentMetadata;
       yield* createPackages;
       yield* saveApplication({
         id: applicationId,

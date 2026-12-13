@@ -1,4 +1,3 @@
-import { ProfileAttachments } from "./Attachments";
 import type { Library } from "@paperkite/contracts/documents";
 import { useGT } from "gt-react";
 import { useState } from "react";
@@ -37,9 +36,6 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
             <ProfileFields section={key} form={form} />
           </SettingsSection>
         ))}
-        <SettingsSection id="attachment-library" title={gt("Attachment library")} variant="plain">
-          <ProfileAttachments />
-        </SettingsSection>
         <SettingsSection
           id="document-templates"
           title={gt("Document templates (optional)")}

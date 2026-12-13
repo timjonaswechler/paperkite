@@ -21,6 +21,7 @@ export type SettingsPath =
   | "/settings/projects"
   | "/settings/general"
   | "/settings/profile"
+  | "/settings/attachments"
   | "/settings/diagnostics"
   | "/settings/voice"
   | "/settings/appearance"
@@ -92,6 +93,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
   "/settings/profile": msg("My profile"),
+  "/settings/attachments": msg("Application attachments"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
   "/settings/keybindings": msg("Keybindings"),
@@ -127,6 +129,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     paths: [
       "/settings/general",
       "/settings/profile",
+      "/settings/attachments",
       "/settings/appearance",
       "/settings/chat",
       "/settings/keybindings",
@@ -228,7 +231,20 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/profile",
     searchTerms: [msg("Import CV"), msg("Import cover letter")],
   },
-  { id: "attachment-library", title: msg("Attachment library"), to: "/settings/profile" },
+  {
+    id: "attachment-library",
+    title: msg("Attachment library"),
+    to: "/settings/attachments",
+    searchTerms: [
+      msg("Employment references"),
+      msg("Degrees"),
+      msg("Certificates"),
+      msg("Upload to library"),
+      "PDF",
+      "PNG",
+      "JPEG",
+    ],
+  },
   { id: "profile-signature", title: msg("Signature"), to: "/settings/profile" },
   { id: "profile-experience", title: msg("Work experience"), to: "/settings/profile" },
   { id: "profile-education", title: msg("Education"), to: "/settings/profile" },
@@ -1210,6 +1226,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/projects": "project",
   "/settings/general": null,
   "/settings/profile": null,
+  "/settings/attachments": null,
   "/settings/voice": null,
   "/settings/appearance": null,
   "/settings/chat": null,

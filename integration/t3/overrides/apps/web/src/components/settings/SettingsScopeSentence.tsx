@@ -38,10 +38,11 @@ export function SettingsScopeSentence() {
   const scope = useOptionalSettingsScope();
   const pathname = useLocation({ select: (location) => location.pathname });
   const gt = useGT();
-  // The applicant profile is shared by the server, independent of the selected project.
+  // The applicant profile and library are shared by the server, independent of the selected project.
   if (
     scope === null ||
     pathname === "/settings/profile" ||
+    pathname === "/settings/attachments" ||
     SETTINGS_DEVICE_ONLY_PATHS.has(pathname)
   )
     return null;

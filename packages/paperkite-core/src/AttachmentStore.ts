@@ -3,6 +3,8 @@ import {
   maxSelection,
   pageNumbers,
   type Attachment,
+  type AttachmentCategory,
+  type LibraryAttachment,
   type AttachmentRequest,
   type SelectedAttachment,
 } from "@paperkite/contracts/attachments";
@@ -24,8 +26,17 @@ export const createAttachments = Effect.gen(function* () {
   yield* sql`CREATE INDEX paperkite_attachment_uses ON paperkite_attachment_choices(fileId)`;
 });
 
+export const addAttachmentMetadata = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`ALTER TABLE paperkite_attachments ADD COLUMN category TEXT NOT NULL DEFAULT 'other'`;
+  yield* sql`ALTER TABLE paperkite_attachments ADD COLUMN metadataRevision INTEGER NOT NULL DEFAULT 0`;
+});
+
 const conflict = Effect.fail("conflict" as const);
-type Change = Exclude<AttachmentRequest, { action: "list" | "upload" | "read" | "delete" }>;
+type Change = Exclude<
+  AttachmentRequest,
+  { action: "list" | "upload" | "read" | "delete" | "edit" }
+>;
 
 export const makeAttachmentStore = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -41,7 +52,9 @@ export const makeAttachmentStore = Effect.gen(function* () {
       revision: number;
     }>`SELECT revision FROM paperkite_attachment_lists WHERE applicationId=${applicationId}`;
     const library =
-      yield* sql<Attachment>`SELECT id,name,format,size,pageCount,applicationId FROM paperkite_attachments WHERE applicationId IS NULL ORDER BY rowid DESC`;
+      yield* sql<LibraryAttachment>`SELECT f.id,f.name,f.format,f.size,f.pageCount,f.applicationId,f.category,f.metadataRevision,
+        (SELECT COUNT(*) FROM paperkite_attachment_choices c WHERE c.fileId=f.id) AS usageCount
+        FROM paperkite_attachments f WHERE f.applicationId IS NULL ORDER BY f.rowid DESC`;
     const selection =
       yield* sql<SelectedAttachment>`SELECT f.id,f.name,f.format,f.size,f.pageCount,f.applicationId,c.pages
       FROM paperkite_attachment_choices c JOIN paperkite_attachments f ON f.id=c.fileId
@@ -105,33 +118,57 @@ export const makeAttachmentStore = Effect.gen(function* () {
     if (action === "remove" && file.applicationId)
       yield* sql`DELETE FROM paperkite_attachments WHERE id=${id} AND applicationId=${applicationId}`;
   });
+  const edit = Effect.fn("Attachments.edit")(function* ({
+    id,
+    name,
+    category,
+    revision,
+  }: Extract<AttachmentRequest, { action: "edit" }>) {
+    const [file] = yield* sql<{
+      name: string;
+    }>`SELECT name FROM paperkite_attachments WHERE id=${id} AND applicationId IS NULL AND metadataRevision=${revision}`;
+    if (!file) return yield* conflict;
+    const extension = file.name.slice(file.name.lastIndexOf("."));
+    if (!name.endsWith(extension) || !name.slice(0, -extension.length).trim())
+      return yield* Effect.fail("invalid" as const);
+    yield* sql`UPDATE paperkite_attachments SET name=${name},category=${category},metadataRevision=metadataRevision+1 WHERE id=${id}`;
+  });
   const upload = Effect.fn("Attachments.upload")(function* (
     file: Attachment & { digest: string; data: Uint8Array },
     revision: number,
+    category: AttachmentCategory,
   ) {
     const { applicationId, id } = file;
     const [existing] =
       yield* sql`SELECT id FROM paperkite_attachments WHERE digest=${file.digest} AND applicationId IS ${applicationId}`;
     if (existing) return yield* Effect.fail("duplicate" as const);
     const created =
-      yield* sql`INSERT INTO paperkite_attachments ${sql.insert(file)} ON CONFLICT DO NOTHING RETURNING id`;
+      yield* sql`INSERT INTO paperkite_attachments ${sql.insert({ ...file, category })} ON CONFLICT DO NOTHING RETURNING id`;
     if (!created.length) return yield* conflict;
     if (applicationId) yield* change({ action: "add", id, applicationId, revision });
   });
-  const remove = Effect.fn("Attachments.delete")(function* (id: string) {
+  const remove = Effect.fn("Attachments.delete")(function* (
+    id: string,
+    revision: number | undefined,
+  ) {
     const [used] =
       yield* sql`SELECT 1 FROM paperkite_attachment_choices WHERE fileId=${id} LIMIT 1`;
     if (used) return yield* Effect.fail("inUse" as const);
     const removed =
-      yield* sql`DELETE FROM paperkite_attachments WHERE id=${id} AND applicationId IS NULL RETURNING id`;
+      yield* sql`DELETE FROM paperkite_attachments WHERE id=${id} AND applicationId IS NULL AND metadataRevision=COALESCE(${revision ?? null},metadataRevision) RETURNING id`;
     if (!removed.length) return yield* conflict;
   });
   return {
     list: (app: string | null) => sql.withTransaction(list(app)),
     read,
     change: (request: Change) => sql.withTransaction(change(request)),
-    upload: (file: Attachment & { digest: string; data: Uint8Array }, revision: number) =>
-      sql.withTransaction(upload(file, revision)),
-    remove: (id: string) => sql.withTransaction(remove(id)),
+    edit: (request: Extract<AttachmentRequest, { action: "edit" }>) =>
+      sql.withTransaction(edit(request)),
+    upload: (
+      file: Attachment & { digest: string; data: Uint8Array },
+      revision: number,
+      category: AttachmentCategory = "other",
+    ) => sql.withTransaction(upload(file, revision, category)),
+    remove: (id: string, revision?: number) => sql.withTransaction(remove(id, revision)),
   };
 });

@@ -98,14 +98,18 @@ Die Gestaltung kommt aus der Originaldatei. Prüfe insbesondere Seitenumbrüche,
 
 ## Zeugnisse und andere Anlagen
 
-Für wiederverwendbare Dateien öffne **Einstellungen → Mein Profil → Anlagenbibliothek → Anlagen verwalten**. Unter **Anlagen → Aus Bibliothek auswählen** kannst du auch direkt in einer Bewerbung Dateien in die Bibliothek hochladen. Wähle anschließend bei jeder gewünschten Datei **Hinzufügen**. Über **Nur für diese Bewerbung hochladen** landen Dateien direkt in der aktuellen Auswahl und bleiben aus der Bibliothek heraus.
+Unter **Einstellungen → Anlagen** kannst du Zeugnisse und andere Dateien einmal hochladen und in mehreren Bewerbungen verwenden. Ziehe die Dateien auf **Dateien hier ablegen** oder wähle **In Bibliothek hochladen**. Wenn du vorher eine Kategorie auswählst, erhalten alle neuen Dateien diese Kategorie. Ohne Auswahl landen sie unter **Sonstiges**.
+
+Suche nach Dateinamen oder filtere nach **Arbeitszeugnisse**, **Abschlüsse**, **Zertifikate** und **Sonstiges**. Über den Stift kannst du Name und Kategorie ändern. Der neue Name gilt für alle Bewerbungen, die diese Datei verwenden. Das Original und deine Seitenauswahl bleiben erhalten. Die Zahl der Bewerbungen bezieht sich auf die aktuelle Auswahl. Über **Sortieren und filtern** findest du auch ungenutzte Dateien.
+
+Öffne in der Bewerbung **Anlagen → Aus Bibliothek auswählen** und wähle bei jeder gewünschten Datei **Hinzufügen**. Dort kannst du auch neue Dateien in die Bibliothek hochladen. Der Filter **Nur ausgewählte** zeigt die bereits hinzugefügten Bibliotheksdateien. Über **Nur für diese Bewerbung hochladen** landen Dateien direkt in der aktuellen Auswahl und bleiben aus der Bibliothek heraus.
 
 Du kannst mehrere Dateien auf einmal wählen. Pro Bewerbung sind bis zu 50 Anlagen möglich. Unterstützt werden unverschlüsselte PDFs mit bis zu 100 Seiten sowie PNG- und JPEG-Bilder mit bis zu 24 Megapixeln. Jede Datei darf höchstens 10 MiB groß sein.
 
 - Mit den Pfeilen änderst du die Reihenfolge. Paperkite speichert sie sofort für diese Bewerbung.
 - Öffne bei einem mehrseitigen PDF **Seiten wählen**. Für Seite 4 gefolgt von den Seiten 1 und 2 gib `4, 1–2` ein. Jede Seite darf nur einmal vorkommen. Für alle Seiten in Originalreihenfolge lass das Feld leer.
 - **Auswahl anzeigen** zeigt die gewählten Seiten. **PDF herunterladen** lädt die gerade angezeigte Fassung. Über **Original anzeigen** kannst du das vollständige PDF prüfen. Übernimm deine Eingabe mit **Seitenauswahl speichern**. Andere Bewerbungen und das Original bleiben unverändert.
-- Mit dem Kreuz entfernst du eine Bibliotheksdatei aus der Bewerbung. Löschen kannst du das Original unter **Mein Profil**, sobald es keine Bewerbung mehr verwendet. Bei einer Einzeldatei löscht der Papierkorb nach Bestätigung auch die gespeicherte Datei.
+- Mit dem Kreuz entfernst du eine Bibliotheksdatei aus der Bewerbung. Löschen kannst du das Original unter **Einstellungen → Anlagen**, sobald es keine Bewerbung mehr verwendet. Bei einer Einzeldatei löscht der Papierkorb nach Bestätigung auch die gespeicherte Datei.
 
 Die Seitenauswahl erzeugt eine neue PDF-Datei. Wenn du eine digitale Signatur im Original erhalten möchtest, verwende die vollständige Originaldatei. Alle Personen mit Zugang zu diesem Paperkite-Server können die vollständigen Dateien einsehen. Die Zuordnung zu einer Bewerbung regelt die Ablage. Das Zusammenstellen der Anlagen löst keinen Versand aus.
 

@@ -1,11 +1,16 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { AttachmentRequest, pageNumbers } from "@paperkite/contracts/attachments";
-import { createAttachments, makeAttachmentStore } from "@paperkite/core/AttachmentStore";
+import {
+  addAttachmentMetadata,
+  createAttachments,
+  makeAttachmentStore,
+} from "@paperkite/core/AttachmentStore";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import { createApplications, saveApplication } from "./Applications.ts";
 import * as Attachments from "./Attachments.ts";
 
@@ -46,6 +51,7 @@ it("keeps the explicit PDF page order and rejects overlaps and out-of-bounds pag
 const setup = Effect.gen(function* () {
   yield* createApplications;
   yield* createAttachments;
+  yield* addAttachmentMetadata;
   for (const id of [first, second])
     yield* saveApplication({
       id,
@@ -144,4 +150,104 @@ it.effect(
       yield* store.change({ ...selection, action: "remove" });
       expect(yield* Effect.flip(store.read(first, local.id))).toBe("conflict");
     }).pipe(Effect.provide(dependencies)),
+);
+
+it.effect("counts uses without exposing file bytes and protects concurrent library edits", () =>
+  Effect.gen(function* () {
+    const store = yield* setup;
+    const { execute } = yield* Attachments.Attachments;
+    yield* store.upload(shared, 0, "employment");
+    yield* store.upload(local, 0);
+    for (const applicationId of [first, second])
+      yield* store.change({
+        action: "add",
+        applicationId,
+        id: shared.id,
+        revision: applicationId === first ? 1 : 0,
+      });
+    yield* store.change({
+      action: "pages",
+      applicationId: first,
+      id: shared.id,
+      revision: 2,
+      pages: "3,1",
+    });
+    const item = (yield* store.list(null)).library[0]!;
+    expect(item).toMatchObject({ category: "employment", usageCount: 2, metadataRevision: 0 });
+    expect(item).not.toHaveProperty("data");
+    const edit = {
+      action: "edit",
+      id: item.id,
+      name: "Master.PDF",
+      category: "education",
+      revision: 0,
+    } as const;
+    expect(yield* execute({ ...edit, id: local.id, name: "Photo.png" })).toEqual({
+      type: "error",
+      reason: "conflict",
+    });
+    expect(yield* execute({ ...edit, name: "Master.png" })).toEqual({
+      type: "error",
+      reason: "invalid",
+    });
+    expect(yield* execute(edit)).toEqual({ type: "saved" });
+    expect(yield* execute({ ...edit, name: "Older.PDF" })).toEqual({
+      type: "error",
+      reason: "conflict",
+    });
+    expect((yield* store.list(null)).library[0]).toMatchObject({
+      name: "Master.PDF",
+      category: "education",
+      usageCount: 2,
+      metadataRevision: 1,
+    });
+    expect((yield* store.list(first)).selection[1]).toMatchObject({
+      name: "Master.PDF",
+      pages: "3,1",
+    });
+    expect(Array.from((yield* store.read(null, item.id)).data)).toEqual([0, 255]);
+    yield* store.change({ action: "remove", id: item.id, applicationId: first, revision: 3 });
+    expect((yield* store.list(null)).library[0]?.usageCount).toBe(1);
+    yield* store.change({ action: "remove", id: item.id, applicationId: second, revision: 1 });
+    expect(yield* execute({ action: "delete", id: item.id, revision: 0 })).toEqual({
+      type: "error",
+      reason: "conflict",
+    });
+    expect(yield* execute({ action: "delete", id: item.id, revision: 1 })).toEqual({
+      type: "saved",
+    });
+  }).pipe(Effect.provide(dependencies)),
+);
+
+it.effect("adds library metadata without rewriting existing originals or page selections", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* createApplications;
+    yield* createAttachments;
+    yield* saveApplication({
+      id: first,
+      revision: 0,
+      company: "Example",
+      position: "Role",
+      contact: "",
+      deadline: "",
+      status: "draft",
+      notes: "",
+      posting: "",
+    });
+    yield* sql`INSERT INTO paperkite_attachments ${sql.insert(shared)}`;
+    yield* sql`INSERT INTO paperkite_attachment_lists VALUES(${first},3)`;
+    yield* sql`INSERT INTO paperkite_attachment_choices VALUES(${first},${shared.id},0,'4,1')`;
+    yield* addAttachmentMetadata;
+    const store = yield* makeAttachmentStore;
+    const state = yield* store.list(first);
+    expect(state.revision).toBe(3);
+    expect(state.library[0]).toMatchObject({
+      category: "other",
+      usageCount: 1,
+      metadataRevision: 0,
+    });
+    expect(state.selection[0]).toMatchObject({ id: shared.id, pages: "4,1" });
+    expect(Array.from((yield* store.read(null, shared.id)).data)).toEqual([0, 255]);
+  }).pipe(Effect.provide(dependencies)),
 );

@@ -1,16 +1,21 @@
 import "~/index.css";
-import type { Attachment, SelectedAttachment } from "@paperkite/contracts/attachments";
+import type { LibraryAttachment, SelectedAttachment } from "@paperkite/contracts/attachments";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { requestAttachment } from "./attachmentApi";
-import { ApplicationAttachments, ProfileAttachments } from "./Attachments";
+import { ApplicationAttachments } from "./Attachments";
+import { AttachmentSettingsPanel } from "./AttachmentLibrary";
+import { searchSettings, settingsNavGroups } from "../../components/settings/settingsSearch";
 
 vi.mock(import("./attachmentApi"), () => ({ requestAttachment: vi.fn() }));
 vi.mock("./Controls", () => ({ Pdf: ({ filename }: { filename: string }) => <p>{filename}</p> }));
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
-const document: Attachment = {
+const document: LibraryAttachment = {
+  category: "employment",
+  usageCount: 0,
+  metadataRevision: 2,
   id: "test",
   applicationId: null,
   name: "Reference.pdf",
@@ -64,7 +69,7 @@ it("selects a library file, checks page ranges and saves them only for this appl
   });
 });
 
-it("loads profile files on demand and confirms deletion before reporting an in-use original", async () => {
+it("opens a standalone library and handles a file that became used after loading", async () => {
   await page.viewport(1024, 800);
   using network = vi
     .mocked(requestAttachment)
@@ -73,13 +78,18 @@ it("loads profile files on demand and confirms deletion before reporting an in-u
         ? { type: "state", revision: 0, selection: [], library: [document] }
         : { type: "error", reason: "inUse" },
     );
-  await using _screen = await render(<ProfileAttachments />);
-  expect(network).not.toHaveBeenCalled();
-  await button("Manage attachments").click();
+  await using _screen = await render(<AttachmentSettingsPanel />, {
+    router: "/settings/attachments",
+  });
+  await expect.element(page.getByText(document.name)).toBeVisible();
+  expect(network).toHaveBeenCalledWith(
+    { action: "list", applicationId: null },
+    expect.any(AbortSignal),
+  );
   await page.getByRole("listitem").getByRole("button", { name: "Delete file" }).click();
   await button("Cancel").click();
   await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
-  expect(network).not.toHaveBeenCalledWith({ action: "delete", id: "test" });
+  expect(network).not.toHaveBeenCalledWith({ action: "delete", id: "test", revision: 2 });
   await page.getByRole("listitem").getByRole("button", { name: "Delete file" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete file" }).click();
   await expect
@@ -90,4 +100,71 @@ it("loads profile files on demand and confirms deletion before reporting an in-u
     )
     .toBeVisible();
   await expect.element(page.getByText(document.name)).toBeVisible();
+});
+
+it("finds the library after the profile and filters and edits library metadata without reading originals", async () => {
+  await page.viewport(1040, 800);
+  const paths = settingsNavGroups(false).flatMap((group) => group.paths);
+  expect(paths[paths.indexOf("/settings/profile") + 1]).toBe("/settings/attachments");
+  expect(
+    searchSettings("Employment references").some(
+      (item) => item.to === "/settings/attachments" && item.id === "attachment-library",
+    ),
+  ).toBe(true);
+  let library: LibraryAttachment[] = [
+    document,
+    { ...document, name: "Degree.pdf", id: "degree", category: "education", usageCount: 1 },
+  ];
+  using network = vi.mocked(requestAttachment).mockImplementation(async (body) => {
+    if (body.action === "list") return { type: "state", revision: 0, library, selection: [] };
+    if (body.action === "edit") {
+      library = library.map((file) =>
+        file.id === body.id ? { ...file, name: body.name, category: body.category } : file,
+      );
+      return { type: "saved" };
+    }
+    return { type: "error", reason: "storage" };
+  });
+  await using _screen = await render(<AttachmentSettingsPanel />, {
+    router: "/settings/attachments",
+  });
+  await expect.element(page.getByText("Degree.pdf")).toBeVisible();
+  await expect
+    .element(
+      page
+        .getByRole("listitem")
+        .filter({ hasText: "Degree.pdf" })
+        .getByRole("button", { name: "Delete file" }),
+    )
+    .toBeDisabled();
+  await button("Sort and filter").click();
+  await page.getByRole("menuitemradio", { name: "Most used" }).click();
+  await expect.element(page.getByRole("listitem").first().getByText("Degree.pdf")).toBeVisible();
+  await button("Category").click();
+  await page.getByRole("menuitemradio", { name: "Employment references" }).click();
+  await expect.element(page.getByText("Degree.pdf")).not.toBeInTheDocument();
+  await page.getByRole("searchbox", { name: "Search files" }).fill("unrelated");
+  await expect.element(page.getByText("No matching files")).toBeVisible();
+  await button("Clear filters").click();
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: document.name })
+    .getByRole("button", { name: "Edit attachment" })
+    .click();
+  const name = page.getByRole("textbox", { name: "File name" });
+  await name.fill("../bad");
+  await expect.element(button("Save changes")).toBeDisabled();
+  await name.fill("New reference");
+  await page.getByRole("combobox", { name: "Category" }).click();
+  await page.getByRole("option", { name: "Certificates" }).click();
+  await button("Save changes").click();
+  await expect.element(page.getByText("New reference.pdf")).toBeVisible();
+  expect(network).toHaveBeenCalledWith({
+    action: "edit",
+    id: "test",
+    name: "New reference.pdf",
+    category: "certificate",
+    revision: 2,
+  });
+  expect(network.mock.calls.some(([request]) => request.action === "read")).toBe(false);
 });
