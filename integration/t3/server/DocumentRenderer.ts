@@ -26,13 +26,18 @@ const convert = {
 };
 
 // Only the immutable tool image and stdin enter the namespace.
-export const isolated = (image: string, command: string, bytes: Uint8Array) =>
+export const isolated = (
+  image: string,
+  command: string,
+  bytes: Uint8Array | readonly Uint8Array[],
+  kind: "document" | "package" = "document",
+) =>
   ChildProcess.make(
     "/usr/bin/prlimit",
     [
       "--as=1610612736",
-      "--fsize=25165824",
-      "--cpu=15",
+      kind === "package" ? "--fsize=134217728" : "--fsize=25165824",
+      kind === "package" ? "--cpu=45" : "--cpu=15",
       "--nofile=256",
       "--core=0",
       "--",
@@ -53,7 +58,7 @@ export const isolated = (image: string, command: string, bytes: Uint8Array) =>
       "--proc",
       "/proc",
       "--size",
-      "134217728",
+      kind === "package" ? "536870912" : "134217728",
       "--tmpfs",
       "/tmp",
       "--chdir",
@@ -80,7 +85,12 @@ export const isolated = (image: string, command: string, bytes: Uint8Array) =>
       "-c",
       command,
     ],
-    { stdin: { stream: Stream.make(bytes) }, forceKillAfter: "1 second" },
+    {
+      stdin: {
+        stream: bytes instanceof Uint8Array ? Stream.make(bytes) : Stream.fromIterable(bytes),
+      },
+      forceKillAfter: "1 second",
+    },
   );
 
 // Writer can silently substitute a font. Probe the same isolated image, never the host.

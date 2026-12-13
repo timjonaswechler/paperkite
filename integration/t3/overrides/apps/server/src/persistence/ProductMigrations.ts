@@ -1,3 +1,4 @@
+import { createPackages } from "@paperkite/core/PackageStore";
 import { createAttachments } from "@paperkite/core/AttachmentStore";
 import {
   createDocuments,
@@ -19,6 +20,7 @@ const binding = createMigrationRunner(
     [114, "TemplateImports", createImports] as const,
     [115, "TemplateVersions", createTemplateVersions] as const,
     [116, "Attachments", createAttachments] as const,
+    [117, "ApplicationPackages", createPackages] as const,
   ].toSorted(([a], [b]) => a - b),
 );
 

@@ -1,3 +1,5 @@
+import { PackageRequest, PackageResult } from "@paperkite/contracts/packages";
+import * as Packages from "./Packages.ts";
 import { AttachmentRequest, AttachmentResult } from "@paperkite/contracts/attachments";
 import * as Attachments from "./Attachments.ts";
 import { DocumentRequest, DocumentResult } from "@paperkite/contracts/documents";
@@ -28,6 +30,10 @@ import * as Runtime from "./Runtime.ts";
 
 const api = HttpApi.make("paperkite").add(
   HttpApiGroup.make("runtime").add(
+    HttpApiEndpoint.post("package", "/api/paperkite/packages", {
+      payload: PackageRequest,
+      success: PackageResult,
+    }),
     HttpApiEndpoint.post("attachment", "/api/paperkite/attachments", {
       payload: AttachmentRequest,
       success: AttachmentResult,
@@ -58,6 +64,7 @@ const handlers = HttpApiBuilder.group(
   "runtime",
   Effect.fnUntraced(function* (group) {
     const policy = yield* RuntimePolicy.RuntimePolicy;
+    const packages = yield* Packages.Packages;
     const attachments = yield* Attachments.Attachments;
     const documents = yield* Documents.Documents;
     const browser = yield* ServerBrowser;
@@ -69,6 +76,7 @@ const handlers = HttpApiBuilder.group(
       workspaceRoot: path.join(config.cwd, applicationProject(row.id)),
     });
     return group
+      .handle("package", ({ payload }) => packages.execute(payload))
       .handle("attachment", ({ payload }) => attachments.execute(payload))
       .handle("document", ({ payload }) => documents.execute(payload))
       .handle("importPosting", ({ payload }) => importPosting(payload.url, browser.offlinePage))
@@ -101,7 +109,7 @@ export const layer = Layer.unwrap(
           HttpApiBuilder.layer(api).pipe(
             Layer.provide(
               handlers.pipe(
-                Layer.provide([RuntimePolicy.layer(profile), Documents.layer, Attachments.layer]),
+                Layer.provide([RuntimePolicy.layer(profile), Packages.layer, Attachments.layer]),
               ),
             ),
           ),

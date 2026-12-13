@@ -108,3 +108,28 @@ Du kannst mehrere Dateien auf einmal wählen. Pro Bewerbung sind bis zu 50 Anlag
 - Mit dem Kreuz entfernst du eine Bibliotheksdatei aus der Bewerbung. Löschen kannst du das Original unter **Mein Profil**, sobald es keine Bewerbung mehr verwendet. Bei einer Einzeldatei löscht der Papierkorb nach Bestätigung auch die gespeicherte Datei.
 
 Die Seitenauswahl erzeugt eine neue PDF-Datei. Wenn du eine digitale Signatur im Original erhalten möchtest, verwende die vollständige Originaldatei. Alle Personen mit Zugang zu diesem Paperkite-Server können die vollständigen Dateien einsehen. Die Zuordnung zu einer Bewerbung regelt die Ablage. Das Zusammenstellen der Anlagen löst keinen Versand aus.
+
+## PDFs für ein Bewerbungsportal zusammenstellen
+
+Öffne **Versandpaket** in der Bewerbung. Zur Auswahl stehen die zuletzt gespeicherten Fassungen von Anschreiben und Lebenslauf und die unter **Anlagen** ausgewählten Dateien. Die Bibliothek fließt nur über diese Auswahl ein. Das Portal erhält keine Daten von Paperkite. Du lädst die fertigen PDFs herunter und reichst sie selbst ein.
+
+| Vorgabe im Portal                                     | Vorgehen                                                                                                                                 |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Ein Upload für die ganze Bewerbung                    | Wähle **Alles in einer PDF**. Prüfe die Reihenfolge und entferne nicht benötigte Dokumente mit dem Kreuz.                                |
+| Je ein Feld für Anschreiben, Lebenslauf und Zeugnisse | Wähle **Anlagen bündeln**. Die beiden Schreiben bleiben einzeln. Wähle die Anlagen-PDF und nenne sie etwa „Zeugnisse“.                   |
+| Ein Feld je Dokument                                  | **Einzelne PDFs** erstellt für jede ausgewählte Quelle eine PDF.                                                                         |
+| Eigene Kombinationen                                  | Wähle **Leer starten**, gib der PDF einen Namen und wähle **Dokumente hinzufügen**. Das Plus neben **PDF-Dateien** legt weitere PDFs an. |
+
+Die Schaltflächen für die Aufteilung ersetzen den Entwurf. Mit **Rückgängig** nimmst du den letzten Schritt zurück. Die zuletzt bearbeitete Aufteilung mit Dateinamen, Quellenbezügen, Seiten und Größenangaben bleibt im lokalen Speicher dieses Browsers. Bereits erstellte Pakete liegen auf dem Server.
+
+Wähle die Zieldatei und verschiebe die Dokumente am Griff oder mit den Pfeilen. Unter **Seiten wählen** kannst du **Auswahl aufheben** und die Vorschaubilder in der gewünschten Reihenfolge anklicken oder z. B. `3, 1–2` eingeben. Die Nummer rechts am Vorschaubild zeigt die Reihenfolge im Ergebnis. Die Vorauswahl kommt aus **Anlagen**. Hier kannst du sie unabhängig je PDF ändern. Für verschiedene Auszüge aus demselben Zeugnis kannst du es in mehreren PDFs verwenden oder den Dialog **Dokumente hinzufügen** erneut öffnen.
+
+### Größenlimits
+
+Wenn das Portal „max. 2 MB je Datei“ anzeigt, trage bei **Diese PDF (MB)** eine 2 ein und wähle bei Bedarf **Limit für jede PDF übernehmen**. Bei „insgesamt max. 5 MB“ trage unter **Alle PDFs zusammen (MB)** eine 5 ein. Du kannst beide Grenzen kombinieren oder die Felder leer lassen. Ein MB entspricht 1.000.000 Bytes. Die Summe bezieht sich auf die PDFs, ohne die Verpackung im ZIP.
+
+**PDFs erstellen** prüft die tatsächlichen Größen. Falls nötig, verkleinert Paperkite eingebettete Bilder schrittweise. **Auch ohne Limit verkleinern** probiert eine zusätzliche Komprimierung. Ist die kleinste erreichte Fassung noch zu groß, zeigt Paperkite die Größen an. Teile große Dokumente bei Bedarf auf oder nimm einzelne Seiten heraus.
+
+Prüfe die fertigen PDFs unter **Letztes Versandpaket → Vorschau**, insbesondere kleine Schrift und gescannte Zeugnisse. Unter **Enthaltene Dokumente** siehst du die Quellen und die Seitenfolge. Du kannst die PDFs einzeln oder bei mehreren Dateien zusammen als ZIP herunterladen. Die PDFs werden neu erzeugt. Interaktive Elemente und digitale Signaturen der Originaldateien können dabei verloren gehen. Verwende für ein unverändertes Original den Download unter **Anlagen**.
+
+**Aufteilung übernehmen** holt eine frühere Zusammenstellung in den Entwurf. Bei geänderten Quellen prüfe die Änderungen vor **Aktuelle Fassungen übernehmen**. Bei einer geänderten Anlage gilt dann die aktuelle Seitenauswahl aus **Anlagen**. Fehlende Dokumente müssen aus dem Entwurf entfernt oder ersetzt werden. Vorherige Downloads bleiben auch nach Änderungen, Löschen einer Anlage oder fehlgeschlagenen Versuchen erhalten.

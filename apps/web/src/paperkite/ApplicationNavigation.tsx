@@ -2,7 +2,8 @@ import { ApplicationAttachments } from "./documents/Attachments";
 import { ApplicationDocuments } from "./documents/ApplicationDocuments";
 import { useGT } from "gt-react";
 import { FolderDown, LayoutDashboard, Mail, Paperclip, UserRound } from "lucide-react";
-import { type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
+import { Spinner } from "../components/ui/spinner";
 import { ProjectMonogram } from "../components/ProjectMonogram";
 import {
   WorkspaceBreadcrumb,
@@ -15,6 +16,8 @@ import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { Select, SelectItem, SelectPopup, SelectTrigger } from "../components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { deriveProjectIdentity } from "../projectIdentity";
+
+const ApplicationPackage = lazy(() => import("./documents/ApplicationPackage"));
 
 export function ApplicationNavigation({
   applicationId,
@@ -53,7 +56,6 @@ export function ApplicationNavigation({
       id: "package",
       label: gt("Application package"),
       icon: FolderDown,
-      empty: gt("No application package has been created yet."),
     },
   ] as const;
   const area = areas.find((item) => item.id === selected) ?? areas[0];
@@ -125,7 +127,7 @@ export function ApplicationNavigation({
       <div key={area.id} className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
         <div
           className={
-            area.id === "cv" || area.id === "cover"
+            area.id === "cv" || area.id === "cover" || area.id === "package"
               ? "mx-auto max-w-7xl px-4 py-5 lg:px-8"
               : "mx-auto max-w-3xl space-y-6 px-5 py-6 lg:px-9"
           }
@@ -142,11 +144,9 @@ export function ApplicationNavigation({
           ) : area.id === "attachments" ? (
             <ApplicationAttachments key={applicationId} applicationId={applicationId} />
           ) : (
-            <section className="flex flex-col items-center gap-3 py-16 text-center">
-              <area.icon className="size-7 text-muted-foreground" aria-hidden="true" />
-              <h2 className="text-lg font-medium">{area.label}</h2>
-              <p className="text-sm text-muted-foreground">{area.empty}</p>
-            </section>
+            <Suspense fallback={<Spinner />}>
+              <ApplicationPackage key={applicationId} applicationId={applicationId} />
+            </Suspense>
           )}
         </div>
       </div>
