@@ -1,0 +1,110 @@
+{
+  "name": "Lea Berger",
+  "role": "Produktdesignerin",
+  "contact": "Hamburg  ·  lea.berger@example.org",
+  "headings": {
+    "work": "Berufserfahrung",
+    "education": "Ausbildung",
+    "project": "Ausgewählte Projekte",
+    "skills": "Kenntnisse",
+    "tool": "Werkzeuge",
+    "language": "Sprachen"
+  },
+  "entries": {
+    "work": [
+      {
+        "id": "nordlicht",
+        "title": "Nordlicht",
+        "detail": "Produktdesignerin",
+        "date": "2022 – heute",
+        "lines": [
+          {
+            "id": "interviews",
+            "text": "Ich führte Interviews mit Kunden durch."
+          },
+          {
+            "id": "prototypes",
+            "text": "Ich testete Prototypen mit dem Supportteam."
+          },
+          {
+            "id": "mentoring",
+            "text": "Ich betreute zwei Nachwuchskräfte im Designteam."
+          }
+        ]
+      },
+      {
+        "id": "hafen",
+        "title": "Studio Hafen",
+        "detail": "UX-Designerin",
+        "date": "2019 – 2022",
+        "lines": [
+          {
+            "id": "research",
+            "text": "Ich entwickelte mit der Redaktion eine neue Navigation für ein Stadtportal."
+          },
+          {
+            "id": "design-system",
+            "text": "Für drei Teams baute ich eine gemeinsame Komponentenbibliothek auf."
+          }
+        ]
+      },
+      {
+        "id": "westend",
+        "title": "Westend",
+        "detail": "Praktikum im Grafikdesign",
+        "date": "2018 – 2019",
+        "lines": [
+          {
+            "id": "brand",
+            "text": "Ich gestaltete die Bildsprache für ein Kulturfestival."
+          }
+        ]
+      }
+    ],
+    "project": [
+      {
+        "id": "portal",
+        "title": "Kundenportal",
+        "date": "2024",
+        "lines": [
+          {
+            "id": "signup",
+            "text": "Ich verkürzte die Anmeldung von fünf auf drei Schritte."
+          }
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "degree",
+        "title": "B. A. Kommunikationsdesign",
+        "detail": "Hochschule für Gestaltung",
+        "date": "2015 – 2019"
+      }
+    ],
+    "tool": [
+      {
+        "id": "figma",
+        "title": "Figma",
+        "level": 5
+      },
+      {
+        "id": "excel",
+        "title": "Excel",
+        "level": 4
+      }
+    ],
+    "language": [
+      {
+        "id": "english",
+        "title": "Englisch",
+        "detail": "B2"
+      },
+      {
+        "id": "french",
+        "title": "Französisch",
+        "detail": "B1"
+      }
+    ]
+  }
+}

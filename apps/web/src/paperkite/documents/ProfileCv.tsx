@@ -1,5 +1,6 @@
 import type { ProfileField } from "@paperkite/contracts/documents";
 import { entryText } from "@paperkite/core/Documents";
+import { Link } from "@tanstack/react-router";
 import { useGT, useLocale } from "gt-react";
 import { ArrowDownAZ, FileText, ListOrdered, NotebookPen, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
@@ -119,6 +120,12 @@ export function ProfileCv({ form }: { form: ReturnType<typeof useProfileForm> })
       headerAction={addEntry}
       variant="plain"
     >
+      <div className="mb-3 px-3 sm:px-4">
+        <Button size="sm-multiline" variant="outline" render={<Link to="/cv-builder" />}>
+          <FileText />
+          {gt("Try the CV builder with sample data")}
+        </Button>
+      </div>
       <fieldset disabled={busy} className="@container/documents min-w-0 space-y-2.5 px-3 sm:px-4">
         <div className="flex min-w-0 gap-2">
           <DocumentSearch label={gt("Search CV entries")} value={query} onChange={setQuery} />
