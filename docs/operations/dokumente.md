@@ -24,6 +24,27 @@ Der Browser schneidet die Unterschrift zu und überträgt ein PNG mit maximal 72
 
 LibreOffice Writer verarbeitet DOCX und ODT direkt. Beide Formate benötigen eine funktionierende Writer-Installation im Renderer. Eine Konvertierung zwischen den Formaten entfällt.
 
+## Lebensläufe als Regressionstest
+
+Nach `pnpm setup` startet `pnpm test:cv` im Projektroot die schnellen Tests mit den [versionierten Beispielen](../../integration/t3/server/testing/cv/README.md). Sie laufen auch in der Server-Suite der CI. Paperkite liest die Dokumente ein, ersetzt eine ausgewählte Textstelle und liest das Ergebnis erneut. Alle anderen Textstellen müssen erhalten bleiben. Die Tests verwenden keine Datenbank, keine bestehenden Profile und keinen Modellzugang.
+
+Für den PDF-Durchlauf auf Linux benötigt das oben beschriebene Abbild zusätzlich `pdftotext`. Die vier externen deutschen Muster einmalig vom Projektroot aus herunterladen. Bei abweichenden Prüfsummen zuerst die geänderte Vorlage und ihre Herkunft prüfen. Bereits vorhandene lokale Kopien lassen sich ohne erneuten Download verwenden.
+
+```sh
+(
+  set -eu
+  samples="$PWD/integration/t3/server/testing/cv"
+  mkdir -p .local/t3/cv-corpus/german
+  cd .local/t3/cv-corpus/german
+  curl --fail --location --proto '=https' --max-filesize 5242880 --config "$samples/german.curl"
+  sha256sum --check "$samples/german.sha256"
+)
+```
+
+`pnpm test:cv:pdf` prüft die lokalen Dateien anhand ihrer SHA-256-Werte und rendert die Vorschau und die befüllte Fassung im isolierten Abbild. Der Test vergleicht Seitenzahl und PDF-Text mit vereinheitlichten Leerzeichen. Schriftbild, Positionen und Umbrüche innerhalb einer Seite brauchen weiterhin eine Sichtprüfung.
+
+Ein erfolgreicher Testlauf umfasst auch die bekannten Importgrenzen. Die Ausgabe benennt fehlende TeX-Dateien und Schriften, das abgewiesene ältere Writer-Archiv und eine leere Folgeseite bei der zweispaltigen Word-Vorlage. Bei Verbesserungen die Originale beibehalten, den Befund erneut prüfen und die Erwartungen in [CvSamples.test.ts](../../integration/t3/server/CvSamples.test.ts) aktualisieren. Die Kontrollkopien sind separat ausgewiesen.
+
 ## LaTeX-Projekte
 
 Für die Dev-Vorschau auf Beast wurden `unzip`, `texlive-xetex` und `fonts-adobe-sourcesans3` in einer separaten Kopie des Abbilds ergänzt. Die XeTeX-Formateinträge müssen in der aktiven `fmtutil.cnf` enthalten sein. Vor dem schreibgeschützten Betrieb im isolierten Abbild `mktexlsr`, `fc-cache -f` und `fmtutil-sys --byfmt xelatex` ausführen und einen Probelauf mit beiden TeX-Engines prüfen.
