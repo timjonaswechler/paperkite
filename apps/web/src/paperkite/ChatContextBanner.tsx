@@ -12,13 +12,11 @@ type Mode = Extract<DocumentRequest, { action: "chatContext" }>["mode"];
 export function ChatContextBanner({
   applicationId,
   threadId,
-  title,
   messageCount,
   running,
 }: {
   applicationId: string;
   threadId: string;
-  title: string;
   messageCount: number;
   running: boolean;
 }) {
@@ -99,8 +97,6 @@ export function ChatContextBanner({
             <BriefcaseBusinessIcon className="size-3" />
             {label}
           </span>
-          {" · "}
-          {title}
           <span className="block">
             {status}
             {changed && !off && !pending ? " · " + gt("Changes available") : ""}

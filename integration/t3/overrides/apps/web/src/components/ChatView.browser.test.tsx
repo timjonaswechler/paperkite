@@ -927,6 +927,10 @@ it("selecting a side-chat tab focuses that side chat's composer", async () => {
   const mainEditor = screen.getByRole("textbox", { name: `Message ${parent.title}`, exact: true });
   const sideEditor = screen.getByRole("textbox", { name: `Message ${side.title}`, exact: true });
   await expect.element(sideEditor).toBeVisible();
+  const pane = page.getByTestId("side-thread-pane");
+  await expect.element(pane.getByRole("button", { name: "Delete side chat" })).toBeVisible();
+  await expect.element(pane.getByRole("button", { name: "Close side chat" })).toBeVisible();
+  await expect.element(pane.getByRole("button", { name: "Add to chat" })).not.toBeInTheDocument();
   await userEvent.click(mainEditor);
   await userEvent.keyboard("main draft");
 
@@ -1401,8 +1405,11 @@ it("keeps the first application send in its tab through draft promotion", async 
     timeout: 4000,
   });
   await expect.element(editor).toBeVisible();
-  await expect
-    .element(page.getByText("Nordlicht · Design", { exact: false }).first())
-    .toBeVisible();
+  const context = page.getByRole("button", { name: "Application context" });
+  await expect.element(context).toBeVisible();
+  expect(context.element().textContent).not.toContain("Nordlicht");
+  expect(context.element().textContent).not.toContain("Design");
+  await expect.element(page.getByText("Nordlicht", { exact: true }).first()).toBeVisible();
+  await expect.element(page.getByText("Design", { exact: true }).first()).toBeVisible();
   expect(document.querySelector('[data-sidebar-row="application-send"]')).toBeNull();
 });

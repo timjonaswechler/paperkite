@@ -727,7 +727,6 @@ export function ApplicationWorkspace({
         <ApplicationPanel
           value={{
             overview,
-            contextTitle: active.company + " · " + active.position,
             takeRequest: () => {
               const request = panelRequest.current;
               panelRequest.current = null;

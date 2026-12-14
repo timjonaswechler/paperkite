@@ -27,7 +27,6 @@ it.each([375, 565, 900])(
       <ChatContextBanner
         applicationId="app-a"
         threadId="thread-a"
-        title="Nordlicht Global Investments · Working Student – Revenue & Expenses (f/m/d)"
         messageCount={2}
         running={false}
       />,

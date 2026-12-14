@@ -2732,7 +2732,6 @@ export default function ChatView(props: ChatViewProps) {
             key={activeThread.id}
             threadId={activeThread.id}
             applicationId={activeThread.projectId.slice("application-".length)}
-            title={application.contextTitle}
             messageCount={activeMessageCount}
             running={phase === "running" || phase === "connecting"}
           />

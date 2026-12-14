@@ -5,7 +5,6 @@ export type PanelRequest = "panel";
 
 export const ApplicationPanel = createContext<{
   overview: ReactNode;
-  contextTitle: string;
   takeRequest: () => PanelRequest | null;
 } | null>(null);
 
