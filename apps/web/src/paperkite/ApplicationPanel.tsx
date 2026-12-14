@@ -1,10 +1,10 @@
 import { createContext, type ReactNode } from "react";
 import { PanelLayoutControls } from "../components/chat/PanelLayoutControls";
 
-export type PanelRequest = "panel";
+export type PanelRequest = "panel" | "details";
 
 export const ApplicationPanel = createContext<{
-  overview: ReactNode;
+  overview: (details: ReactNode) => ReactNode;
   takeRequest: () => PanelRequest | null;
 } | null>(null);
 
@@ -18,11 +18,11 @@ export function ApplicationPanelControls({
 }) {
   return (
     <PanelLayoutControls
-      showThreadPanelControl={false}
+      showThreadPanelControl={available}
       threadPanelOpen={false}
       threadPanelPresentation="inline"
       threadPanelShortcutLabel={null}
-      onToggleThreadPanel={() => {}}
+      onToggleThreadPanel={() => open("details")}
       showTerminalControl={false}
       terminalAvailable={false}
       terminalOpen={false}

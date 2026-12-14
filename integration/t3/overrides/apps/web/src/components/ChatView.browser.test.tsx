@@ -1399,6 +1399,11 @@ it("keeps the first application send in its tab through draft promotion", async 
   await expect.element(page.getByRole("button", { name: /GPT-5\.4/ })).toBeVisible();
   expect(document.querySelector('[data-testid="sidebar-draft-row"]')).toBeNull();
   await expect.element(page.getByRole("button", { name: "Application context" })).toBeVisible();
+  const details = page.getByRole("button", { name: "Toggle thread details panel" });
+  await details.click();
+  await expect.element(page.getByRole("dialog", { name: "Thread details" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(editor).toHaveTextContent("application-send: question 0");
   await editor.click();
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/threads/" + thread.id), {
@@ -1411,5 +1416,11 @@ it("keeps the first application send in its tab through draft promotion", async 
   expect(context.element().textContent).not.toContain("Design");
   await expect.element(page.getByText("Nordlicht", { exact: true }).first()).toBeVisible();
   await expect.element(page.getByText("Design", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Toggle right panel" }).click();
+  await expect.element(context).not.toBeInTheDocument();
+  await details.click();
+  await expect.element(page.getByRole("dialog", { name: "Thread details" })).toBeVisible();
+  await expect.element(context).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
   expect(document.querySelector('[data-sidebar-row="application-send"]')).toBeNull();
 });

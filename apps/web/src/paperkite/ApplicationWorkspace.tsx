@@ -21,7 +21,7 @@ import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { useGT } from "gt-react";
 import { ClipboardPenLineIcon, PencilIcon, PlusIcon } from "lucide-react";
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useState, type ReactNode } from "react";
 import { ApplicationStages } from "./ApplicationStages";
 import { ApplicationNavigation } from "./ApplicationNavigation";
 import { ApplicationPicker, ApplicationSidebar } from "./ApplicationSidebar";
@@ -624,7 +624,7 @@ export function ApplicationWorkspace({
         )}
       </div>
     );
-  const overview = (
+  const overview = (details: ReactNode) => (
     <main className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both">
       <div
         className={
@@ -646,7 +646,7 @@ export function ApplicationWorkspace({
             }}
             controls={
               mounted ? (
-                <span className="w-8 shrink-0" />
+                details
               ) : (
                 <ApplicationPanelControls
                   available={ready && !busy}
@@ -737,7 +737,7 @@ export function ApplicationWorkspace({
           <ThreadRouteView target={target} background={background} />
         </ApplicationPanel>
       ) : (
-        overview
+        overview(null)
       )}
     </div>
   );

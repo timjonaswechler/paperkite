@@ -1697,7 +1697,7 @@ export default function ChatView(props: ChatViewProps) {
   );
   // Selects only the mode, so canvas resizes rerender the chat view only when the
   // card switches presentation.
-  const threadPanelPresentation = useStore(
+  const canvasPresentation = useStore(
     chatCanvasStore,
     (state) =>
       resolveChatCanvasModel({
@@ -1708,6 +1708,7 @@ export default function ChatView(props: ChatViewProps) {
         detailsCardInlineOpen: threadPanelInlineOpen,
       }).detailsCardMode,
   );
+  const threadPanelPresentation = workspace ? "popover" : canvasPresentation;
   const threadPanelOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(
       state.threadPanelVisibilityByThreadKey,
@@ -2337,6 +2338,8 @@ export default function ChatView(props: ChatViewProps) {
   useLayoutEffect(() => {
     if (!workspace || !activeThreadRef || !activeProject) return;
     const request = workspace.takeRequest();
+    if (request === "details")
+      useRightPanelStore.getState().setThreadPanelOpen(activeThreadRef, "popover", true);
     if (request === "panel" && !rightPanelOpen) toggleRightPanelStable();
   }, [workspace, activeThreadRef, activeProject, rightPanelOpen, toggleRightPanelStable]);
   // A delegated task is a remote thread's subagent.
@@ -2718,6 +2721,47 @@ export default function ChatView(props: ChatViewProps) {
     addFiles: addDroppedFilesToComposer,
     addFolders: addDroppedFoldersToComposer,
   });
+  const detailsPanel = embedded ? null : (
+    <ThreadDetailsPanel
+      anchor={threadPanelPopoverAnchorRef}
+      handle={threadPanelPopoverHandle}
+      forceNewWorktree={false}
+      threadId={activeThread.id}
+      projectId={activeThread.projectId}
+      worktreePath={activeThread.worktreePath}
+      isServerThread={isServerThread}
+      {...(draftId
+        ? {
+            draftId,
+          }
+        : {})}
+      composerDraftTarget={composerDraftTarget}
+      activeProjectName={activeProject?.title}
+      keybindings={keybindings}
+      availableEditors={availableEditors}
+      showOpenInPicker={showOpenInPicker}
+      openInShortcutEnabled={
+        !(
+          rightPanelOpen &&
+          renderedRightPanelSurface?.kind === "file" &&
+          renderedRightPanelSurface.attachment === undefined
+        )
+      }
+      gitCwd={gitCwd}
+      workspaceMutationId={workspaceRevision.revision}
+      isGitRepo={isGitRepo}
+      offersWorkspaceModes={workspaceModesOffered}
+      onEnvModeChange={onEnvModeChangeStable}
+      envMode={envMode}
+      usage={{
+        providerInstanceId: activeProviderInstanceId,
+        model: activeUsageModel,
+        providers: providerStatuses,
+        sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
+        contextWindow: activeContextWindow,
+      }}
+    />
+  );
   // The first conversation owns the draft and its composer. Render it in the native tab
   // without embedding the host thread recursively or creating an empty parent session.
   const chatColumn =
@@ -3213,49 +3257,7 @@ export default function ChatView(props: ChatViewProps) {
               />
             ) : null}
 
-            {embedded ? null : (
-              <>
-                <ThreadDetailsPanel
-                  anchor={threadPanelPopoverAnchorRef}
-                  handle={threadPanelPopoverHandle}
-                  forceNewWorktree={false}
-                  threadId={activeThread.id}
-                  projectId={activeThread.projectId}
-                  worktreePath={activeThread.worktreePath}
-                  isServerThread={isServerThread}
-                  {...(draftId
-                    ? {
-                        draftId,
-                      }
-                    : {})}
-                  composerDraftTarget={composerDraftTarget}
-                  activeProjectName={activeProject?.title}
-                  keybindings={keybindings}
-                  availableEditors={availableEditors}
-                  showOpenInPicker={showOpenInPicker}
-                  openInShortcutEnabled={
-                    !(
-                      rightPanelOpen &&
-                      renderedRightPanelSurface?.kind === "file" &&
-                      renderedRightPanelSurface.attachment === undefined
-                    )
-                  }
-                  gitCwd={gitCwd}
-                  workspaceMutationId={workspaceRevision.revision}
-                  isGitRepo={isGitRepo}
-                  offersWorkspaceModes={workspaceModesOffered}
-                  onEnvModeChange={onEnvModeChangeStable}
-                  envMode={envMode}
-                  usage={{
-                    providerInstanceId: activeProviderInstanceId,
-                    model: activeUsageModel,
-                    providers: providerStatuses,
-                    sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
-                    contextWindow: activeContextWindow,
-                  }}
-                />
-              </>
-            )}
+            {workspace ? null : detailsPanel}
           </ThreadFindCanvas>
         </div>
       </div>
@@ -3278,7 +3280,21 @@ export default function ChatView(props: ChatViewProps) {
         inert={rightPanelMaximized}
         onMouseUp={preventMiddleClickPasteOutsideEditable}
       >
-        {workspace ? workspace.overview : chatColumn}
+        {workspace
+          ? workspace.overview(
+              <>
+                <span ref={threadPanelPopoverAnchorRef} className="flex shrink-0 items-center">
+                  <PanelLayoutControls
+                    {...panelToggleControlProps}
+                    showTerminalControl={false}
+                    showRightPanelControl={false}
+                  />
+                </span>
+                {!rightPanelOpen && <span className="w-8 shrink-0" />}
+              </>,
+            )
+          : chatColumn}
+        {workspace ? detailsPanel : null}
       </div>
 
       {rightPanelPresent && activeThreadRef && !embedded ? (
