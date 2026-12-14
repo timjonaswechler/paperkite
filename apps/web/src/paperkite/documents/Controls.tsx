@@ -78,9 +78,7 @@ export function useDocumentActions() {
         {
           invalid:
             "original" in request && request.original.format === "zip"
-              ? gt(
-                  "Check the ZIP. Include a complete LaTeX document, its source files and images. Build scripts are not run.",
-                )
+              ? gt("Check the ZIP. Include a complete LaTeX document, its source files and images.")
               : gt(
                   "Check the file and field assignments. Use a self-contained DOCX, ODT or UTF-8 TEX file without macros or embedded objects.",
                 ),
@@ -89,6 +87,12 @@ export function useDocumentActions() {
             "The full application and profile exceed the input limit. Shorten the text and try again.",
           ),
           conflict: gt("This document or profile changed in another window. Reload before saving."),
+          download: gt(
+            "Could not download or verify the TeX packages. Your draft is safe. Try again.",
+          ),
+          buildChanged: gt(
+            "The PDF software has changed. Check and approve a new template version.",
+          ),
           renderer: gt(
             "Could not generate the PDF. Check the template, fonts and isolated renderer.",
           ),

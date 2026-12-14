@@ -132,6 +132,20 @@ export function checkMappings(segments: readonly string[], mappings: readonly Ma
   return true;
 }
 
+// A corrected project can add passages before an assigned field. Preserve
+// the draft only if every match still identifies one unambiguous location.
+export function relocateMappings(segments: readonly string[], mappings: readonly Mapping[]) {
+  if (!mappings.length) return null;
+  const result: Mapping[] = [];
+  for (const mapping of mappings) {
+    const index = segments.findIndex((text) => text.includes(mapping.match));
+    if (index < 0 || segments.findLastIndex((text) => text.includes(mapping.match)) !== index)
+      return null;
+    result.push({ ...mapping, index });
+  }
+  return checkMappings(segments, result) ? result.toSorted((a, b) => a.index - b.index) : null;
+}
+
 export function validFields(fields: readonly Field[], expected?: readonly Field[]) {
   const keys = new Set(fields.map((f) => f.key));
   return (

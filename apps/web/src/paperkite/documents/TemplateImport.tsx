@@ -34,6 +34,7 @@ import { DocumentDropZone } from "./DocumentDropZone";
 import { isAddress } from "./ApplicantAddress";
 import { ProfileEditor } from "./ProfileEditor";
 import { SignatureInput } from "./SignatureInput";
+import { TemplateBuild } from "./TemplateBuild";
 import { TemplateVersions, VersionReview, useVersionLabel } from "./TemplateVersions";
 
 type DraftMapping = Mapping & { uid: string };
@@ -331,6 +332,7 @@ function TemplateEditor({
       if (controller.signal.aborted) return;
       setPreview(result.type === "pdf" ? result.data : null);
       if (result.type === "question") setMissing(result.missing);
+      if (result.type === "pdf") setMissing([]);
     });
     return () => controller.abort();
   }, [unresolved, proof, previewQuery]);
@@ -457,9 +459,19 @@ function TemplateEditor({
               </ul>
             </div>
           )}
+          {!proof && (
+            <TemplateBuild
+              data={data}
+              missing={missing}
+              blocked={blocked || status === "failed"}
+              submit={(action) => void execute({ ...action, ...writer.ticket() })}
+            />
+          )}
           {!proof && (replacement || (!!data.main && data.roots.length > 1)) && (
             <p className="text-xs text-muted-foreground">
-              {gt("Changing the file resets the field assignments for this draft.")}
+              {gt(
+                "A replacement keeps your assignments only if every match is unique. Changing the main file resets them.",
+              )}
             </p>
           )}
           {!proof && replacement && (
@@ -654,6 +666,7 @@ function TemplateEditor({
                   status === "failed" ||
                   stale ||
                   (!!data.baseId && !!proof && !compared) ||
+                  (!!missing.length && (!!review || !!data.baseId)) ||
                   missingSignature ||
                   !draft.name.trim() ||
                   !mappings.length ||

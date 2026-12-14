@@ -19,6 +19,7 @@
     "check:backend-bundle": "node tooling/bootstrap.mjs backend-bundle",
     "test": "node --test tooling/bootstrap.test.mjs tooling/composition-removals.test.mjs",
     "test:cv": "pnpm compose && pnpm --dir .build/t3 --config.verify-deps-before-run=error --filter t3 exec vp test run --reporter=verbose --silent=false src/paperkite/integration/CvSamples.test.ts",
+    "test:cv:packages": "PAPERKITE_CV_DOWNLOAD=1 pnpm test:cv:pdf",
     "test:cv:pdf": "PAPERKITE_CV_ROOT=\"$PWD\" pnpm test:cv",
     "build": "node tooling/bootstrap.mjs build",
     "proof": "node tooling/bootstrap.mjs proof",

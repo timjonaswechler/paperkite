@@ -1,6 +1,7 @@
 import type { Mapping, Template, TemplateDetails } from "@paperkite/contracts/documents";
 import { Base64 } from "effect/encoding";
 import * as Result from "effect/Result";
+import { BuildSummary } from "./TemplateBuild";
 import { useGT } from "gt-react";
 import { Download, FilePenLine } from "lucide-react";
 import { lazy, Suspense, useState, useEffect } from "react";
@@ -282,6 +283,7 @@ export function TemplateVersions({
           {(data) => (
             <div className="space-y-3">
               {data.main && <p className="font-mono text-xs wrap-anywhere">{data.main}</p>}
+              {data.build && <BuildSummary build={data.build} />}
               {data.template.baseId && (
                 <p className="text-xs text-muted-foreground">
                   {data.sourceChanged

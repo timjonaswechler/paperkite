@@ -1,5 +1,6 @@
 import {
   Mappings,
+  type DocumentBuild,
   type ImportDraft,
   type ProfileField,
   type DocumentRequest,
@@ -10,6 +11,7 @@ import {
   checkMappings,
   defaultFields,
   populate,
+  relocateMappings,
   suggestions,
   validFields,
   validProfile,
@@ -24,7 +26,13 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import { analyzeDocument, tailorDocument } from "./DocumentAnalysis.ts";
-import { renderDocument, unavailableFonts } from "./DocumentRenderer.ts";
+import { installPackages } from "./TexPackages.ts";
+import {
+  missingStyles,
+  renderDocument,
+  rendererVersion,
+  unavailableFonts,
+} from "./DocumentRenderer.ts";
 import { decodeSignature } from "./Signature.ts";
 import { readSource } from "./DocumentSource.ts";
 import { ProjectQuestion } from "./TexDependencies.ts";
@@ -57,15 +65,20 @@ function renderFormat(format: Original["format"], fields: readonly ProfileField[
 
 const isQuestion = Schema.is(ProjectQuestion);
 const isMappings = Schema.is(Mappings);
-const sourceFor = (original: Original, selected?: string | null) =>
+const sourceFor = (
+  original: Original,
+  selected?: string | null,
+  options?: Parameters<typeof readSource>[2],
+) =>
   Effect.tryPromise({
-    try: () => readSource(original, selected),
+    try: () => readSource(original, selected, options),
     catch: (cause) => (isQuestion(cause) ? cause : ("invalid" as const)),
   });
 type Renderer = (
   image: string | undefined,
   format: Original["format"],
   bytes: Uint8Array,
+  build?: DocumentBuild,
 ) => ReturnType<typeof renderDocument>;
 const make = (renderer: Renderer) =>
   Effect.gen(function* () {
@@ -75,6 +88,7 @@ const make = (renderer: Renderer) =>
     const path = yield* Path.Path;
     const profile = yield* Runtime.Profile;
     const gate = yield* Semaphore.make(2);
+    const downloadGate = yield* Semaphore.make(1);
     const agentGate = yield* Semaphore.make(1);
     const image = env.PAPERKITE_ROOT
       ? path.join(env.PAPERKITE_ROOT, ".local/t3/document-renderer")
@@ -82,8 +96,14 @@ const make = (renderer: Renderer) =>
     const render = Effect.fn("Documents.render")(function* (
       format: Original["format"],
       bytes: Uint8Array,
+      build?: DocumentBuild,
     ) {
-      return yield* renderer(image, format, bytes).pipe(
+      if (
+        build?.version &&
+        (!image || build.version !== (yield* rendererVersion(image, build.engine)))
+      )
+        return yield* Effect.fail("buildChanged" as const);
+      return yield* renderer(image, format, bytes, build).pipe(
         Effect.scoped,
         Effect.timeout("25 seconds"),
         Effect.mapError((cause) => (isQuestion(cause) ? cause : ("renderer" as const))),
@@ -119,6 +139,9 @@ const make = (renderer: Renderer) =>
       if (
         request.action === "beginImport" ||
         request.action === "reviseTemplate" ||
+        request.action === "installTex" ||
+        request.action === "setEngine" ||
+        request.action === "enableScript" ||
         request.action === "selectRoot" ||
         request.action === "replaceImport" ||
         request.action === "resumeImport"
@@ -139,16 +162,24 @@ const make = (renderer: Renderer) =>
         )
           return yield* Effect.fail("conflict" as const);
         const { format, data } = "original" in request ? request.original : (base ?? previous!);
+        const configuring =
+          request.action === "enableScript" ||
+          request.action === "setEngine" ||
+          request.action === "installTex";
+        const resume = request.action === "resumeImport";
+        const office = format === "docx" || format === "odt";
+        if (configuring && office) return yield* invalid;
         const chosen =
           request.action === "selectRoot"
             ? request.main
-            : request.action === "resumeImport"
+            : resume || configuring
               ? previous!.main
               : base
                 ? (base.main ?? undefined)
                 : null;
         if (request.action === "selectRoot" && format !== "zip") return yield* invalid;
-        const source = yield* sourceFor({ format, data }, chosen).pipe(
+        const legacy = (resume || configuring || !!base) && !(base ?? previous)?.build;
+        const source = yield* sourceFor({ format, data }, chosen, { partial: true, legacy }).pipe(
           Effect.catch((cause) =>
             isQuestion(cause)
               ? Effect.succeed({
@@ -157,6 +188,8 @@ const make = (renderer: Renderer) =>
                   files: cause.files,
                   missing: cause.missing,
                   fonts: [],
+                  script: undefined,
+                  xetex: false,
                   segments: [],
                   mappings: [],
                 })
@@ -164,23 +197,85 @@ const make = (renderer: Renderer) =>
           ),
         );
         const { main, roots, files, segments } = source;
+        const defaults: DocumentBuild = {
+          engine: office ? "writer" : source.xetex ? "xelatex" : "pdflatex",
+          release: "2025",
+          packages: [],
+        };
+        // Consent is bound to this exact upload and root. A new version always
+        // requires a fresh decision before it can run the project's shell script.
+        const inherited = base?.build;
+        let build =
+          legacy && format === "docx"
+            ? undefined
+            : resume || configuring
+              ? (previous!.build ?? defaults)
+              : inherited
+                ? {
+                    ...defaults,
+                    packages: inherited.packages,
+                    engine: inherited.engine === "script" ? defaults.engine : inherited.engine,
+                  }
+                : defaults;
+        if (configuring) {
+          if (format === "zip" && !main) return yield* invalid;
+          const current = build ?? defaults;
+          if (
+            request.action === "enableScript" &&
+            (!request.confirmed || !source.script?.trim() || format !== "zip")
+          )
+            return yield* invalid;
+          if (request.action === "installTex") {
+            if (!image || !request.confirmed) return yield* invalid;
+            yield* installPackages(image, request.packages);
+          }
+          build = {
+            release: current.release,
+            engine:
+              request.action === "setEngine"
+                ? request.engine
+                : request.action === "enableScript"
+                  ? "script"
+                  : current.engine,
+            packages:
+              request.action === "installTex"
+                ? [...new Set([...current.packages, ...request.packages])]
+                : current.packages,
+          };
+        }
         const name =
           request.action === "beginImport" ? request.name : (base?.name ?? previous!.draft.name);
         const kind =
           request.action === "beginImport" ? request.kind : (base?.kind ?? previous!.kind);
         const baseId = base?.baseId ?? previous?.baseId ?? null;
-        const resume = request.action === "resumeImport";
-        const draft: ImportDraft = resume
-          ? previous!.draft
-          : {
-              name,
-              mappings: base?.mappings ?? source.mappings ?? suggestions(segments),
-              reviewing: false,
-              profile: null,
-            };
+        const restored =
+          request.action === "replaceImport"
+            ? relocateMappings(segments, previous!.draft.mappings)
+            : null;
+        const draft: ImportDraft =
+          resume || configuring
+            ? previous!.draft
+            : restored
+              ? { ...previous!.draft, mappings: restored, reviewing: false }
+              : {
+                  name,
+                  mappings: base?.mappings ?? source.mappings ?? suggestions(segments),
+                  reviewing: false,
+                  profile: null,
+                };
         const revision = previous?.revision ?? 0;
         if (!resume)
-          yield* store.putImport({ id, revision, kind, format, data, main, draft, baseId });
+          yield* store.putImport({
+            id,
+            revision,
+            kind,
+            format,
+            data,
+            main,
+            draft,
+            baseId,
+            ...(build ? { build } : {}),
+          });
         return {
           type: "session",
           id,
@@ -198,7 +293,9 @@ const make = (renderer: Renderer) =>
           roots,
           files,
           unavailableFonts: yield* unavailableFonts(image, source.fonts),
-          missing: "missing" in source ? source.missing : [],
+          missing: source.missing,
+          ...(build ? { build } : {}),
+          ...(source.script ? { script: source.script } : {}),
           segments,
           draft,
           proof: resume ? previous!.proof : null,
@@ -219,9 +316,15 @@ const make = (renderer: Renderer) =>
       }
       if (request.action === "checkImport" || request.action === "previewImport") {
         const entry = yield* store.pending(request.id);
-        if (entry.revision !== request.revision && request.action === "checkImport")
+        if (
+          entry.revision !== request.revision &&
+          (request.action === "checkImport" || entry.build?.engine === "script")
+        )
           return yield* Effect.fail("conflict" as const);
-        const source = yield* sourceFor(entry, entry.main);
+        const source = yield* sourceFor(entry, entry.main, {
+          legacy: !entry.build,
+          script: entry.build?.engine === "script",
+        });
         const check = request.action === "checkImport";
         const { name, profile: proposed, reviewing } = entry.draft;
         const mappings = check ? entry.draft.mappings : [];
@@ -246,8 +349,33 @@ const make = (renderer: Renderer) =>
           try: () => source.populate(mappings, fields),
           catch: () => "invalid" as const,
         });
-        const data = yield* render(renderFormat(entry.format, fields), bytes);
-        if (check) yield* store.changeImport(request, { proof: data });
+        const data = yield* render(renderFormat(entry.format, fields), bytes, entry.build).pipe(
+          Effect.catch((error) =>
+            Effect.gen(function* () {
+              if (
+                !image ||
+                !isQuestion(error) ||
+                entry.build?.engine === "script" ||
+                !error.missing.some((name) => name.endsWith(".sty"))
+              )
+                return yield* Effect.fail(error);
+              const others = yield* missingStyles(image, source.styles, entry.build);
+              return yield* new ProjectQuestion({
+                main: error.main,
+                roots: error.roots,
+                files: error.files,
+                missing: [...new Set([...error.missing, ...others])],
+              });
+            }),
+          ),
+        );
+        if (check) {
+          const build =
+            entry.build && image
+              ? { ...entry.build, version: yield* rendererVersion(image, entry.build.engine) }
+              : entry.build;
+          yield* store.changeImport(request, { proof: data, ...(build ? { build } : {}) });
+        }
         return { type: "pdf", data } as const;
       }
       if (request.action === "inspect") {
@@ -256,9 +384,11 @@ const make = (renderer: Renderer) =>
           try: () => source.populate([], []),
           catch: () => "invalid" as const,
         });
-        const pdf = yield* render(request.original.format, input).pipe(
-          Effect.orElseSucceed(() => null),
-        );
+        const pdf = yield* render(
+          request.original.format,
+          input,
+          source.xetex ? { engine: "xelatex", release: "2025", packages: [] } : undefined,
+        ).pipe(Effect.orElseSucceed(() => null));
         return {
           type: "inspection",
           segments: source.segments,
@@ -307,14 +437,21 @@ const make = (renderer: Renderer) =>
         const { mappings } = yield* store.template(document.templateId);
         yield* checkSignature(document.fields, true);
         const original = yield* store.original(document.templateId);
-        const source = yield* sourceFor(original, original.main ?? undefined);
+        const source = yield* sourceFor(original, original.main ?? undefined, {
+          legacy: !original.build,
+          script: original.build?.engine === "script",
+        });
         const input = yield* Effect.tryPromise({
           try: () => source.populate(mappings, document.fields),
           catch: () => "invalid" as const,
         });
         return {
           type: "pdf",
-          data: yield* render(renderFormat(original.format, document.fields), input),
+          data: yield* render(
+            renderFormat(original.format, document.fields),
+            input,
+            original.build,
+          ),
         } as const;
       }
       const app = yield* application(request.applicationId);
@@ -336,7 +473,11 @@ const make = (renderer: Renderer) =>
     return Documents.of({
       execute: (request) => {
         const limit =
-          request.action === "analyze" || request.action === "tailor" ? agentGate : gate;
+          request.action === "installTex"
+            ? downloadGate
+            : request.action === "analyze" || request.action === "tailor"
+              ? agentGate
+              : gate;
         return process(request).pipe(
           Effect.provide(services),
           limit.withPermits(1),

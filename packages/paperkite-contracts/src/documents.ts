@@ -92,10 +92,35 @@ export type ProfileField = typeof profileField.Type;
 export const ProfileFields = Schema.Array(profileField).check(Schema.isMaxLength(160));
 const profile = Schema.Struct({ revision, fields: ProfileFields });
 const path = text(240);
+const texEngine = Schema.Literals(["pdflatex", "xelatex"]);
+const texBundle = Schema.Literals(["cm-super", "cmbright", "fontawesome5", "libertine"]);
+export type TexBundle = typeof texBundle.Type;
+export const DocumentBuild = Schema.Struct({
+  engine: Schema.Literals(["writer", "pdflatex", "xelatex", "script"]),
+  packages: Schema.Array(texBundle).check(Schema.isMaxLength(4)),
+  release: Schema.Literal("2025"),
+  version: Schema.optionalKey(text(256)),
+});
+export type DocumentBuild = typeof DocumentBuild.Type;
+export const texBundles = {
+  "cm-super": {
+    name: "cm-super",
+    size: "64.6 MB",
+    matches: /^(?:[et]c[a-z]+|tcrm|tcss)\d{4}$|^cm-super(?:-\w+)?\.map$/i,
+  },
+  cmbright: { name: "cmbright + hfbright", size: "945 KB", matches: /^cmbright\.sty$/i },
+  fontawesome5: { name: "fontawesome5", size: "867 KB", matches: /^fontawesome5\.sty$/i },
+  libertine: {
+    name: "libertine + mweights",
+    size: "13.9 MB",
+    matches: /^(?:libertine|mweights)\.sty$/i,
+  },
+} satisfies Record<TexBundle, { name: string; size: string; matches: RegExp }>;
 const templateDetails = Schema.Struct({
   type: Schema.Literal("template"),
   template,
   main: Schema.NullOr(path),
+  build: Schema.optionalKey(DocumentBuild),
   mappings: Mappings,
   fields: Fields,
   proof: Schema.NullOr(Schema.String),
@@ -128,6 +153,8 @@ const importSession = Schema.Struct({
   baseHasSignature: Schema.optionalKey(Schema.Boolean),
   format: original.fields.format,
   main: Schema.NullOr(path),
+  build: Schema.optionalKey(DocumentBuild),
+  script: Schema.optionalKey(text(16384)),
   roots: Schema.Array(path),
   files: Schema.Array(path),
   missing: Schema.Array(text(480)),
@@ -158,6 +185,18 @@ export const DocumentRequest = Schema.Union([
   Schema.Struct({ action: Schema.Literal("reviseTemplate"), id, baseId: id }),
   Schema.Struct({ action: Schema.Literal("beginImport"), id, kind, name: label, original }),
   Schema.Struct({ action: Schema.Literal("resumeImport"), id }),
+  Schema.Struct({ action: Schema.Literal("setEngine"), ...ticket, engine: texEngine }),
+  Schema.Struct({
+    action: Schema.Literal("enableScript"),
+    ...ticket,
+    confirmed: Schema.Literal(true),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("installTex"),
+    ...ticket,
+    packages: Schema.Array(texBundle).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
+    confirmed: Schema.Literal(true),
+  }),
   Schema.Struct({ action: Schema.Literal("selectRoot"), ...ticket, main: path }),
   Schema.Struct({ action: Schema.Literal("replaceImport"), ...ticket, original }),
   Schema.Struct({ action: Schema.Literal("editImport"), ...ticket, draft: ImportDraft }),
@@ -209,6 +248,8 @@ export const DocumentResult = Schema.Union([
       "invalid",
       "conflict",
       "renderer",
+      "download",
+      "buildChanged",
       "agent",
       "storage",
       "contextLimit",

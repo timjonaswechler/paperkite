@@ -6,9 +6,11 @@ import {
   defaultFields,
   suggestions,
   populate,
+  relocateMappings,
   validProfile,
 } from "@paperkite/core/Documents";
 import {
+  addDocumentBuilds,
   createDocuments,
   createImports,
   createTemplateVersions,
@@ -136,6 +138,7 @@ it.effect(
       yield* createDocuments;
       yield* createImports;
       yield* createTemplateVersions;
+      yield* addDocumentBuilds;
       const service = yield* Documents.Documents;
       const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
       const second = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
@@ -279,6 +282,7 @@ it.effect(
       yield* createDocuments;
       yield* createImports;
       yield* createTemplateVersions;
+      yield* addDocumentBuilds;
       const service = yield* Documents.Documents;
       const applicationId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
       yield* saveApplication({
@@ -418,6 +422,7 @@ it.effect.each(["docx", "odt", "tex", "zip"] as const)(
       yield* createDocuments;
       yield* createImports;
       yield* createTemplateVersions;
+      yield* addDocumentBuilds;
       const { execute } = yield* Documents.Documents;
       const original = yield* Effect.promise(() => example(format));
       const hash = (file: Original) =>
@@ -628,6 +633,7 @@ it.effect(
       yield* createDocuments;
       yield* createImports;
       yield* createTemplateVersions;
+      yield* addDocumentBuilds;
       const { execute } = yield* Documents.Documents;
       const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
       const next = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
@@ -726,6 +732,105 @@ it.effect(
       Effect.provide(
         Documents.layerWithRenderer((_image, format) =>
           format === "zip" ? Effect.succeed("proof") : Effect.fail("renderer" as const),
+        ).pipe(
+          Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
+          Layer.provide(NodeServices.layer),
+        ),
+      ),
+    ),
+);
+it("retains unique assignments after missing files are supplied and rejects ambiguous matches", () => {
+  expect(relocateMappings(["New", mapping.match], [mapping])).toEqual([{ ...mapping, index: 1 }]);
+  expect(relocateMappings([mapping.match, mapping.match], [mapping])).toBeNull();
+  expect(relocateMappings([mapping.match + " " + mapping.match], [mapping])).toBeNull();
+  expect(relocateMappings(["New"], [mapping])).toBeNull();
+});
+
+it("preserves Word breaks and tabs without grouping separate lines into one field", async () => {
+  const doc = await word(
+    "<w:p><w:r><w:t>Alex</w:t><w:tab/><w:t>A</w:t><w:br/><w:t>B</w:t><w:cr/><w:t>C</w:t></w:r></w:p>",
+  );
+  const source = await readSource(doc, null);
+  expect(source.segments).toEqual(["Alex", "A", "B", "C"]);
+  expect((await readSource(doc, null, { legacy: true })).segments).toEqual(["AlexABC"]);
+  const bytes = await source.populate([{ ...mapping, index: 2, match: "B" }], [name]);
+  expect(
+    (await readSource({ ...doc, data: Buffer.from(bytes).toString("base64") })).segments,
+  ).toEqual(["Alex", "A", "Mara Beispiel", "C"]);
+});
+
+it.effect(
+  "ties script consent to a revision and resets the proof on engine and source changes",
+  () =>
+    Effect.gen(function* () {
+      yield* createApplications;
+      yield* createDocuments;
+      yield* createImports;
+      yield* createTemplateVersions;
+      yield* addDocumentBuilds;
+      const service = yield* Documents.Documents;
+      const id = "dfaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+      const archive = new JSZip();
+      archive.file("a.tex", Buffer.from(tex(mapping.match).data, "base64"));
+      archive.file("b.tex", Buffer.from(tex("Second").data, "base64"));
+      archive.file("build.sh", "exit 1");
+      const original = {
+        format: "zip" as const,
+        data: yield* Effect.promise(() => archive.generateAsync({ type: "base64" })),
+      };
+      const begin = yield* service.execute({
+        action: "beginImport",
+        id,
+        name: "Example",
+        kind: "cv",
+        original,
+      });
+      expect(begin).toMatchObject({ type: "session", main: null });
+      const allow = { action: "enableScript", id, revision: 1, confirmed: true } as const;
+      expect(yield* service.execute(allow)).toEqual({ type: "error", reason: "invalid" });
+      expect(
+        yield* service.execute({ action: "selectRoot", id, revision: 1, main: "a.tex" }),
+      ).toMatchObject({ script: "exit 1", build: { engine: "pdflatex" } });
+      const draft = {
+        mappings: [mapping],
+        name: "Test",
+        reviewing: true,
+        profile: { revision: 0, fields: [name] },
+      };
+      yield* service.execute({ action: "editImport", id, revision: 2, draft });
+      expect(yield* service.execute(allow)).toEqual({ type: "error", reason: "conflict" });
+      expect(yield* service.execute({ ...allow, revision: 3 })).toMatchObject({
+        type: "session",
+        build: { engine: "script" },
+        draft,
+      });
+      expect(yield* service.execute({ action: "checkImport", id, revision: 4 })).toEqual({
+        type: "pdf",
+        data: "script",
+      });
+      expect(
+        yield* service.execute({ action: "setEngine", id, revision: 5, engine: "xelatex" }),
+      ).toMatchObject({ build: { engine: "xelatex" }, draft, proof: null });
+      expect(yield* service.execute({ action: "approveImport", id, revision: 6 })).toMatchObject({
+        type: "error",
+      });
+      yield* service.execute({ ...allow, revision: 6 });
+      expect(
+        yield* service.execute({ action: "replaceImport", id, original, revision: 7 }),
+      ).toMatchObject({ build: { engine: "pdflatex" }, proof: null });
+      yield* service.execute({ action: "selectRoot", id, main: "a.tex", revision: 8 });
+      yield* service.execute({ ...allow, revision: 9 });
+      expect(
+        yield* service.execute({ action: "selectRoot", id, main: "b.tex", revision: 10 }),
+      ).toMatchObject({ build: { engine: "pdflatex" }, proof: null });
+    }).pipe(
+      Effect.provide(
+        Documents.layerWithRenderer((_image, _format, bytes, build) =>
+          Effect.gen(function* () {
+            const output = yield* Effect.promise(() => JSZip.loadAsync(bytes));
+            expect(!!output.file("build.sh")).toBe(build?.engine === "script");
+            return build?.engine ?? "";
+          }),
         ).pipe(
           Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
           Layer.provide(NodeServices.layer),

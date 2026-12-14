@@ -8,8 +8,11 @@ const manifestNs = ns + "manifest:1.0";
 const styleNs = ns + "style:1.0";
 const picture = /^(?:Pictures|Thumbnails)\/[^/]+\.(?:png|jpe?g|gif|bmp|tiff?|webp)$/i;
 
+export const emptyAccelerator = "Configurations2/accelerator/current.xml";
+
 export function isOdtPart(name: string) {
   return (
+    name === emptyAccelerator ||
     name === "mimetype" ||
     name === "META-INF/manifest.xml" ||
     name === "manifest.rdf" ||

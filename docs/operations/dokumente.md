@@ -8,7 +8,7 @@ Unter `<Paperkite-Root>/.local/t3/document-renderer` muss ein eigenständiges, v
 
 Für die Einrichtung ein minimales Distributionsabbild ohne Zugangsdaten, Anwendungsdaten oder Netzwerkdienste verwenden. Im Abbild werden folgende Komponenten benötigt.
 
-- `/bin/sh`, `cat`, `sed`, `grep`, `head` und die Laufzeitbibliotheken der Programme
+- `/bin/sh`, `cat`, `sed`, `grep`, `head`, `find`, `cp` mit `--parents` und `-t`, `mkdir`, `mv`, `rm`, `kpsewhich` und die Laufzeitbibliotheken der Programme
 - LibreOffice Writer einschließlich Registry und `/usr/lib/libreoffice/program/soffice`
 - pdfLaTeX mit vorbereiteten Formatdateien, Schriftzuordnungen und Sprachpaketen. Für Unterschriften in LaTeX-Dateien werden auch `graphicx` und `unzip` benötigt.
 - Für LaTeX-Projekte im ZIP zusätzlich `unzip`, XeLaTeX mit vorbereitetem Format und `xdvipdfmx`. Für das unterstützte CV-Layout werden Source Sans 3 und Latin Modern benötigt.
@@ -18,7 +18,7 @@ Auf Beast wurden dafür Ubuntu-Pakete in einem eigenen Verzeichnis entpackt, dar
 
 ## Betrieb
 
-Das Abbild wird für jeden Aufruf schreibgeschützt eingehängt. Ein befristetes Arbeitsverzeichnis im Speicher nimmt Eingabe, Hilfsdateien und Ausgabe auf. Das Dokument wird über Standardeingabe übertragen. Der Prozess erhält keine Benutzerumgebung, Provider-Home-Verzeichnisse oder Netzwerkverbindung. Shell-Escape ist in beiden pdfLaTeX-Durchläufen deaktiviert. Poppler erzeugt aus den gerenderten Seiten ein neues PDF. Der Browser zeigt es über die integrierte PDF-Ansicht an.
+Das Abbild wird für jeden Aufruf schreibgeschützt eingehängt. Ein befristetes Arbeitsverzeichnis im Speicher nimmt Eingabe, Hilfsdateien und Ausgabe auf. Das Dokument wird über Standardeingabe übertragen. Der Prozess erhält keine Benutzerumgebung, Provider-Home-Verzeichnisse oder Netzwerkverbindung. Die Standardcompiler laufen mit deaktiviertem Shell-Escape. Poppler erzeugt aus den gerenderten Seiten ein neues PDF. Der Browser zeigt es über die integrierte PDF-Ansicht an.
 
 Der Browser schneidet die Unterschrift zu und überträgt ein PNG mit maximal 720 × 240 Pixeln und 256 KiB. Der Server prüft das Bild vor der Übernahme. Gespeicherte Profil-, Entwurfs-, Bewerbungs- und Vorlagenstände können eigene Kopien enthalten. Diese bei Sicherung und Zugriff wie die Originaldokumente behandeln. Für einzelne TEX-Dateien mit Unterschriftsfeld übergibt Paperkite dem isolierten Renderer eine temporäre Projektkopie mit der Grafik.
 
@@ -43,17 +43,25 @@ Für den PDF-Durchlauf auf Linux benötigt das oben beschriebene Abbild zusätzl
 
 `pnpm test:cv:pdf` prüft die lokalen Dateien anhand ihrer SHA-256-Werte und rendert die Vorschau und die befüllte Fassung im isolierten Abbild. Der Test vergleicht Seitenzahl und PDF-Text mit vereinheitlichten Leerzeichen. Schriftbild, Positionen und Umbrüche innerhalb einer Seite brauchen weiterhin eine Sichtprüfung.
 
-Ein erfolgreicher Testlauf umfasst auch die bekannten Importgrenzen. Die Ausgabe benennt fehlende TeX-Dateien und Schriften, das abgewiesene ältere Writer-Archiv und eine leere Folgeseite bei der zweispaltigen Word-Vorlage. Bei Verbesserungen die Originale beibehalten, den Befund erneut prüfen und die Erwartungen in [CvSamples.test.ts](../../integration/t3/server/CvSamples.test.ts) aktualisieren. Die Kontrollkopien sind separat ausgewiesen.
+Die Originale `xfer.odt` und `jake.tex` müssen direkt rendern. Die zweispaltige Word-Vorlage kann eine leere Folgeseite enthalten. Bei `dhik.tex` fehlen die zugehörigen Projektdateien. Der Test prüft deren Namen. Bei Verbesserungen die Originale beibehalten, den Befund erneut prüfen und die Erwartungen in [CvSamples.test.ts](../../integration/t3/server/CvSamples.test.ts) aktualisieren.
+
+`pnpm test:cv:packages` führt zusätzlich echte Downloads für `xfer.tex`, `coles.tex` und `libre.tex` in einem temporären Paketverzeichnis aus. Der Lauf prüft die PDF-Texte vor und nach dem Befüllen. Nur dieser ausdrücklich gestartete Test benötigt Zugriff auf den Paketspiegel. Der PDF-Test mit dem mitgelieferten Beispielskript benötigt den unten beschriebenen systemd-Benutzermanager.
 
 ## LaTeX-Projekte
 
 Für die Dev-Vorschau auf Beast wurden `unzip`, `texlive-xetex` und `fonts-adobe-sourcesans3` in einer separaten Kopie des Abbilds ergänzt. Die XeTeX-Formateinträge müssen in der aktiven `fmtutil.cnf` enthalten sein. Vor dem schreibgeschützten Betrieb im isolierten Abbild `mktexlsr`, `fc-cache -f` und `fmtutil-sys --byfmt xelatex` ausführen und einen Probelauf mit beiden TeX-Engines prüfen.
 
-Der Server prüft ZIP-Einträge im Speicher. Die Grenzen liegen bei 512 Einträgen, insgesamt 24 MiB entpackt, 8 MiB je Datei und 1 MiB Quelltext. Absolute Pfade, übergeordnete Verzeichnisse, doppelte Namen, symbolische Links und verschlüsselte Dateien werden abgewiesen. Nur das neu zusammengesetzte Archiv mit Layoutdateien und unterstützten Bildern wird im temporären Dateisystem des Renderers entpackt. Die hochgeladene ZIP wird dort nie direkt geöffnet.
+Der Server prüft ZIP-Einträge im Speicher. Die Grenzen liegen bei 512 Einträgen, insgesamt 24 MiB entpackt, 8 MiB je Datei und 1 MiB Quelltext. Absolute Pfade, übergeordnete Verzeichnisse, doppelte Namen, symbolische Links und verschlüsselte Dateien werden abgewiesen. Nur das neu zusammengesetzte Archiv mit Layoutdateien, unterstützten Bildern, TTF- und OTF-Schriften sowie gegebenenfalls dem bestätigten Skript wird im temporären Dateisystem des Renderers entpackt. Die hochgeladene ZIP wird dort nie direkt geöffnet.
 
-Projekte mit `fontspec`, `unicode-math` oder `xeCJK` und das CV-Layout mit deklarativen Datentabellen verwenden XeLaTeX und anschließend `xdvipdfmx`. Die übrigen Projekte verwenden pdfLaTeX. Beide Durchläufe sperren Shell-Escape und die Formatwahl durch die erste Eingabezeile. Der CV-Adapter akzeptiert Zeichenketten und verschachtelte Tabellen. Die Skripte des Projekts werden weder ausgeführt noch in das Renderarchiv kopiert. Für die Funktionsprüfung keine persönlichen Vorlagen in Testdaten oder Protokolle übernehmen.
+Projekte mit `fontspec`, `unicode-math` oder `xeCJK` und das CV-Layout mit deklarativen Datentabellen verwenden XeLaTeX und anschließend `xdvipdfmx`. Die übrigen Projekte verwenden pdfLaTeX. Beide Durchläufe sperren Shell-Escape und die Formatwahl durch die erste Eingabezeile. Der CV-Adapter akzeptiert Zeichenketten und verschachtelte Tabellen. Die Standardcompiler erhalten keine Shell-Skripte des Projekts. Für die Funktionsprüfung keine persönlichen Vorlagen in Testdaten oder Protokolle übernehmen.
 
 Die optionale Feldanalyse und Textanpassung erfordern das native Profil und die konfigurierte Codex-CLI. Sie laufen getrennt von der PDF-Erzeugung. Für Funktionstests im Proof-Profil die manuelle Zuordnung verwenden.
+
+### Optionale TeX-Pakete und Skripte
+
+Nur der bestätigte Aufruf `installTex` darf Archive aus dem festgelegten TeX-Live-Stand 2025 der TU Chemnitz beziehen. [TexPackages.ts](../../integration/t3/server/TexPackages.ts) legt Paketgruppen und SHA-256-Prüfsummen fest. Für `cm-super`, `cmbright` mit `hfbright`, `fontawesome5` und `libertine` mit `mweights` benötigt der Server HTTPS-Zugriff auf `ftp.tu-chemnitz.de`, `/usr/bin/curl`, `/usr/bin/tar` und `xz`. Nur nach erfolgreicher Prüfung werden Daten entpackt und atomar unter `<Paperkite-Root>/.local/t3/document-renderer-packages/<SHA-256>` abgelegt. Das Verzeichnis zusammen mit den Vorlagen sichern. Nur ausgewählte Pakete werden schreibgeschützt eingehängt. Der Renderer bleibt offline.
+
+Ein bestätigtes `build.sh` (UTF-8, maximal 16.384 Zeichen) läuft unter `/bin/sh` im Ordner der gewählten Hauptdatei. Das Abbild bestimmt die verfügbaren Programme. Zusätzlich zu Bubblewrap muss `/usr/bin/systemd-run --user --scope --expand-environment=no` mit dem Benutzermanager unter `/run/user/<UID>` funktionieren. Der Scope begrenzt den gesamten Prozessbaum auf 32 Tasks, 512 MiB, eine CPU und 22 Sekunden. Fehlt diese Isolation, scheitert die Skriptausführung. Eine zweite, frische Umgebung verarbeitet ausschließlich das resultierende PDF mit Poppler.
 
 ## Importentwürfe und Freigabe
 
@@ -62,6 +70,8 @@ Die Schemaerweiterung 114 legt neue Tabellen an. Bereits gespeicherte Vorlagen u
 Eine Änderung macht die bisherige Prüfung ungültig. Beim ersten Import prüft der Server die Entwurfs- und Profilrevision und übernimmt Original, Vorlage und Profil in einer Transaktion. `paperkite_template_checks` sichert unter der Vorlagen-ID die gewählte Hauptdatei, die geprüfte Revision, die eingesetzten Feldwerte ohne Hintergrundnotizen und die PDF. Bei der Speicherplanung und Sicherung die Originale und Prüf-PDFs jeder Version berücksichtigen.
 
 Die Schemaerweiterung 115 ergänzt die Bezugsversion eines Entwurfs und die Zuordnung freigegebener Versionen. Bestehende Vorlagen gelten ohne Umschreiben als Version 1. Jede weitere Freigabe erhält eine eigene ID und eine fortlaufende Nummer innerhalb der Vorlagenreihe. Auch bei einer Überarbeitung einer älteren Version dient die ausdrücklich gewählte Fassung als Vergleichsgrundlage. Freigaben ändern weder Profil noch Bewerbungsdaten.
+
+Schemaerweiterung 119 ergänzt je eine optionale Spalte `build` am Entwurf und an der Vorlagenprüfung. Bestehende Datensätze bleiben unverändert und behalten bei DOCX die bisherige Einteilung der Textstellen. Neue Importe berücksichtigen Zeilenumbrüche und Tabulatoren. Die Prüfung hinterlegt Compiler, gemeldete Programmversionen und ausgewählte Paketgruppen. Abweichende Versionen der geprüften Programme blockieren eine erneute PDF-Erstellung aus der betreffenden Version. Das ist keine Archivierung des vollständigen Betriebssystemabbilds. Bei einem Rendererwechsel das bisherige Abbild für frühere Fassungen aufbewahren.
 
 Der Webclient vergleicht die Prüf-PDFs seitenweise bei 144 dpi. Eine einzige Pixelabweichung markiert den betroffenen Bereich von 16 × 16 Pixeln. Auch Kantenglättung kann Markierungen erzeugen. Das ist eine Sichtprüfung mit Hervorhebungen, keine inhaltliche Bewertung. Der Vergleich unterstützt bis zu 100 Seiten pro PDF, maximal 8 Megapixel und 8192 Pixel Kantenlänge pro Seite sowie insgesamt 64 MiB PNG-Daten. Bei einem Abbruch bleibt die Freigabe in der Oberfläche gesperrt.
 

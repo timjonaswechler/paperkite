@@ -2,6 +2,7 @@ import {
   Fields,
   ProfileFields,
   ImportDraft,
+  DocumentBuild,
   type ImportSummary,
   Mappings,
   type DocumentKind,
@@ -82,9 +83,28 @@ export const createTemplateVersions = Effect.gen(function* () {
   )`;
 });
 
+// NULL retains the original reader and renderer defaults for existing versions.
+export const addDocumentBuilds = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`ALTER TABLE paperkite_imports ADD COLUMN build TEXT`;
+  yield* sql`ALTER TABLE paperkite_template_checks ADD COLUMN build TEXT`;
+});
+const buildJson = Schema.fromJsonString(DocumentBuild);
+const encodeBuild = Schema.encodeEffect(buildJson);
+const decodeBuild = (value: string | null) =>
+  value === null
+    ? Effect.succeed<{ build?: DocumentBuild }>({})
+    : Schema.decodeEffect(buildJson)(value).pipe(Effect.map((build) => ({ build })));
+
 type Ticket = Pick<ImportSummary, "id" | "revision">;
 type Pending = Ticket &
-  Original & { kind: DocumentKind; main: string | null; draft: ImportDraft; baseId: string | null };
+  Original & {
+    build?: DocumentBuild;
+    kind: DocumentKind;
+    main: string | null;
+    draft: ImportDraft;
+    baseId: string | null;
+  };
 const decodeDraft = Schema.decodeEffect(Schema.fromJsonString(ImportDraft));
 const encodeDraft = Schema.encodeEffect(Schema.fromJsonString(ImportDraft));
 const decodeFields = Schema.decodeEffect(Schema.fromJsonString(Fields));
@@ -148,8 +168,8 @@ export const makeStore = Effect.gen(function* () {
   const details = Effect.fn("Documents.details")(function* (id: string) {
     const [item] = yield* sql<Template>`${summaries} WHERE t.id=${id}`;
     if (!item) return yield* conflict;
-    const [check] = yield* sql<{ proof: string; main: string | null }>`
-      SELECT proof,main FROM paperkite_template_checks WHERE templateId=${id}`;
+    const [check] = yield* sql<{ proof: string; main: string | null; build: string | null }>`
+      SELECT proof,main,build FROM paperkite_template_checks WHERE templateId=${id}`;
     const [changed] = item.baseId
       ? yield* sql`SELECT 1 FROM paperkite_originals a, paperkite_originals b
       WHERE a.id=${id} AND b.id=${item.baseId} AND (a.format<>b.format OR a.data<>b.data)`
@@ -159,16 +179,19 @@ export const makeStore = Effect.gen(function* () {
       mappings: (yield* template(id)).mappings,
       fields: yield* examples(id),
       main: check?.main ?? null,
+      ...(yield* decodeBuild(check?.build ?? null)),
       proof: check?.proof ?? null,
       sourceChanged: !!changed,
     };
   });
   const original = Effect.fn("Documents.original")(function* (id: string) {
     const [row] = yield* sql<
-      Original & { main: string | null }
-    >`SELECT o.format,o.data,c.main FROM paperkite_originals o
+      Original & { main: string | null; build: string | null }
+    >`SELECT o.format,o.data,c.main,c.build FROM paperkite_originals o
       LEFT JOIN paperkite_template_checks c ON c.templateId=o.id WHERE o.id=${id}`;
-    return row ?? (yield* conflict);
+    if (!row) return yield* conflict;
+    const { build, ...source } = row;
+    return { ...source, ...(yield* decodeBuild(build)) };
   });
   const saveProfile = Effect.fn("Documents.saveProfile")(function* (profile: Library["profile"]) {
     if (!validProfile(profile.fields)) return yield* Effect.fail("invalid" as const);
@@ -184,15 +207,24 @@ export const makeStore = Effect.gen(function* () {
     FROM paperkite_imports WHERE kind=${kind} ORDER BY rowid DESC`;
   const pending = Effect.fn("Documents.pending")(function* (id: string) {
     const [row] = yield* sql<
-      Omit<Pending, "draft"> & { draft: string; proof: string | null }
+      Omit<Pending, "draft" | "build"> & {
+        build: string | null;
+        draft: string;
+        proof: string | null;
+      }
     >`SELECT * FROM paperkite_imports JOIN paperkite_import_files USING(id)
       LEFT JOIN paperkite_revision_drafts USING(id) WHERE id=${id}`;
     if (!row) return yield* conflict;
-    return { ...row, draft: yield* decodeDraft(row.draft) };
+    const { build, ...entry } = row;
+    return { ...entry, ...(yield* decodeBuild(build)), draft: yield* decodeDraft(row.draft) };
   });
   const putImport = Effect.fn("Documents.putImport")(function* (entry: Pending) {
     const { id, revision, format, data, baseId, ...source } = entry;
-    const values = { ...source, draft: yield* encodeDraft(entry.draft) };
+    const values = {
+      ...source,
+      build: entry.build ? yield* encodeBuild(entry.build) : null,
+      draft: yield* encodeDraft(entry.draft),
+    };
     const changed =
       revision === 0
         ? yield* sql`INSERT INTO paperkite_imports ${sql.insert({ id, ...values, revision: 1 })} ON CONFLICT(id) DO NOTHING RETURNING id`
@@ -205,10 +237,15 @@ export const makeStore = Effect.gen(function* () {
   });
   const changeImport = Effect.fn("Documents.changeImport")(function* (
     { id, revision }: Ticket,
-    change: { draft: ImportDraft } | { proof: string },
+    change: { draft: ImportDraft } | { proof: string; build?: DocumentBuild },
   ) {
     const values =
-      "draft" in change ? { draft: yield* encodeDraft(change.draft), proof: null } : change;
+      "draft" in change
+        ? { draft: yield* encodeDraft(change.draft), proof: null }
+        : {
+            proof: change.proof,
+            ...(change.build ? { build: yield* encodeBuild(change.build) } : {}),
+          };
     const changed =
       yield* sql`UPDATE paperkite_imports SET ${sql.update(values)},revision=revision+1 WHERE id=${id} AND revision=${revision} RETURNING id`;
     if (!changed.length) return yield* conflict;
@@ -245,7 +282,7 @@ export const makeStore = Effect.gen(function* () {
       yield* sql`INSERT INTO paperkite_originals ${sql.insert({ id, format, data })} ON CONFLICT(id) DO NOTHING RETURNING id`;
     if (!inserted.length) return yield* conflict;
     yield* sql`INSERT INTO paperkite_templates ${sql.insert({ id, kind, name, mappings: yield* encodeMappings(mappings) })}`;
-    yield* sql`INSERT INTO paperkite_template_checks ${sql.insert({ templateId: id, main, revision, fields: yield* encodeFields(fields), proof })}`;
+    yield* sql`INSERT INTO paperkite_template_checks ${sql.insert({ templateId: id, main, build: entry.build ? yield* encodeBuild(entry.build) : null, revision, fields: yield* encodeFields(fields), proof })}`;
     let version = 1;
     if (baseId) {
       const [base] = yield* sql<{

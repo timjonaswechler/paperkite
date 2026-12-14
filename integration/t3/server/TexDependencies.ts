@@ -23,6 +23,7 @@ export function dependencies(
   main: string,
   sources: ReadonlyMap<string, string>,
   files: ReadonlySet<string>,
+  styles: Set<string>,
 ) {
   const seen = new Set<string>();
   const missing = new Set<string>();
@@ -33,6 +34,8 @@ export function dependencies(
     seen.add(path);
     const text = sources.get(path);
     if (text === undefined) {
+      // Supplied by TeX Live. A project copy, if present, still takes precedence.
+      if (path === "glyphtounicode.tex") return;
       missing.add(path);
       return;
     }
@@ -61,6 +64,7 @@ export function dependencies(
           if (!item.trim() || /[\\#]/.test(item)) continue;
           const file = projectPath(item) + (command === "documentclass" ? ".cls" : ".sty");
           if (sources.has(file) || file.includes("/")) visit(file);
+          else if (file.endsWith(".sty")) styles.add(file);
         }
       }
       if (missing.size + images.size > 512) throw new Error("Too many dependencies");

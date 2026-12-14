@@ -7,13 +7,19 @@ import { texProject } from "./TexProject.ts";
 import JSZip from "jszip";
 import { SaxesParser } from "saxes";
 import * as Yauzl from "yauzl";
-import { isOdtPart, odtMime, odtParagraphs, odtWhitespace } from "./OpenDocument.ts";
+import {
+  emptyAccelerator,
+  isOdtPart,
+  odtMime,
+  odtParagraphs,
+  odtWhitespace,
+} from "./OpenDocument.ts";
 
 type Span = { start: number; end: number; text: string };
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 const wordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-function wordParagraphs(xml: string, fonts: Set<string>) {
+function wordParagraphs(xml: string, fonts: Set<string>, legacy: boolean) {
   const parser = new SaxesParser({ xmlns: true });
   const paragraphs: Span[][] = [];
   let paragraph: Span[] | undefined;
@@ -34,6 +40,10 @@ function wordParagraphs(xml: string, fonts: Set<string>) {
           fonts.add(attr.value);
     if (tag.local === "p") {
       if (paragraph) throw new Error("Nested Word paragraph");
+      paragraph = [];
+    }
+    if (!legacy && !deleted && paragraph?.length && ["br", "cr", "tab"].includes(tag.local)) {
+      paragraphs.push(paragraph);
       paragraph = [];
     }
     if (tag.local === "t" && !tag.isSelfClosing && paragraph && !deleted)
@@ -101,7 +111,7 @@ function replaceRuns(runs: Span[], edits: Edit[], odt: boolean, draw: () => stri
   return changes;
 }
 
-async function office(bytes: Buffer, format: "docx" | "odt") {
+async function office(bytes: Buffer, format: "docx" | "odt", partial: boolean, legacy: boolean) {
   const odt = format === "odt";
   const zip = await Yauzl.fromBufferPromise(bytes, {
     lazyEntries: true,
@@ -141,6 +151,11 @@ async function office(bytes: Buffer, format: "docx" | "odt") {
       const buffers: Buffer[] = [];
       for await (const chunk of stream) buffers.push(chunk);
       const data = Buffer.concat(buffers);
+      if (odt && name === emptyAccelerator) {
+        if (data.length) throw new Error("Unsupported Writer shortcuts");
+        files.file(name, data, { createFolders: false });
+        continue;
+      }
       if (odt && name === "mimetype") {
         documentType = data.equals(Buffer.from(odtMime));
         continue;
@@ -161,7 +176,9 @@ async function office(bytes: Buffer, format: "docx" | "odt") {
           wordImages(xml, images);
         if (odt || /^word\/(?:document|header\d+|footer\d+)\.xml$/.test(name)) {
           const start = paragraphs.length;
-          const parsed = odt ? odtParagraphs(name, xml, images, fonts) : wordParagraphs(xml, fonts);
+          const parsed = odt
+            ? odtParagraphs(name, xml, images, fonts)
+            : wordParagraphs(xml, fonts, legacy);
           for (const paragraph of parsed) paragraphs.push(paragraph);
           if (parsed.length) stories.push({ name, xml, start, end: paragraphs.length });
         }
@@ -179,7 +196,7 @@ async function office(bytes: Buffer, format: "docx" | "odt") {
     throw new Error("Invalid office document");
   const segments = paragraphs.map((p) => p.map((run) => run.text).join(""));
   const missing = [...images].filter((path) => !files.file(path));
-  if (missing.length)
+  if (missing.length && !partial)
     throw new ProjectQuestion({
       main: null,
       files: [],
@@ -188,6 +205,7 @@ async function office(bytes: Buffer, format: "docx" | "odt") {
     });
   return {
     segments,
+    missing: missing.slice(0, 64).map((path) => path.slice(0, 480)),
     fonts: [...fonts].filter((name) => name.trim() && name.length <= 120).slice(0, 64),
     render: async (edits: Map<number, Edit[]>, image?: Signature) => {
       const output = new JSZip();
@@ -214,21 +232,32 @@ async function office(bytes: Buffer, format: "docx" | "odt") {
   };
 }
 
-export async function readSource(original: Original, selected?: string | null) {
+export async function readSource(
+  original: Original,
+  selected?: string | null,
+  { partial = false, legacy = false, script = false } = {},
+) {
   const bytes = Buffer.from(original.data, "base64");
   if (bytes.length > 5242880 || bytes.toString("base64") !== original.data)
     throw new Error("Invalid input");
+  let missing: string[] = [];
+  const styles = new Set<string>();
   if (original.format === "tex" && selected !== undefined) {
     if (bytes.length > 300000) throw new Error("TeX size");
-    const missing = dependencies(
+    missing = dependencies(
       "input.tex",
       new Map([["input.tex", utf8.decode(bytes)]]),
       new Set(),
+      styles,
     );
-    if (missing.length) throw new ProjectQuestion({ main: null, roots: [], files: [], missing });
+    if (missing.length && !partial)
+      throw new ProjectQuestion({ main: null, roots: [], files: [], missing });
   }
   const source: {
     main?: string;
+    missing?: string[];
+    xetex?: boolean;
+    script?: string | undefined;
     roots?: string[];
     files?: string[];
     fonts?: string[];
@@ -237,13 +266,13 @@ export async function readSource(original: Original, selected?: string | null) {
     render: (edits: Map<number, Edit[]>, image?: Signature) => Promise<Uint8Array>;
   } =
     original.format === "zip"
-      ? await texProject(bytes, selected)
+      ? await texProject(bytes, selected, { partial, script, styles })
       : original.format === "tex"
         ? tex(bytes)
-        : await office(bytes, original.format);
+        : await office(bytes, original.format, partial, legacy);
   const segments = source.segments;
   if (
-    !segments.length ||
+    (!segments.length && !(partial && (source.missing?.length || missing.length))) ||
     segments.length > 500 ||
     segments.some((s) => s.length > 8000) ||
     segments.join("").length > 80000
@@ -252,6 +281,10 @@ export async function readSource(original: Original, selected?: string | null) {
   return {
     segments,
     main: source.main ?? null,
+    missing: source.missing ?? missing,
+    styles,
+    xetex: source.xetex ?? false,
+    script: source.script,
     roots: source.roots ?? [],
     files: source.files ?? [],
     fonts: source.fonts ?? [],

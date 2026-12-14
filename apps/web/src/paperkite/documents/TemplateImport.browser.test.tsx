@@ -256,3 +256,73 @@ it("compares all pages of a resumed revision, locates a half-point change and re
     comparedWith: baseId,
   });
 });
+it("requires a user action for each package download and for build.sh, then retries the preview", async () => {
+  const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  let session: ImportSession = {
+    type: "session",
+    id,
+    revision: 1,
+    baseId: null,
+    format: "zip",
+    main: "main.tex",
+    roots: ["main.tex"],
+    files: ["main.tex", "build.sh"],
+    missing: [],
+    unavailableFonts: [],
+    proof: null,
+    segments: ["Alex"],
+    script: 'pdflatex "$1"',
+    build: { engine: "pdflatex", release: "2025", packages: [] },
+    profile: { revision: 0, fields: [] },
+    draft: { name: "Example", mappings: [], reviewing: false, profile: null },
+  };
+  using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
+    if (request.action === "imports") return { type: "imports", templates: [], items: [] };
+    if (request.action === "beginImport") return session;
+    if (request.action === "previewImport")
+      return {
+        type: "question",
+        roots: [],
+        missing: session.revision === 1 ? ["tcrm1000"] : ["private.cls"],
+      };
+    if (request.action === "installTex" || request.action === "enableScript") {
+      session = {
+        ...session,
+        revision: session.revision + 1,
+        build: {
+          release: "2025",
+          engine: request.action === "enableScript" ? "script" : "pdflatex",
+          packages: ["cm-super"],
+        },
+      };
+      return session;
+    }
+    return { type: "error", reason: "invalid" };
+  });
+  await using _screen = await render(<TemplateImport kind="cv" />);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  drop(button("Import CV").element(), "Example.zip");
+  await expect.element(page.getByText("cm-super (64.6 MB)")).toBeVisible();
+  expect(
+    network.mock.calls.some(([r]) => r.action === "installTex" || r.action === "enableScript"),
+  ).toBe(false);
+  await button("Download and retry").click();
+  await expect.element(page.getByText("private.cls")).toBeVisible();
+  await expect.element(button("Download and retry")).not.toBeInTheDocument();
+  await page.getByText("PDF settings", { exact: false }).click();
+  await expect.element(page.getByText('pdflatex "$1"')).toBeVisible();
+  await button("Allow build.sh for this version and retry").click();
+  await expect
+    .poll(() =>
+      network.mock.calls
+        .map(([r]) => r)
+        .filter((r) => ["previewImport", "installTex", "enableScript"].includes(r.action)),
+    )
+    .toEqual([
+      { action: "previewImport", id, revision: 1 },
+      { action: "installTex", id, revision: 1, packages: ["cm-super"], confirmed: true },
+      { action: "previewImport", id, revision: 2 },
+      { action: "enableScript", id, revision: 2, confirmed: true },
+      { action: "previewImport", id, revision: 3 },
+    ]);
+});

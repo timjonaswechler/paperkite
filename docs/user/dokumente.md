@@ -21,7 +21,7 @@ Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die
 
 ## Eine Vorlage überarbeiten und vergleichen
 
-Öffne **Lebenslauf-Versionen** oder **Anschreiben-Versionen** in der Bewerbung oder unter **Einstellungen → Mein Profil → Dokumentvorlagen**. Wähle die gewünschte Version aus. Dort findest du ihre Feldzuordnungen und die Prüf-PDF. **Original herunterladen** liefert die unveränderte hochgeladene Datei, bei einem LaTeX-Projekt das ganze ZIP.
+Öffne **Lebenslauf-Versionen** oder **Anschreiben-Versionen** in der Bewerbung oder unter **Einstellungen → Mein Profil → Dokumentvorlagen**. Wähle die gewünschte Version aus. Dort findest du ihre Feldzuordnungen, die Prüf-PDF und bei neu geprüften Versionen die verwendete PDF-Software. Hat sich deren Version geändert, prüfe die Vorlage als neue Version. **Original herunterladen** liefert die unveränderte hochgeladene Datei, bei einem LaTeX-Projekt das ganze ZIP.
 
 1. Wähle **Neue Version erstellen**. Du kannst direkt die Feldzuordnungen bearbeiten. Für ein geändertes Layout wähle **Überarbeitete Datei hochladen** und prüfe die Zuordnungen neu. Die bisherigen Versionen bleiben erhalten.
 2. Wähle **PDF prüfen**. Gemeinsame Felder verwenden dieselben Beispielwerte wie bei der gewählten Ausgangsversion. Für neue Felder gilt der Text in der Datei. Bei älteren Vorlagen ohne archivierte PDF kannst du die Vergleichs-PDF aus den ursprünglichen Feldwerten erstellen.
@@ -78,11 +78,26 @@ Verwende ein unverschlüsseltes Textdokument. Bilder kannst du zum Beispiel als 
 
 Packe die Hauptdatei, die benötigten Quelldateien und die Bilder zusammen in eine ZIP-Datei. Behalte die Ordnerstruktur und die relativen Pfade bei. Lege die Hauptdatei direkt ins Archiv oder in einen gemeinsamen Projektordner. Wenn mehrere Hauptdokumente darin liegen, wähle die **LaTeX-Hauptdatei**. Das gilt auch, wenn es eine `main.tex` gibt. Die relativen Pfade beginnen im Ordner der gewählten Datei. Unter **Dateien** siehst du die erkannten Projektdateien. Verwende UTF-8 und halte jede Textdatei unter 300 kB.
 
-Fehlen Quellen oder Bilder, ergänze sie im Projekt und wähle **Korrigierte Datei hochladen**. Ein Wechsel der Datei oder der Hauptdatei setzt die Feldzuordnung und das bearbeitete Profil im Entwurf zurück. Das gespeicherte Profil bleibt erhalten. Bei einem fehlenden Paket oder einer fehlenden Schrift kann eine Ergänzung im isolierten Renderer nötig sein.
+Fehlen Quellen oder Bilder, kannst du die verfügbaren Textstellen bereits zuordnen und den Entwurf speichern. Ergänze die Dateien im Projekt und wähle **Korrigierte Datei hochladen**. Paperkite übernimmt die Zuordnungen und deinen Profilentwurf, wenn jede zugeordnete Textstelle weiterhin eindeutig ist. Andernfalls oder beim Wechsel der Hauptdatei beginnt die Zuordnung von vorn. Dein gespeichertes Profil bleibt erhalten. Die Freigabe erfordert immer eine erfolgreiche PDF-Prüfung.
+
+Unter **PDF-Einstellungen** kannst du zwischen pdfLaTeX und XeLaTeX wechseln. Bei `fontspec` wählt Paperkite XeLaTeX vor. Eigene TTF- oder OTF-Schriften kannst du im ZIP mitgeben, wenn deine Lizenz das erlaubt. Die Schriften stehen nur für dieses Projekt zur Verfügung.
+
+Bei bekannten fehlenden TeX-Paketen zeigt Paperkite Namen, Quelle und Downloadgröße. Wähle **Herunterladen und erneut versuchen**, um die angezeigten Pakete für diese Vorlage zu aktivieren. Der Server holt ausschließlich die freigegebenen Pakete. Inhalte deines Dokuments bleiben auf dem Server. Eigene Klassen und projektspezifische Dateien gehören weiterhin ins ZIP.
+
+Für eine besondere Reihenfolge der Arbeitsschritte kannst du `build.sh` neben die Hauptdatei legen. Lies das Skript unter **PDF-Einstellungen** durch. Mit **build.sh für diese Version erlauben und erneut versuchen** gestattest du die Ausführung für jede PDF dieser Version, auch mit später eingetragenen Bewerbungsdaten. Freigabe nur für vertrauenswürdige Skripte. Das Skript läuft offline in einer isolierten Umgebung. Beim Austausch der Datei, einem Wechsel der Hauptdatei oder einer neuen Version ist die Erlaubnis erneut nötig. Die Wahl eines Standardcompilers schaltet das Skript im Entwurf wieder aus.
+
+Das Skript erhält den Namen der Hauptdatei als `$1`. Es muss eine gleichnamige PDF oder `paperkite-main.pdf` erzeugen. Ein Beispiel für zwei Durchläufe mit einer erzeugten Datei `zusatz.tex` ist
+
+```sh
+set -eu
+printf '%s\n' 'Weitere Angaben' > zusatz.tex
+pdflatex -no-shell-escape -halt-on-error -interaction=batchmode "$1"
+pdflatex -no-shell-escape -halt-on-error -interaction=batchmode "$1"
+```
 
 **Das komplette Originalarchiv liegt bereits ab dem Import auf dem Server.** Entferne vorher private Dateien, alte Fassungen und nicht benötigte Profile. Paperkite erkennt Text aus der Hauptdatei und aus direkt angegebenen `\input{…}`- und `\include{…}`-Dateien. Dateien mit eigenen Build-Skripten, dynamischen Dateinamen oder zusätzlichen Programmen können in der Vorschau abweichen oder scheitern.
 
-Für Lebensläufe im LaTeX-Format mit den Profiltabellen `profile/personal.lua`, `profile/education.lua` und `profiles/general.lua` unterstützt Paperkite das allgemeine Profil mit der zugehörigen Kopfzeile und den Abschnittsbefehlen. Es liest die Tabellen lokal als Daten. Lua- und Shell-Skripte werden nicht ausgeführt. Andere Profilvarianten sind nicht auswählbar.
+Für Lebensläufe im LaTeX-Format mit den Profiltabellen `profile/personal.lua`, `profile/education.lua` und `profiles/general.lua` unterstützt Paperkite das allgemeine Profil mit der zugehörigen Kopfzeile und den Abschnittsbefehlen. Es liest die Tabellen lokal als Daten. Beim Einlesen wird kein Lua-Code ausgeführt. Andere Profilvarianten sind nicht auswählbar.
 
 Prüfe bei diesem Format **Vorname** und **Nachname** getrennt. Bei beruflichen Stationen stehen Zeitraum, Position und Arbeitgeber jeweils auf einer eigenen Zeile. Jede weitere Zeile ist ein Stichpunkt. Bei der Ausbildung ist die Reihenfolge Zeitraum, Abschluss, Zusatz, Note und Einrichtung. Behalte Leerzeilen für fehlende Angaben bei. Unter **Kenntnisse** steht die Gruppe vor dem Doppelpunkt. Geburtstag, Geburtsort und Engagement sind eigene Freitextfelder der Bewerbung.
 
