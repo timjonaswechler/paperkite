@@ -1,3 +1,4 @@
+import { useDiscardGuard } from "./useDiscardGuard";
 import type {
   DocumentKind,
   DocumentRequest,
@@ -75,6 +76,7 @@ export function TemplateCatalog({
   const [order, sort] = useState<"recent" | "name" | "selected">("recent");
   const [drafts, onlyDrafts] = useState(false);
   const [action, show] = useState<Action | null>(null);
+  const { guard, confirmation } = useDiscardGuard();
   const [name, rename] = useState("");
   const { busy, run, error, setError } = useDocumentActions();
   const title = kind === "cv" ? gt("CV") : gt("Cover letter");
@@ -115,6 +117,7 @@ export function TemplateCatalog({
     show(null);
     setError("");
   };
+  const requestClose = () => guard(action?.type === "rename" && name !== action.item.name, close);
   const alert = error && (
     <p role="alert" className="text-sm text-destructive">
       {error}
@@ -298,7 +301,7 @@ export function TemplateCatalog({
         <Dialog
           open
           onOpenChange={(open) => {
-            if (!open && !busy) close();
+            if (!open && !busy) requestClose();
           }}
         >
           <DialogPopup className={action.type === "preview" ? "max-w-4xl" : ""}>
@@ -374,7 +377,7 @@ export function TemplateCatalog({
               {alert}
             </DialogPanel>
             <DialogFooter>
-              <Button variant="outline" disabled={busy} onClick={close}>
+              <Button variant="outline" disabled={busy} onClick={requestClose}>
                 {action.type === "delete" || action.type === "rename" ? gt("Cancel") : gt("Close")}
               </Button>
               {action.type === "preview" && action.item.id !== selected && (
@@ -421,6 +424,7 @@ export function TemplateCatalog({
                 </Button>
               )}
             </DialogFooter>
+            {confirmation}
           </DialogPopup>
         </Dialog>
       )}

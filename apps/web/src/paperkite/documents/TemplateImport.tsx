@@ -1,3 +1,4 @@
+import { useDiscardGuard } from "./useDiscardGuard";
 import type {
   DocumentKind,
   DocumentRequest,
@@ -242,6 +243,8 @@ function TemplateEditor({
   reading,
   readError,
   lock,
+  setFailed,
+  guard,
 }: {
   kind: DocumentKind;
   data: ImportSession;
@@ -252,6 +255,8 @@ function TemplateEditor({
   reading: boolean;
   readError: string;
   lock: (blocked: boolean) => void;
+  setFailed: (value: boolean) => void;
+  guard: ReturnType<typeof useDiscardGuard>["guard"];
 }) {
   const gt = useGT();
   const { run, busy, error, setError } = useDocumentActions();
@@ -263,6 +268,7 @@ function TemplateEditor({
   const [writer] = useState(() =>
     draftWriter(data, (value) => {
       setStatus(value);
+      setFailed(value === "failed");
       lock(value === "saving");
     }),
   );
@@ -616,7 +622,12 @@ function TemplateEditor({
         {(error || readError || status === "failed") && (
           <div role="alert" className="w-full text-sm text-destructive">
             {error || readError || gt("Could not read or save the document. Please try again.")}
-            <Button variant="ghost" size="sm" disabled={blocked} onClick={reload}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={blocked}
+              onClick={() => guard(status === "failed", reload)}
+            >
               {gt("Reload")}
             </Button>
             {status === "failed" && (
@@ -728,9 +739,12 @@ export function TemplateImport({
   const [saved, setSaved] = useState("");
   const { busy, run, error, setError } = useDocumentActions();
   const [reading, setReading] = useState(false);
+  const { guard, confirmation } = useDiscardGuard();
+  const [failed, setFailed] = useState(false);
   const [locked, lock] = useState(false);
   const show = (session: ImportSession) => {
     setError("");
+    setFailed(false);
     setData(session);
     setMount((n) => n + 1);
   };
@@ -789,6 +803,7 @@ export function TemplateImport({
     else refreshList({ kind });
   };
   const close = () => {
+    setFailed(false);
     setData(null);
     select(null);
     setError("");
@@ -900,7 +915,7 @@ export function TemplateImport({
       <Dialog
         open={data !== null || selected !== null}
         onOpenChange={(open) => {
-          if (!open && !locked && !reading && !busy) close();
+          if (!open && !locked && !reading && !busy) guard(failed, close);
         }}
       >
         <DialogPopup className="max-w-6xl" bottomStickOnMobile={false}>
@@ -929,6 +944,8 @@ export function TemplateImport({
               data={data}
               onSession={show}
               lock={lock}
+              setFailed={setFailed}
+              guard={guard}
               read={read}
               reading={reading}
               readError={error}
@@ -940,6 +957,7 @@ export function TemplateImport({
               }}
             />
           )}
+          {confirmation}
         </DialogPopup>
       </Dialog>
     </>

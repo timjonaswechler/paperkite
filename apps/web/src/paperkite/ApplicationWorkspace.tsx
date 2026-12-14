@@ -1,3 +1,4 @@
+import { useDiscardGuard } from "./documents/useDiscardGuard";
 import {
   NewApplicationTemplates,
   useApplicationTemplates,
@@ -72,9 +73,9 @@ function save(record: ApplicationSave) {
   );
 }
 
-function blank(): ApplicationInput {
+function blank(id: string = randomUUID()): ApplicationInput {
   return {
-    id: randomUUID(),
+    id,
     revision: 0,
     company: "",
     position: "",
@@ -100,6 +101,9 @@ export function ApplicationWorkspace({
   const [selection, setSelection] = useState(() =>
     getLocalStorageItem(selectionKey, Schema.String),
   );
+  const dirtyRef = useRef<boolean | null>(null);
+  const { guard, confirmation } = useDiscardGuard();
+  const editingGuard = useDiscardGuard();
   const postingUrlInput = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<ApplicationInput | null>(null);
   const templates = useApplicationTemplates(editing?.revision === 0 ? editing.id : null);
@@ -284,6 +288,12 @@ export function ApplicationWorkspace({
     setBusy(false);
   }
   function addApplication() {
+    guard(!!dirtyRef.current, () => {
+      if (dirtyRef.current) setArea("overview");
+      startApplication();
+    });
+  }
+  function startApplication() {
     setError("");
     setStep("position");
     setPostingUrl("");
@@ -294,10 +304,19 @@ export function ApplicationWorkspace({
   }
   function cancelEditing() {
     if (busy) return;
-    importRequest?.abort();
-    setImportRequest(null);
-    setEditing(null);
-    setError("");
+    if (!editing) return;
+    const original = editing.revision === 0 ? blank(editing.id) : active;
+    const changed =
+      (editing.revision === 0 && !!postingUrl) ||
+      (Object.keys(editing) as (keyof ApplicationInput)[]).some(
+        (key) => editing[key] !== original?.[key],
+      );
+    editingGuard.guard(changed, () => {
+      importRequest?.abort();
+      setImportRequest(null);
+      setEditing(null);
+      setError("");
+    });
   }
   const scope = active?.id === scopeId ? scopeId : null;
   const navigation = records && (
@@ -308,9 +327,11 @@ export function ApplicationWorkspace({
         scope={scope}
         onAdd={addApplication}
         onScope={(id) => {
-          setScopeId(id);
-          if (id && id !== active?.id) select(id);
-          if (id && isMobile) setOpenMobile(false);
+          guard(!!dirtyRef.current && !!id && id !== active?.id, () => {
+            setScopeId(id);
+            if (id && id !== active?.id) select(id);
+            if (id && isMobile) setOpenMobile(false);
+          });
         }}
       />
       <ApplicationSidebar>
@@ -322,7 +343,7 @@ export function ApplicationWorkspace({
             disabled={busy || !!editing}
             onSelect={(id) => {
               if (isMobile) setOpenMobile(false);
-              if (active?.id !== id || target) select(id);
+              if (active?.id !== id || target) guard(!!dirtyRef.current, () => select(id));
             }}
             onChange={({ workspaceRoot: _, ...input }, status) => {
               void submit({ ...input, status });
@@ -573,6 +594,7 @@ export function ApplicationWorkspace({
         className="max-w-xl overflow-hidden"
       >
         {creating ? form : null}
+        {creating && editingGuard.confirmation}
       </DialogPopup>
     </Dialog>
   );
@@ -618,14 +640,19 @@ export function ApplicationWorkspace({
             applicationId={active.id}
             key={active.id}
             selected={area}
-            setSelected={setArea}
+            dirtyRef={dirtyRef}
+            setSelected={(next) => {
+              if (next !== area) guard(!!dirtyRef.current, () => setArea(next));
+            }}
             controls={
               mounted ? (
                 <span className="w-8 shrink-0" />
               ) : (
                 <ApplicationPanelControls
                   available={ready && !busy}
-                  open={(request) => void openPanel(active, request)}
+                  open={(request) =>
+                    guard(!!dirtyRef.current, () => void openPanel(active, request))
+                  }
                 />
               )
             }
@@ -693,6 +720,8 @@ export function ApplicationWorkspace({
       inert={background}
     >
       {navigation}
+      {confirmation}
+      {!creating && editingGuard.confirmation}
       {createDialog}
       {mounted && target ? (
         <ApplicationPanel

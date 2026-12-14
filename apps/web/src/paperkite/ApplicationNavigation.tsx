@@ -2,7 +2,7 @@ import { ApplicationAttachments } from "./documents/Attachments";
 import { ApplicationDocuments } from "./documents/ApplicationDocuments";
 import { useGT } from "gt-react";
 import { FolderDown, LayoutDashboard, Mail, Paperclip, UserRound } from "lucide-react";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode, type Ref } from "react";
 import { Spinner } from "../components/ui/spinner";
 import { ProjectMonogram } from "../components/ProjectMonogram";
 import {
@@ -20,6 +20,7 @@ import { deriveProjectIdentity } from "../projectIdentity";
 const ApplicationPackage = lazy(() => import("./documents/ApplicationPackage"));
 
 export function ApplicationNavigation({
+  dirtyRef,
   applicationId,
   controls,
   selected,
@@ -29,6 +30,7 @@ export function ApplicationNavigation({
   children,
   error,
 }: {
+  dirtyRef: Ref<boolean>;
   applicationId: string;
   controls: ReactNode;
   selected: string;
@@ -140,7 +142,11 @@ export function ApplicationNavigation({
           {area.id === "overview" ? (
             children
           ) : area.id === "cv" || area.id === "cover" ? (
-            <ApplicationDocuments applicationId={applicationId} kind={area.id} />
+            <ApplicationDocuments
+              dirtyRef={dirtyRef}
+              applicationId={applicationId}
+              kind={area.id}
+            />
           ) : area.id === "attachments" ? (
             <ApplicationAttachments key={applicationId} applicationId={applicationId} />
           ) : (

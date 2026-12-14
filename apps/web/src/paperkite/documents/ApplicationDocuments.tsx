@@ -1,8 +1,9 @@
+import { useDiscardGuard } from "./useDiscardGuard";
 import type { DocumentKind, Library, Snapshot, Template } from "@paperkite/contracts/documents";
 import { canTailor } from "@paperkite/core/Documents";
 import { useGT } from "gt-react";
 import { FileText, RefreshCw, Bot, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useImperativeHandle, type Ref, useState } from "react";
 import {
   AlertDialog,
   AlertDialogPopup,
@@ -90,7 +91,9 @@ function Preview({
 
 type Target = { applicationId: string; kind: DocumentKind };
 
+type GuardProps = { dirtyRef?: Ref<boolean> | undefined };
 function Editor({
+  dirtyRef,
   initial,
   target,
   reload,
@@ -98,7 +101,7 @@ function Editor({
   initial: Library;
   target: Target;
   reload: () => void;
-}) {
+} & GuardProps) {
   const gt = useGT();
   const [currentSignature, setCurrentSignature] = useState(
     initial.profile.fields.find((f) => f.key === "signature")?.signature,
@@ -117,6 +120,9 @@ function Editor({
   const { busy, run, error } = useDocumentActions();
   const template = templates.find((t) => t.id === draft?.templateId);
   const dirty = draft !== stored;
+  const changed = dirty && draft !== (stored ?? initial.initialDraft ?? null);
+  useImperativeHandle(dirtyRef, () => changed, [changed]);
+  const { guard, confirmation } = useDiscardGuard();
   const signature = draft?.fields.find((f) => f.key === "signature");
   const missingSignature = !!signature && !signature.signature;
   const title = target.kind === "cv" ? gt("CV") : gt("Cover letter");
@@ -234,6 +240,7 @@ function Editor({
   );
   return (
     <section className="space-y-5">
+      {confirmation}
       <AlertDialog
         open={!!pending}
         onOpenChange={(open) => {
@@ -364,7 +371,7 @@ function Editor({
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
-          <Button variant="outline" size="sm" onClick={reload}>
+          <Button variant="outline" size="sm" onClick={() => guard(changed, reload)}>
             {gt("Reload")}
           </Button>
         </div>
@@ -444,7 +451,11 @@ function Editor({
             )}
             <FieldsForm fields={draft.fields} onChange={(fields) => change({ ...draft, fields })} />
             <div className="space-y-2 border-t pt-4">
-              <Button variant="outline" onClick={() => void open(draft.templateId, true)}>
+              <Button
+                size="multiline"
+                variant="outline"
+                onClick={() => guard(changed, () => void open(draft.templateId, true))}
+              >
                 <RefreshCw />
                 {gt("Reset from profile and application")}
               </Button>
@@ -497,10 +508,12 @@ function Editor({
   );
 }
 
-export function ApplicationDocuments(target: Target) {
+export function ApplicationDocuments({ dirtyRef, ...target }: Target & GuardProps) {
   return (
     <DocumentLibrary key={target.applicationId + target.kind} {...target}>
-      {(library, reload) => <Editor initial={library} target={target} reload={reload} />}
+      {(library, reload) => (
+        <Editor dirtyRef={dirtyRef} initial={library} target={target} reload={reload} />
+      )}
     </DocumentLibrary>
   );
 }

@@ -99,7 +99,10 @@ it.each([375, 960])(
       if (r.action === "save") return { type: "saved" };
       return { type: "error", reason: "invalid" };
     });
-    await using _screen = await render(<ApplicationDocuments applicationId="app" kind="cv" />);
+    const dirtyRef = { current: null as boolean | null };
+    await using _screen = await render(
+      <ApplicationDocuments dirtyRef={dirtyRef} applicationId="app" kind="cv" />,
+    );
     const change = async () => {
       await picker("Template").click();
       await page.getByRole("option", { name: /Modern/ }).click();
@@ -113,12 +116,20 @@ it.each([375, 960])(
       .element(picker("Template").getByText("Classic · Version 1", { exact: true }))
       .toBeVisible();
     await expect.element(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(dirtyRef.current).toBe(false);
     await change();
     await page.getByRole("button", { name: "Switch template", exact: true }).click();
     await expect
       .element(picker("Template").getByText("Modern · Version 2", { exact: true }))
       .toBeVisible();
+    expect(dirtyRef.current).toBe(true);
+    await page.getByRole("button", { name: "Reset from profile and application" }).click();
+    await expect.element(page.getByRole("alertdialog", { name: "Unsaved changes" })).toBeVisible();
+    await page.getByRole("button", { name: "Keep editing" }).click();
+    expect(dirtyRef.current).toBe(true);
     await page.getByRole("button", { name: "Save changes" }).click();
+    await expect.element(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(dirtyRef.current).toBe(false);
     expect(network.mock.calls.map(([r]) => r).find((r) => r.action === "save")).toMatchObject({
       document: { templateId: "cv1", revision: 3, fields: fields.slice(0, 2) },
     });
