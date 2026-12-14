@@ -188,3 +188,32 @@ it.each(["save", "discard"])(
     await expect.element(warning).not.toBeInTheDocument();
   },
 );
+
+it("reports an applied signature as saved only after saving the profile", async () => {
+  using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
+    if (body.action === "library")
+      return {
+        type: "library",
+        library: { profile: { revision: 1, fields: [] }, templates: [], document: null },
+      };
+    return { type: "saved" };
+  });
+  await using _screen = await render(<ProfileSettingsPanel />, { router: "/settings/profile" });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Add signature").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add signature" }).click();
+  const canvas = document.createElement("canvas");
+  canvas.getContext("2d")!.fillRect(10, 10, 120, 12);
+  const png = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!)));
+  const upload = document.querySelector<HTMLInputElement>('input[accept="image/png,image/jpeg"]')!;
+  const data = new DataTransfer();
+  data.items.add(new File([png], "test.png", { type: "image/png" }));
+  upload.files = data.files;
+  upload.dispatchEvent(new Event("change", { bubbles: true }));
+  await button("Use signature").click();
+  await button("Apply").click();
+  await expect.element(button("Change")).toBeVisible();
+  await expect.element(page.getByText("Signature saved")).not.toBeInTheDocument();
+  await button("Save profile").click();
+  await expect.element(page.getByText("Signature saved")).toBeVisible();
+});

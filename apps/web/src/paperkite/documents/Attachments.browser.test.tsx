@@ -1,7 +1,7 @@
 import "~/index.css";
 import type { LibraryAttachment, SelectedAttachment } from "@paperkite/contracts/attachments";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { requestAttachment } from "./attachmentApi";
 import { ApplicationAttachments } from "./Attachments";
@@ -165,6 +165,10 @@ it("filters and edits library metadata without reading originals", async () => {
   await name.fill("../bad");
   await expect.element(button("Save changes")).toBeDisabled();
   await name.fill("New reference");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("alertdialog")).toBeVisible();
+  await button("Keep editing").click();
+  await expect.element(name).toHaveValue("New reference");
   await page.getByRole("combobox", { name: "Category" }).click();
   await page.getByRole("option", { name: "Certificates" }).click();
   await button("Save changes").click();

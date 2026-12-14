@@ -314,10 +314,50 @@ it.effect(
         notes: "",
         posting: "",
       } as const;
+      const overrideId = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
+      const override = { ...fresh, id: overrideId };
+      expect(
+        yield* saveApplication({ ...override, templates: { cv: null, cover: template.id } }),
+      ).toBeNull();
+      expect(
+        yield* saveApplication({ ...override, templates: { cv: second, cover: null } }),
+      ).toBeNull();
+      expect(
+        yield* saveApplication({ ...override, templates: { cv: null, cover: null } }),
+      ).toMatchObject({ id: overrideId });
+      const optedOut = yield* service.execute({
+        action: "library",
+        kind: "cv",
+        applicationId: overrideId,
+      });
+      if (optedOut.type !== "library") throw new Error("Missing application without templates");
+      expect(optedOut.library.initialDraft).toBeUndefined();
       yield* saveApplication(fresh);
       expect(yield* service.execute({ ...pin, id: null, previous: template.id })).toEqual({
         type: "saved",
       });
+      const chosenId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+      expect(
+        yield* saveApplication({
+          ...fresh,
+          id: chosenId,
+          templates: { cv: template.id, cover: null },
+        }),
+      ).toMatchObject({ id: chosenId });
+      expect(
+        yield* saveApplication({ ...fresh, id: chosenId, templates: { cv: null, cover: null } }),
+      ).toBeNull();
+      expect(
+        yield* saveApplication({
+          ...fresh,
+          id: chosenId,
+          revision: 1,
+          templates: { cv: null, cover: null },
+        }),
+      ).toBeNull();
+      expect(
+        yield* service.execute({ action: "library", kind: "cv", applicationId: chosenId }),
+      ).toMatchObject({ library: { initialDraft: { templateId: template.id } } });
       yield* saveApplication({ ...fresh, revision: 1, company: "Updated" });
       const pinned = yield* service.execute({
         action: "library",

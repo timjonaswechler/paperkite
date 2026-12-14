@@ -23,6 +23,14 @@ import {
 import { useState } from "react";
 import { useSearchableSetting } from "../../components/settings/settingsSearch";
 import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
+import {
+  AlertDialog,
+  AlertDialogPopup,
+  AlertDialogTitle,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogAction,
+} from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -76,6 +84,12 @@ function EditFile({
   const [category, setCategory] = useState(file.category);
   const name = base.trim() + extension;
   const valid = validName(name);
+  const [discard, setDiscard] = useState(false);
+  const requestClose = () => {
+    if (controller.busy) return;
+    if (name !== file.name || category !== file.category) setDiscard(true);
+    else close();
+  };
   const save = async () => {
     if (
       await controller.mutate({
@@ -92,7 +106,7 @@ function EditFile({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !controller.busy) close();
+        if (!open) requestClose();
       }}
     >
       <DialogPopup>
@@ -147,7 +161,7 @@ function EditFile({
           )}
         </DialogPanel>
         <DialogFooter>
-          <Button variant="outline" disabled={controller.busy} onClick={close}>
+          <Button variant="outline" disabled={controller.busy} onClick={requestClose}>
             {gt("Cancel")}
           </Button>
           <Button
@@ -159,6 +173,21 @@ function EditFile({
             {gt("Save changes")}
           </Button>
         </DialogFooter>
+        <AlertDialog open={discard} onOpenChange={setDiscard}>
+          <AlertDialogPopup>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{gt("Discard changes to this attachment?")}</AlertDialogTitle>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogAction variant="outline" onClick={() => setDiscard(false)}>
+                {gt("Keep editing")}
+              </AlertDialogAction>
+              <Button variant="destructive" onClick={close}>
+                {gt("Discard changes")}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogPopup>
+        </AlertDialog>
       </DialogPopup>
     </Dialog>
   );

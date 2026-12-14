@@ -7,6 +7,7 @@ import * as Documents from "./Documents.ts";
 import {
   Application,
   ApplicationInput,
+  ApplicationSave,
   PostingRequest,
   PostingResult,
   applicationProject,
@@ -50,7 +51,7 @@ const api = HttpApi.make("paperkite").add(
       success: Schema.Array(Application),
     }),
     HttpApiEndpoint.post("saveApplication", "/api/paperkite/applications", {
-      payload: ApplicationInput,
+      payload: ApplicationSave,
       success: Schema.NullOr(Application),
     }),
     HttpApiEndpoint.get("status", "/api/paperkite/runtime", {

@@ -8,6 +8,8 @@ Unter **Einstellungen → Bewerbung → Dokumentvorlagen** gibt es je eine Liste
 
 Mit **Vorschau** siehst du die geprüfte Fassung. Über **Herunterladen** bekommst du die Originaldatei oder die Prüf-PDF. **Auswählen** legt die angezeigte Version als Standard für neue Bewerbungen fest. Paperkite merkt sich die Auswahl beim Anlegen einer Bewerbung. Ein späterer Wechsel ändert auch dann nichts an dieser Bewerbung, wenn du ihren Lebenslauf oder ihr Anschreiben noch nie geöffnet hast. In jeder Bewerbung kannst du eine andere Vorlage wählen.
 
+Im zweiten Schritt von **Neue Bewerbung** siehst du die beiden vorausgewählten Vorlagen. Das gilt für Stellen aus einem Link und für die manuelle Eingabe. Wähle je Dokument eine andere freigegebene Version oder **Keine Vorlage**. Auch mit leerer Bibliothek kannst du die Bewerbung anlegen und später eine Datei importieren. Wenn du zum ersten Schritt zurückgehst, bleibt deine Auswahl erhalten.
+
 Über **Weitere Aktionen** kannst du die Vorlage umbenennen, ihre Versionen öffnen oder den **Standard aufheben**. Löschen kannst du eine Version, sobald sie weder als Standard noch in einer Bewerbung, einem Entwurf oder einer anderen Version verwendet wird.
 
 ## Vorlage und Profil anlegen
@@ -113,7 +115,9 @@ Prüfe bei diesem Format **Vorname** und **Nachname** getrennt. Bei beruflichen 
 
 ## Eine Fassung für eine Stelle erstellen
 
-Wähle die Vorlage im passenden Reiter. Paperkite setzt die Profildaten und die zugeordneten Angaben zu Unternehmen, Position und Kontakt ein. Du kannst Texte ändern und einzelne Stationen mit dem Augensymbol ausblenden. Bei einem Vorlagenwechsel werden Angaben mit derselben Datenquelle oder demselben Freitextnamen übernommen.
+Wähle die Vorlage im passenden Reiter. Paperkite setzt die Profildaten und die zugeordneten Angaben zu Unternehmen, Position und Kontakt ein. Du kannst Texte ändern und einzelne Stationen mit dem Augensymbol ausblenden.
+
+Bei einem Vorlagenwechsel übernimmt Paperkite die Texte und ausgeblendeten Stationen aus Feldern mit derselben Datenquelle oder demselben Freitextnamen. Fehlt für Inhalte ein passendes Feld, zeigt Paperkite die betroffenen Felder vor dem Wechsel an. Mit **Abbrechen** behältst du den Entwurf vollständig. **Vorlage wechseln** entfernt diese Inhalte aus dem Entwurf. Die gespeicherte Fassung ändert sich erst mit **Änderungen speichern**.
 
 **Mit Codex anpassen** verwendet zusätzlich die sichtbaren Texte des aktuellen Entwurfs, die bearbeitet werden dürfen. Prüfe den Vorschlag. Erst wenn du ihn annimmst, ändert sich dein Entwurf. Das Profil bleibt unverändert.
 

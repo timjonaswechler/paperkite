@@ -21,6 +21,12 @@ export const ApplicationInput = Schema.Struct({
   notes: Schema.String.check(Schema.isMaxLength(12000)),
 });
 export type ApplicationInput = typeof ApplicationInput.Type;
+const templateId = Schema.NullOr(ApplicationInput.fields.id);
+export const ApplicationSave = Schema.Struct({
+  ...ApplicationInput.fields,
+  templates: Schema.optionalKey(Schema.Struct({ cv: templateId, cover: templateId })),
+});
+export type ApplicationSave = typeof ApplicationSave.Type;
 export const Application = Schema.Struct({
   ...ApplicationInput.fields,
   workspaceRoot: Schema.String,

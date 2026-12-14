@@ -40,7 +40,10 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
   const value = (key: string) =>
     entryText(form.fields.find((f) => f.key === key)?.entries[0] ?? "");
   const name = value("name") || [value("firstName"), value("lastName")].filter(Boolean).join(" ");
-  const signed = form.fields.some((f) => f.key === "signature" && !!f.signature);
+  const signature = form.fields.find((f) => f.key === "signature")?.signature;
+  const signed = !!signature;
+  const signatureChanged =
+    signature !== profile.fields.find((f) => f.key === "signature")?.signature;
   const save = async () => {
     const fields = await form.save();
     if (fields) setProfile({ fields, revision: profile.revision + 1 });
@@ -73,7 +76,11 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
             id="profile-signature"
             title={labels.signature}
             description={
-              signed ? gt("Signature saved") : gt("Draw your signature or upload an image.")
+              signatureChanged
+                ? gt("Unsaved changes")
+                : signed
+                  ? gt("Signature saved")
+                  : gt("Draw your signature or upload an image.")
             }
             control={
               <Button

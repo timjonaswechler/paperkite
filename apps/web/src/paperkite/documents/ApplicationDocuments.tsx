@@ -3,6 +3,15 @@ import { canTailor } from "@paperkite/core/Documents";
 import { useGT } from "gt-react";
 import { FileText, RefreshCw, Bot, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogPopup,
+  AlertDialogTitle,
+  AlertDialogHeader,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogAction,
+} from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -116,17 +125,35 @@ function Editor({
     setPdf(null);
     setDraft(next);
   };
+  const [pending, setPending] = useState<{
+    next: Snapshot;
+    lost: Snapshot["fields"];
+    latestSignature: string | undefined;
+  } | null>(null);
+  const applyTemplate = (next: Snapshot, latestSignature?: string) => {
+    if (next.fields.some((f) => f.key === "signature")) setCurrentSignature(latestSignature);
+    setPending(null);
+    setBeforeAgent(null);
+    change(next);
+  };
   const open = async (templateId: string, reset = false) => {
     const result = await run({ action: "open", ...target, templateId });
     if (result.type !== "fields") return;
     const latest = result.fields.find((f) => f.key === "signature");
-    if (latest) setCurrentSignature(latest.signature);
+
     const fields = result.fields.map((field) => {
       const current = !reset && draft?.fields.find((f) => f.key === field.key);
       return current ? { ...current, label: field.label } : field;
     });
-    setBeforeAgent(null);
-    change({ templateId, fields, revision: stored?.revision ?? 0 });
+    const next = { templateId, fields, revision: stored?.revision ?? 0 };
+    const lost =
+      draft?.fields.filter(
+        (field) =>
+          !fields.some((f) => f.key === field.key) &&
+          (field.signature || field.entries.some((entry) => entry.trim())),
+      ) ?? [];
+    if (!reset && lost.length) setPending({ next, lost, latestSignature: latest?.signature });
+    else applyTemplate(next, latest?.signature);
   };
   const editProfile = async (section: "personal" | "signature" = "personal") => {
     // Settings can update the profile while this application and its draft stay open.
@@ -207,6 +234,41 @@ function Editor({
   );
   return (
     <section className="space-y-5">
+      <AlertDialog
+        open={!!pending}
+        onOpenChange={(open) => {
+          if (!open) setPending(null);
+        }}
+      >
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{gt("Switch templates?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {gt(
+                "The new template has no matching fields for the following content. If you switch, it will be removed from this draft.",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-sm wrap-anywhere">
+            {pending?.lost.map(({ key, label }) => (
+              <li key={key}>{label}</li>
+            ))}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogAction variant="outline" onClick={() => setPending(null)}>
+              {gt("Cancel")}
+            </AlertDialogAction>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (pending) applyTemplate(pending.next, pending.latestSignature);
+              }}
+            >
+              {gt("Switch template")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
       <div className="flex flex-wrap items-center gap-2">
         {templates.length > 0 && (
           <div className="min-w-0 flex-[1_1_15rem]">

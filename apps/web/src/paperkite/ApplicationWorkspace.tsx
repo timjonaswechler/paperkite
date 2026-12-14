@@ -1,3 +1,7 @@
+import {
+  NewApplicationTemplates,
+  useApplicationTemplates,
+} from "./documents/NewApplicationTemplates";
 import { DocumentSetup } from "./documents/TemplateImport";
 import { Dialog, DialogPopup } from "../components/ui/dialog";
 import { projectRef } from "@t3tools/client-runtime/single-server/references";
@@ -5,6 +9,7 @@ import { ProjectId } from "@t3tools/contracts/single-server";
 import {
   Application,
   ApplicationInput,
+  type ApplicationSave,
   PostingResult,
   applicationProject,
   isApplicationProject,
@@ -56,7 +61,7 @@ const load = HttpClient.get(endpoint).pipe(
   Effect.flatMap(HttpClientResponse.filterStatusOk),
   Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Array(Application))),
 );
-function save(record: ApplicationInput) {
+function save(record: ApplicationSave) {
   return runtime.runPromise(
     HttpClientRequest.post(endpoint).pipe(
       HttpClientRequest.bodyJson(record),
@@ -97,6 +102,7 @@ export function ApplicationWorkspace({
   );
   const postingUrlInput = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<ApplicationInput | null>(null);
+  const templates = useApplicationTemplates(editing?.revision === 0 ? editing.id : null);
   const [step, setStep] = useState<"position" | "details">("position");
   const [postingUrl, setPostingUrl] = useState("");
   const [importRequest, setImportRequest] = useState<AbortController | null>(null);
@@ -215,13 +221,16 @@ export function ApplicationWorkspace({
     }
     if (!controller.signal.aborted) setImportRequest(null);
   }
-  async function submit(record: ApplicationInput) {
+  async function submit(record: ApplicationSave) {
     setBusy(true);
     setError("");
     try {
       const row = await save(record);
       if (!row) {
-        setError(gt("This application was changed elsewhere. Reload before saving."));
+        if (record.templates) {
+          templates.refresh();
+          setError(gt("Check your template selection and try again."));
+        } else setError(gt("This application was changed elsewhere. Reload before saving."));
       } else {
         setRecords((current) =>
           record.revision && current
@@ -279,6 +288,7 @@ export function ApplicationWorkspace({
     setStep("position");
     setPostingUrl("");
     setImported(false);
+    templates.refresh();
     setEditing(blank());
     if (isMobile) setOpenMobile(false);
   }
@@ -349,7 +359,12 @@ export function ApplicationWorkspace({
           setStep("details");
           return;
         }
-        void submit(editing);
+        if (creating && !templates.options) return;
+        void submit(
+          creating && templates.options
+            ? { ...editing, templates: templates.options.picks }
+            : editing,
+        );
       }}
     >
       <div
@@ -481,6 +496,7 @@ export function ApplicationWorkspace({
               </Select>
             </div>
           )}
+          {creating && !firstStep && <NewApplicationTemplates {...templates} />}
           {(["posting", "notes"] as const).map((key) => {
             if (creating && (key === "posting") !== firstStep) return null;
             return (
@@ -529,7 +545,13 @@ export function ApplicationWorkspace({
         </Button>
         <Button
           type="submit"
-          disabled={busy || !!importRequest || !editing.company.trim() || !editing.position.trim()}
+          disabled={
+            (creating && !firstStep && !templates.options) ||
+            busy ||
+            !!importRequest ||
+            !editing.company.trim() ||
+            !editing.position.trim()
+          }
         >
           {firstStep ? gt("Continue") : creating ? gt("Create application") : gt("Save")}
         </Button>
