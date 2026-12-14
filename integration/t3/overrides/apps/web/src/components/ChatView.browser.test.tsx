@@ -1394,7 +1394,7 @@ it("keeps the first application send in its tab through draft promotion", async 
   await expect.element(editor).toHaveTextContent("application-send: question 0");
   await expect.element(page.getByRole("button", { name: /GPT-5\.4/ })).toBeVisible();
   expect(document.querySelector('[data-testid="sidebar-draft-row"]')).toBeNull();
-  await expect.element(page.getByText("Context from", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Application context" })).toBeVisible();
   await editor.click();
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/threads/" + thread.id), {

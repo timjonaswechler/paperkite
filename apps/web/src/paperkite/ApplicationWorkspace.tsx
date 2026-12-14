@@ -727,12 +727,7 @@ export function ApplicationWorkspace({
         <ApplicationPanel
           value={{
             overview,
-            contextTitle:
-              active.company +
-              " · " +
-              active.position +
-              " · " +
-              gt("Saved CV and professional background, including hidden entries and notes"),
+            contextTitle: active.company + " · " + active.position,
             takeRequest: () => {
               const request = panelRequest.current;
               panelRequest.current = null;

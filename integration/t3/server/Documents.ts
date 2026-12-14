@@ -25,6 +25,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
+import { manageContext } from "./ChatContext.ts";
 import * as DocumentAnalysis from "./DocumentAnalysis.ts";
 import { installPackages } from "./TexPackages.ts";
 import {
@@ -120,6 +121,7 @@ const make = (renderer: Renderer) =>
       return row ?? (yield* invalid);
     });
     const process = Effect.fn("Documents.process")(function* (request: DocumentRequest) {
+      if (request.action === "chatContext") return yield* manageContext(request);
       if (request.action === "library") {
         const { applicationId, kind } = request;
         const library = yield* store.library(applicationId, kind);

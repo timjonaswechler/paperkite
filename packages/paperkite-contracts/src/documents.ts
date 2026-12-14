@@ -198,7 +198,21 @@ export const Library = Schema.Struct({
 });
 export type Library = typeof Library.Type;
 
+const contextSources = Schema.Struct({
+  job: revision,
+  posting: Schema.Boolean,
+  profile: revision,
+  cv: revision,
+  cover: revision,
+});
+export const ContextReceipt = Schema.Struct({ sources: contextSources, sentAt: revision });
 export const DocumentRequest = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("chatContext"),
+    applicationId: id,
+    threadId: text(256).check(Schema.isPattern(/\S/)),
+    mode: Schema.Literals(["read", "off", "next", "cancel"]),
+  }),
   Schema.Struct({ action: Schema.Literal("library"), kind, applicationId: Schema.NullOr(id) }),
   Schema.Struct({ action: Schema.Literal("inspect"), original }),
   Schema.Struct({
@@ -255,6 +269,12 @@ export const DocumentRequest = Schema.Union([
 ]);
 export type DocumentRequest = typeof DocumentRequest.Type;
 export const DocumentResult = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("chatContext"),
+    mode: Schema.Literals(["off", "next", "sent", "initial"]),
+    current: contextSources,
+    receipt: Schema.NullOr(ContextReceipt),
+  }),
   importSession,
   templateDetails,
   Schema.Struct({ type: Schema.Literal("original"), original }),

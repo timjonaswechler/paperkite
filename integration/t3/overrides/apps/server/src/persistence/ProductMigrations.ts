@@ -7,6 +7,7 @@ import {
   createImports,
   createTemplateVersions,
 } from "@paperkite/core/DocumentStore";
+import { createChatContext } from "../paperkite/integration/ChatContext.ts";
 import { createApplications } from "../paperkite/integration/Applications.ts";
 import { coreMigrationEntries } from "./CoreMigrationCatalog.ts";
 import { createMigrationRunner } from "./MigrationRunner.ts";
@@ -26,6 +27,7 @@ const binding = createMigrationRunner(
     [118, "AttachmentMetadata", addAttachmentMetadata] as const,
     [119, "DocumentBuilds", addDocumentBuilds] as const,
     [120, "DocumentPreferences", createDocumentPreferences] as const,
+    [121, "ChatContext", createChatContext] as const,
   ].toSorted(([a], [b]) => a - b),
 );
 

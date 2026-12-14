@@ -76,7 +76,13 @@ Die Unterschrift ist eine sichtbare Grafik. Gespeicherte Bewerbungen und Prüf-P
 
 ## Was erhält die KI?
 
-Wenn du im Bewerbungschat eine Nachricht sendest oder **Mit Codex anpassen** wählst, erhält die KI die Angaben zur Stelle und den gespeicherten beruflichen Hintergrund. Dazu gehören das Kurzprofil, alle Stationen und Kenntnisse mit ihren Notizen sowie der gespeicherte Lebenslauf dieser Bewerbung einschließlich ausgeblendeter Einträge und Freitexte. Persönliche Kontaktfelder, zugeordnete Anschriften und die Unterschriftsgrafik bleiben außen vor. Die ausdrücklich gestartete Feldanalyse erhält den ausgelesenen Vorlagentext, einschließlich darin enthaltener Adressen. Achte deshalb auch bei Freitexten darauf, was du teilen möchtest.
+Über **Bewerbungskontext** oben im Chat kannst du vor der ersten Nachricht prüfen, welche gespeicherten Angaben Paperkite mitsendet. Bei einem neuen Bewerbungschat ist der Kontext zunächst eingeschaltet. Schalte ihn vor dem Senden aus, wenn du nur deine Nachricht senden möchtest. Bereits übermittelte Inhalte können im bisherigen Gespräch weiter verfügbar sein. Für ein Gespräch ohne diese Vorgeschichte öffne einen neuen Chat und schalte den Kontext vor der ersten Nachricht aus.
+
+Beim ersten Senden erhält das Modell die Angaben zur Bewerbung einschließlich Ausschreibung, Kontakt und Bewerbungsnotizen, deinen beruflichen Hintergrund sowie die gespeicherten beruflichen Felder und Freitexte aus Lebenslauf und Anschreiben. Ausgeblendete Stationen und Hintergrundnotizen gehören dazu. Persönliche Kontaktfelder des Profils, zugeordnete Anschriften und die Unterschriftsgrafik bleiben außen vor. Ein Strich steht für fehlende oder leere Inhalte. Dateien und Anlagen musst du selbst anhängen.
+
+Nach der Übergabe zeigt **Gesendet** den zuletzt übermittelten Stand. Unter **Gespeichert** siehst du die verfügbaren Fassungen. Speichere Änderungen zuerst und wähle **Mit nächster Nachricht aktualisieren**, um sie beim nächsten Senden zu übernehmen. Du kannst die Vormerkung bis dahin abbrechen. Auch das Wiedereinschalten merkt den gespeicherten Stand für die nächste Nachricht vor.
+
+**Mit Codex anpassen** ist eine eigene Aktion. Sie erhält die Stellenangaben, den bearbeiteten Entwurf und den gespeicherten beruflichen Hintergrund einschließlich Lebenslauf. Die ausdrücklich gestartete Feldanalyse erhält den ausgelesenen Vorlagentext, einschließlich darin enthaltener Adressen. Achte deshalb auch bei Freitexten darauf, was du teilen möchtest.
 
 Allgemeine Chats erhalten diese Angaben nicht automatisch. Das Speichern allein startet keine KI-Anfrage. Kann Paperkite den Hintergrund nicht laden oder überschreitet der Auftrag die Eingabegrenze, erscheint eine Fehlermeldung. Die Notizen werden nicht in die Vorlage oder das PDF eingefügt.
 

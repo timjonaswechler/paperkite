@@ -1,6 +1,5 @@
 import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
-import { BriefcaseBusinessIcon } from "lucide-react";
-import { TimelineSystemDivider } from "./chat/TimelineSystemDivider";
+import { ChatContextBanner } from "~/paperkite/ChatContextBanner";
 import { useContext } from "react";
 import { ApplicationPanel } from "~/paperkite/ApplicationPanel";
 import { useDocumentComparisonStore } from "~/paperkite/DocumentComparisonStore";
@@ -2724,14 +2723,18 @@ export default function ChatView(props: ChatViewProps) {
   const chatColumn =
     workspace && renderedRightPanelSurface?.kind !== "assistant" ? null : (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {application && applicationChat ? (
-          <TimelineSystemDivider
-            label={gt("Context from", {
-              $context: "divider label; the parent thread title follows as a link",
-            })}
-            detail={application.contextTitle}
-            icon={BriefcaseBusinessIcon}
-            wrapDetail
+        {application &&
+        applicationChat &&
+        activeThread &&
+        !activeThread.lineage.parentThreadId &&
+        !activeThread.lineage.sideChat ? (
+          <ChatContextBanner
+            key={activeThread.id}
+            threadId={activeThread.id}
+            applicationId={activeThread.projectId.slice("application-".length)}
+            title={application.contextTitle}
+            messageCount={activeMessageCount}
+            running={phase === "running" || phase === "connecting"}
           />
         ) : null}
         {embedded || applicationChat ? null : (
