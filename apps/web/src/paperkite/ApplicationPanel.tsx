@@ -1,7 +1,9 @@
-import { createContext, type ReactNode } from "react";
+import { createContext, type ReactNode, type Ref } from "react";
 import { PanelLayoutControls } from "../components/chat/PanelLayoutControls";
 
 export type PanelRequest = "panel" | "details";
+
+export const ApplicationHeaderRef = createContext<Ref<HTMLDivElement>>(null);
 
 export const ApplicationPanel = createContext<{
   overview: (details: ReactNode) => ReactNode;

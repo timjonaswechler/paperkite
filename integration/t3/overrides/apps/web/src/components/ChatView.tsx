@@ -1,7 +1,7 @@
 import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
 import { ChatContextBanner } from "~/paperkite/ChatContextBanner";
 import { useContext } from "react";
-import { ApplicationPanel } from "~/paperkite/ApplicationPanel";
+import { ApplicationPanel, ApplicationHeaderRef } from "~/paperkite/ApplicationPanel";
 import { useDocumentComparisonStore } from "~/paperkite/DocumentComparisonStore";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/single-server";
 import { type AssistantCitation } from "@t3tools/contracts/single-server";
@@ -675,6 +675,7 @@ export default function ChatView(props: ChatViewProps) {
   });
   const [workspaceLayoutElement, setWorkspaceLayoutElement] = useState<HTMLDivElement | null>(null);
   const threadPanelPopoverAnchorRef = useRef<HTMLElement | null>(null);
+  const applicationHeaderRef = useRef<HTMLDivElement | null>(null);
   // Overrides chosen before a server thread's first turn; they belong to that thread only.
   const [, setPendingServerThreadEnvModeEntry] = useState<{
     readonly threadId: ThreadId;
@@ -2723,7 +2724,7 @@ export default function ChatView(props: ChatViewProps) {
   });
   const detailsPanel = embedded ? null : (
     <ThreadDetailsPanel
-      anchor={threadPanelPopoverAnchorRef}
+      anchor={workspace ? applicationHeaderRef : threadPanelPopoverAnchorRef}
       handle={threadPanelPopoverHandle}
       forceNewWorktree={false}
       threadId={activeThread.id}
@@ -3267,7 +3268,7 @@ export default function ChatView(props: ChatViewProps) {
       ref={setWorkspaceLayoutElement}
       className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
     >
-      {(rightPanelControlsAtRoot || (workspace && !rightPanelControlsInPanel)) && !embedded
+      {rightPanelControlsAtRoot && (!workspace || rightPanelOpen) && !embedded
         ? panelLayoutControls
         : null}
       <div
@@ -3280,20 +3281,19 @@ export default function ChatView(props: ChatViewProps) {
         inert={rightPanelMaximized}
         onMouseUp={preventMiddleClickPasteOutsideEditable}
       >
-        {workspace
-          ? workspace.overview(
-              <>
-                <span ref={threadPanelPopoverAnchorRef} className="flex shrink-0 items-center">
-                  <PanelLayoutControls
-                    {...panelToggleControlProps}
-                    showTerminalControl={false}
-                    showRightPanelControl={false}
-                  />
-                </span>
-                {!rightPanelOpen && <span className="w-8 shrink-0" />}
-              </>,
-            )
-          : chatColumn}
+        {workspace ? (
+          <ApplicationHeaderRef value={applicationHeaderRef}>
+            {workspace.overview(
+              <PanelLayoutControls
+                {...panelToggleControlProps}
+                showTerminalControl={false}
+                showRightPanelControl={!rightPanelOpen}
+              />,
+            )}
+          </ApplicationHeaderRef>
+        ) : (
+          chatColumn
+        )}
         {workspace ? detailsPanel : null}
       </div>
 

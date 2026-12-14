@@ -1400,8 +1400,10 @@ it("keeps the first application send in its tab through draft promotion", async 
   expect(document.querySelector('[data-testid="sidebar-draft-row"]')).toBeNull();
   await expect.element(page.getByRole("button", { name: "Application context" })).toBeVisible();
   const details = page.getByRole("button", { name: "Toggle thread details panel" });
+  const dialog = page.getByRole("dialog", { name: "Thread details" });
   await details.click();
-  await expect.element(page.getByRole("dialog", { name: "Thread details" })).toBeVisible();
+  await expect.element(dialog).toBeVisible();
+  expect(dialog.element().getBoundingClientRect().width).toBeGreaterThan(240);
   await userEvent.keyboard("{Escape}");
   await expect.element(editor).toHaveTextContent("application-send: question 0");
   await editor.click();
@@ -1418,8 +1420,14 @@ it("keeps the first application send in its tab through draft promotion", async 
   await expect.element(page.getByText("Design", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Toggle right panel" }).click();
   await expect.element(context).not.toBeInTheDocument();
+  const right = page.getByRole("button", { name: "Toggle right panel" });
+  const gap =
+    right.element().getBoundingClientRect().left - details.element().getBoundingClientRect().right;
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(8);
   await details.click();
-  await expect.element(page.getByRole("dialog", { name: "Thread details" })).toBeVisible();
+  await expect.element(dialog).toBeVisible();
+  expect(dialog.element().getBoundingClientRect().width).toBeGreaterThan(240);
   await expect.element(context).not.toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
   expect(document.querySelector('[data-sidebar-row="application-send"]')).toBeNull();
