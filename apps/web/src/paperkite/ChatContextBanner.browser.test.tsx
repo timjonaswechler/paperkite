@@ -6,7 +6,7 @@ import { ChatContextBanner } from "./ChatContextBanner";
 import { requestDocument } from "./documents/documentApi";
 vi.mock(import("./documents/documentApi"), () => ({ requestDocument: vi.fn() }));
 
-it.each([375, 900])(
+it.each([375, 565, 900])(
   "keeps the previous receipt when disabling or updating context at %i px",
   async (width) => {
     await page.viewport(width, 800);
@@ -27,15 +27,21 @@ it.each([375, 900])(
       <ChatContextBanner
         applicationId="app-a"
         threadId="thread-a"
-        title="Nordlicht"
+        title="Nordlicht Global Investments · Working Student – Revenue & Expenses (f/m/d)"
         messageCount={2}
         running={false}
       />,
     );
-    await page.getByRole("button", { name: "Application context" }).click();
+    const banner = page.getByRole("button", { name: "Application context" });
+    await expect.element(banner).toHaveAttribute("aria-expanded", "false");
+    await banner.click();
+    await expect.element(banner).toHaveAttribute("aria-expanded", "true");
     const toggle = page.getByRole("switch");
     await expect.element(page.getByText("Version 3")).toBeVisible();
     await expect.element(page.getByText("Version 4")).toBeVisible();
+    const details = page.getByRole("region", { name: "Application context" }).element();
+    expect(details.scrollHeight).toBeLessThanOrEqual(details.clientHeight);
+    expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
     await page.getByRole("button", { name: "Update with next message" }).click();
     await page.getByRole("button", { name: "Cancel" }).click();
     await toggle.click();

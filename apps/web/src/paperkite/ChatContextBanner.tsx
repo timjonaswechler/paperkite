@@ -1,8 +1,7 @@
 import type { DocumentRequest, DocumentResult } from "@paperkite/contracts/documents";
 import { useGT, useLocale } from "gt-react";
-import { BriefcaseBusinessIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { TimelineSystemDivider } from "../components/chat/TimelineSystemDivider";
+import { BriefcaseBusinessIcon, ChevronDownIcon } from "lucide-react";
+import { useId, useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Switch } from "../components/ui/switch";
 import { requestDocument } from "./documents/documentApi";
@@ -25,6 +24,7 @@ export function ChatContextBanner({
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const detailsId = useId();
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState<{ key: string; data: Context }>();
   const [failed, setFailed] = useState(false);
@@ -85,22 +85,39 @@ export function ChatContextBanner({
               : gt("Not sent");
   return (
     <div className="min-w-0 shrink-0">
-      <TimelineSystemDivider
-        label={label}
-        detail={
-          title +
-          " · " +
-          status +
-          (changed && !off && !pending ? " · " + gt("Changes available") : "") +
-          (open ? " ▴" : " ▾")
-        }
-        icon={BriefcaseBusinessIcon}
-        wrapDetail
-        actionLabel={label}
-        onAction={() => setOpen(!open)}
-      />
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        aria-describedby={detailsId}
+        onClick={() => setOpen(!open)}
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2 px-3 py-2 text-center text-2xs leading-4 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-border" />
+        <span id={detailsId} className="min-w-0 wrap-anywhere">
+          <span className="inline-flex items-center gap-1.5 align-middle font-medium">
+            <BriefcaseBusinessIcon className="size-3" />
+            {label}
+          </span>
+          {" · "}
+          {title}
+          <span className="block">
+            {status}
+            {changed && !off && !pending ? " · " + gt("Changes available") : ""}
+            <ChevronDownIcon
+              className="ml-1 inline-block size-3 align-middle"
+              style={{ transform: open ? "rotate(180deg)" : undefined }}
+            />
+          </span>
+        </span>
+        <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-border" />
+      </button>
       {open && (
-        <div className="mx-3 mb-2 max-h-64 overflow-auto rounded-lg border border-border/60 text-xs">
+        <div
+          role="region"
+          aria-label={label}
+          className="mx-3 mb-2 max-h-[60dvh] overflow-y-auto rounded-lg border border-border/60 text-xs"
+        >
           {failed && (
             <div role="alert" className="flex items-center justify-between p-3">
               {gt("Could not load context")}
