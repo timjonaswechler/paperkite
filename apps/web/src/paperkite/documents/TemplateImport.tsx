@@ -3,7 +3,7 @@ import type {
   DocumentRequest,
   ImportDraft,
   ImportSession,
-  ImportSummary,
+  DocumentResult,
   Library,
   Mapping,
   Template,
@@ -13,7 +13,8 @@ import { Base64 } from "effect/encoding";
 import { useGT } from "gt-react";
 import { FileUp, PenLine, History, Plus, ScanText, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { SettingsPageContainer } from "../../components/settings/settingsLayout";
+import { useSearchableSetting } from "../../components/settings/settingsSearch";
+import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -31,17 +32,15 @@ import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
 import { cn, randomUUID } from "../../lib/utils";
 import { FieldsForm, Pdf, SourceSelect, useDocumentActions, useFieldLabels } from "./Controls";
-import {
-  DocumentDropZone,
-  DocumentFileButton,
-  DocumentUploadRow,
-  DocumentUploadSection,
-} from "./DocumentDropZone";
+import { DocumentDropZone, DocumentFileButton, DocumentUploadRow } from "./DocumentDropZone";
 import { isAddress } from "./ApplicantAddress";
 import { ProfileEditor } from "./ProfileEditor";
 import { SignatureInput } from "./SignatureInput";
 import { TemplateBuild } from "./TemplateBuild";
 import { TemplateVersions, VersionReview, useVersionLabel } from "./TemplateVersions";
+
+import { DocumentAnalysisRow } from "./DocumentAnalysisRow";
+import { TemplateCatalog } from "./TemplateCatalog";
 
 type DraftMapping = Mapping & { uid: string };
 const identify = (items: readonly Mapping[]) =>
@@ -512,23 +511,32 @@ function TemplateEditor({
                         onChange={(e) => update({ name: e.target.value })}
                       />
                     </label>
-                    <div className="space-y-2 rounded-lg bg-muted/50 p-3">
-                      <Button
-                        variant="outline"
-                        disabled={blocked}
-                        onClick={() =>
-                          void execute({ action: "analyze", kind, segments: data.segments })
-                        }
-                      >
-                        <ScanText />
-                        {gt("Detect fields with Codex")}
-                      </Button>
-                      <p className="text-xs text-muted-foreground">
-                        {gt(
-                          "Sends the extracted text to Codex and replaces the field suggestions. Usage may incur charges. You can also assign fields manually.",
-                        )}
-                      </p>
-                    </div>
+                    {data.analysis?.enabled !== false && (
+                      <div className="space-y-2 rounded-lg bg-muted/50 p-3">
+                        <Button
+                          variant="outline"
+                          disabled={blocked}
+                          onClick={() =>
+                            void execute({
+                              action: "analyze",
+                              kind,
+                              segments: data.segments,
+                              settingsRevision: data.analysis?.revision ?? 0,
+                            })
+                          }
+                        >
+                          <ScanText />
+                          {gt("Detect fields with {model}", {
+                            model: data.analysis?.selection?.model ?? "Codex",
+                          })}
+                        </Button>
+                        <p className="text-xs text-muted-foreground">
+                          {gt(
+                            "Sends the extracted text to the selected model and replaces the field suggestions. Usage may incur charges. You can also assign fields manually.",
+                          )}
+                        </p>
+                      </div>
+                    )}
                     {sampleRequired && (
                       <div className="grid gap-2">
                         <h3 className="font-medium">{gt("Sample signature")}</h3>
@@ -713,8 +721,9 @@ export function TemplateImport({
   const [data, setData] = useState<ImportSession | null>(null);
   const [mount, setMount] = useState(0);
   const [listQuery, refreshList] = useState({ kind });
-  const [items, setItems] = useState<readonly ImportSummary[] | null>([]);
-  const [versions, setVersions] = useState<readonly Template[]>([]);
+  const [catalog, setCatalog] = useState<Extract<DocumentResult, { type: "imports" }> | null>();
+  const items = catalog?.items;
+  const versions = catalog?.templates ?? [];
   const [selected, select] = useState<Template | null>(null);
   const [saved, setSaved] = useState("");
   const { busy, run, error, setError } = useDocumentActions();
@@ -732,8 +741,7 @@ export function TemplateImport({
     void requestDocument({ action: "imports", kind: listQuery.kind }, controller.signal).then(
       (result) => {
         if (controller.signal.aborted) return;
-        setItems(result.type === "imports" ? result.items : null);
-        if (result.type === "imports") setVersions(result.templates);
+        setCatalog(result.type === "imports" ? result : null);
       },
     );
     return () => controller.abort();
@@ -804,20 +812,20 @@ export function TemplateImport({
       </span>
     </Button>
   );
-  const notices = (!items || items.length > 0 || error || saved) && (
+  const notices = (catalog === null || (!inSettings && !!items?.length) || error || saved) && (
     <div className="min-w-0 space-y-1">
-      {items ? (
-        items.map((item) => (
+      {catalog !== null ? (
+        !inSettings &&
+        items?.map((item) => (
           <div key={item.id}>
             <Button
               variant="ghost"
-              size={inSettings ? "sm-multiline" : "sm"}
-              className={inSettings ? "max-w-full" : "max-w-[min(100%,15rem)]"}
+              size="sm"
+              className="max-w-[min(100%,15rem)]"
               disabled={busy || reading}
               onClick={() => void resume(item.id)}
             >
-              {inSettings && <PenLine aria-hidden="true" />}
-              <span className={inSettings ? "text-left wrap-anywhere" : "truncate"}>
+              <span className="truncate">
                 {gt("Resume {name}", { name: item.name || gt("Draft") })}
               </span>
             </Button>
@@ -845,20 +853,33 @@ export function TemplateImport({
       {inSettings ? (
         <DocumentUploadRow
           title={kind === "cv" ? gt("CV") : gt("Cover letter")}
-          description={gt("DOCX, ODT or LaTeX ZIP up to 5 MiB · TEX up to 300 KB")}
+          description={
+            kind === "cv"
+              ? gt("Your selection applies to new applications. Saved CVs stay unchanged.")
+              : gt("You can choose a different template in each application.")
+          }
           disabled={disabled}
           loading={busy || reading}
           accept={templateAccept}
           onFiles={onFiles}
-          status={
-            (versionsButton || notices) && (
-              <div className="space-y-1">
-                {versionsButton}
-                {notices}
-              </div>
-            )
-          }
-        />
+          status={notices}
+        >
+          {catalog ? (
+            <TemplateCatalog
+              kind={kind}
+              catalog={catalog}
+              disabled={disabled}
+              onResume={(id) => void resume(id)}
+              onVersions={select}
+              onRefresh={() => {
+                setSaved("");
+                refreshList({ kind });
+              }}
+            />
+          ) : catalog === undefined ? (
+            <Spinner />
+          ) : null}
+        </DocumentUploadRow>
       ) : (
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -982,16 +1003,14 @@ export function DocumentSetup() {
 }
 
 export function TemplateSettingsPanel() {
-  const gt = useGT();
+  const setting = useSearchableSetting();
   return (
     <SettingsPageContainer>
-      <DocumentUploadSection
-        id="document-templates"
-        note={gt("Imports are saved on this server until you approve or delete them.")}
-      >
+      <SettingsSection {...setting("document-templates")}>
+        <DocumentAnalysisRow />
         <TemplateImport kind="cv" inSettings />
         <TemplateImport kind="cover" inSettings />
-      </DocumentUploadSection>
+      </SettingsSection>
     </SettingsPageContainer>
   );
 }

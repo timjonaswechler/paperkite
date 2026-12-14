@@ -48,7 +48,7 @@ import { ApplicantAddress, isAddress } from "./ApplicantAddress";
 import { SignatureInput } from "./SignatureInput";
 import { useDocumentActions, useFieldLabels } from "./Controls";
 
-export const profileSections = [
+const profileSections = [
   { key: "personal", icon: UserRoundIcon },
   { key: "signature", icon: PenLineIcon },
   { key: "experience", icon: BriefcaseBusinessIcon },

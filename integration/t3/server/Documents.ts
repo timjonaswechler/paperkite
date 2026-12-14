@@ -25,10 +25,11 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
-import { analyzeDocument, tailorDocument } from "./DocumentAnalysis.ts";
+import * as DocumentAnalysis from "./DocumentAnalysis.ts";
 import { installPackages } from "./TexPackages.ts";
 import {
   missingStyles,
+  proofPageCount,
   renderDocument,
   rendererVersion,
   unavailableFonts,
@@ -119,17 +120,50 @@ const make = (renderer: Renderer) =>
       return row ?? (yield* invalid);
     });
     const process = Effect.fn("Documents.process")(function* (request: DocumentRequest) {
-      if (request.action === "library")
+      if (request.action === "library") {
+        const { applicationId, kind } = request;
+        const library = yield* store.library(applicationId, kind);
+        if (applicationId && !library.document) {
+          const [pinned] = yield* sql<{
+            templateId: string;
+          }>`SELECT templateId FROM paperkite_application_templates WHERE applicationId=${applicationId} AND kind=${kind}`;
+          if (pinned) {
+            const { mappings } = yield* store.template(pinned.templateId);
+            const fields = populate(
+              defaultFields(mappings),
+              library.profile.fields,
+              yield* application(applicationId),
+            );
+            return {
+              type: "library",
+              library: { ...library, initialDraft: { ...pinned, revision: 0, fields } },
+            } as const;
+          }
+        }
+        return { type: "library", library } as const;
+      }
+      if (request.action === "analysisSettings")
+        return { type: "settings", settings: yield* store.analysisSettings() } as const;
+      if (request.action === "saveAnalysisSettings") {
         return {
-          type: "library",
-          library: yield* store.library(request.applicationId, request.kind),
+          type: "settings",
+          settings: yield* store.saveAnalysisSettings(request.settings),
         } as const;
+      }
+      if (
+        request.action === "selectTemplate" ||
+        request.action === "renameTemplate" ||
+        request.action === "deleteTemplate"
+      ) {
+        if (request.action === "selectTemplate")
+          yield* store.selectTemplate(request.kind, request.id, request.previous);
+        else if (request.action === "renameTemplate")
+          yield* store.renameTemplate(request.id, request.previous, request.name);
+        else yield* store.deleteTemplate(request.id, request.previous);
+        return { type: "saved" } as const;
+      }
       if (request.action === "imports")
-        return {
-          type: "imports",
-          items: yield* store.imports(request.kind),
-          templates: yield* store.templates(request.kind),
-        } as const;
+        return { type: "imports", ...(yield* store.catalog(request.kind)) } as const;
       if (request.action === "template")
         return { type: "template", ...(yield* store.details(request.id)) } as const;
       if (request.action === "original") {
@@ -278,6 +312,7 @@ const make = (renderer: Renderer) =>
           });
         return {
           type: "session",
+          analysis: yield* store.analysisSettings(),
           id,
           baseId,
           ...(baseId
@@ -374,7 +409,12 @@ const make = (renderer: Renderer) =>
             entry.build && image
               ? { ...entry.build, version: yield* rendererVersion(image, entry.build.engine) }
               : entry.build;
-          yield* store.changeImport(request, { proof: data, ...(build ? { build } : {}) });
+          const pageCount = image ? yield* proofPageCount(image, data) : null;
+          yield* store.changeImport(request, {
+            proof: data,
+            pageCount,
+            ...(build ? { build } : {}),
+          });
         }
         return { type: "pdf", data } as const;
       }
@@ -399,14 +439,20 @@ const make = (renderer: Renderer) =>
       if (request.action === "analyze" || request.action === "tailor") {
         if (profile?.profile !== "native") return yield* Effect.fail("agent" as const);
         if (request.action === "analyze") {
-          const mappings = yield* analyzeDocument(request).pipe(
+          const settings = yield* store.analysisSettings();
+          if (!settings.enabled || settings.revision !== request.settingsRevision)
+            return yield* Effect.fail("conflict" as const);
+          const mappings = yield* DocumentAnalysis.analyzeDocument(
+            request,
+            settings.selection,
+          ).pipe(
             Effect.scoped,
             Effect.timeout("90 seconds"),
             Effect.mapError(() => "agent" as const),
           );
           return { type: "analysis", mappings } as const;
         }
-        const fields = yield* tailorDocument(
+        const fields = yield* DocumentAnalysis.tailorDocument(
           request,
           yield* application(request.applicationId),
         ).pipe(
@@ -492,5 +538,14 @@ const make = (renderer: Renderer) =>
       },
     });
   });
-export const layerWithRenderer = (renderer: Renderer) => Layer.effect(Documents, make(renderer));
-export const layer = layerWithRenderer(renderDocument);
+export const layerWithRenderer = (renderer: Renderer) =>
+  Layer.effect(Documents, make(renderer)).pipe(
+    Layer.provide(
+      Layer.succeed(DocumentAnalysis.DocumentModel, {
+        generate: () => Effect.fail("agent" as const),
+      }),
+    ),
+  );
+export const layer = Layer.effect(Documents, make(renderDocument)).pipe(
+  Layer.provide(DocumentAnalysis.layer),
+);

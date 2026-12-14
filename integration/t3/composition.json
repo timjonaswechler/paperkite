@@ -784,6 +784,20 @@
   ],
   "overrides": [
     {
+      "source": "integration/t3/overrides/packages/provider-opencode/src/server/textGeneration.ts",
+      "target": "packages/provider-opencode/src/server/textGeneration.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "f352a06a1c08d553f0827b52ce0ccf624f760f72cfd76e204a04e6d8854e43c5",
+      "reason": "Keep the closed operation schema for structured errors compatible with the additional document analysis operation in the shared runner request."
+    },
+    {
+      "source": "integration/t3/overrides/packages/provider-core/src/server/textGenerationOperations.ts",
+      "target": "packages/provider-core/src/server/textGenerationOperations.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "e72939d8376d83a63a1f6733b0249dd7ed5fda244a5be690fc0b2d7d402b7bbf",
+      "reason": "Expose the existing structured runner to document analysis without emulating a chat or a transcription operation."
+    },
+    {
       "source": "integration/t3/overrides/packages/contracts/src/settings.ts",
       "target": "packages/contracts/src/settings.ts",
       "upstreamSha256": "63208549082f42cd09c18eb06c1502bb833aa39ff8fa1cab04aac1f3234e2c40",

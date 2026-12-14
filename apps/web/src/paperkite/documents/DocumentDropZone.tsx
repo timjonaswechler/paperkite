@@ -1,10 +1,10 @@
 import { useGT } from "gt-react";
 import { UploadCloud } from "lucide-react";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
-import { SettingsRow, SettingsSection } from "../../components/settings/settingsLayout";
-import { useSearchableSetting } from "../../components/settings/settingsSearch";
+import { SettingsRow } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { cn } from "../../lib/utils";
 
 type FileTarget = {
@@ -77,11 +77,13 @@ export function DocumentFileButton({
   disabled,
   onFiles,
   title,
+  dropTarget,
   children,
   variant = "outline",
   size = "sm-multiline",
 }: FilePicker & {
   title?: string | undefined;
+  dropTarget?: ReactNode;
   children: ReactNode;
   variant?: "outline" | "default";
   size?: "sm-multiline" | "multiline";
@@ -102,35 +104,43 @@ export function DocumentFileButton({
           if (files.length) onFiles(files);
         }}
       />
-      <Button
-        title={title}
-        variant={variant}
-        size={size}
-        className="max-w-full"
-        disabled={disabled}
-        onClick={() => input.current?.click()}
-      >
-        {children}
-      </Button>
+      {dropTarget && (
+        <div className="min-w-0 flex-1 rounded-lg border border-dashed border-input">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  className="w-full"
+                  variant="ghost-muted"
+                  size="sm-multiline"
+                  disabled={disabled}
+                  onClick={() => input.current?.click()}
+                />
+              }
+            >
+              {dropTarget}
+            </TooltipTrigger>
+            <TooltipPopup>{title}</TooltipPopup>
+          </Tooltip>
+        </div>
+      )}
+      <Tooltip disabled={!title}>
+        <TooltipTrigger
+          render={
+            <Button
+              variant={variant}
+              size={size}
+              className="max-w-full"
+              disabled={disabled}
+              onClick={() => input.current?.click()}
+            />
+          }
+        >
+          {children}
+        </TooltipTrigger>
+        <TooltipPopup>{title}</TooltipPopup>
+      </Tooltip>
     </>
-  );
-}
-
-export function DocumentUploadSection({
-  id,
-  note,
-  children,
-}: {
-  id: "document-templates" | "attachment-library";
-  note: string;
-  children: ReactNode;
-}) {
-  const setting = useSearchableSetting();
-  return (
-    <div className="space-y-2.5">
-      <SettingsSection {...setting(id)}>{children}</SettingsSection>
-      <p className="px-3 text-xs leading-normal text-muted-foreground sm:px-4">{note}</p>
-    </div>
   );
 }
 
@@ -139,15 +149,20 @@ export function DocumentUploadRow({
   description,
   status,
   loading,
+  children,
   ...picker
 }: FilePicker & {
   title: string;
   description: string;
   status?: ReactNode;
   loading?: boolean;
+  children: ReactNode;
 }) {
   const gt = useGT();
   const { dragging, handlers } = useDocumentDrop(picker);
+  const limit = picker.multiple
+    ? gt("PDF, PNG or JPEG · 10 MiB per file · Up to 100 pages")
+    : gt("DOCX, ODT or LaTeX ZIP up to 5 MiB · TEX up to 300 KB");
   return (
     <SettingsRow
       {...handlers}
@@ -156,24 +171,42 @@ export function DocumentUploadRow({
       title={title}
       description={description}
       status={status}
-      className={cn(dragging && "bg-primary/5 outline-2 -outline-offset-2 outline-primary")}
-      control={
-        <div
-          className={cn(
-            "flex w-full flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed p-2 @min-[32rem]/settings-row:w-52 @min-[40rem]/settings-row:w-88 @min-[40rem]/settings-row:justify-between",
-            dragging ? "border-primary text-primary" : "border-input text-muted-foreground",
-          )}
-        >
-          <span className="flex items-center gap-2 px-1 text-xs">
-            <UploadCloud className="size-4 shrink-0" aria-hidden="true" />
-            {picker.multiple ? gt("Drop files here") : gt("Drop a file here")}
-          </span>
-          <DocumentFileButton {...picker}>
+      className={cn(
+        "@container/documents",
+        dragging && "bg-primary/5 outline-2 -outline-offset-2 outline-primary",
+      )}
+    >
+      <div className="mt-3 mb-2 min-w-0 space-y-2">
+        {children}
+        <div className="flex flex-col gap-2 @min-[23rem]/documents:flex-row @min-[23rem]/documents:items-center">
+          <DocumentFileButton
+            {...picker}
+            title={limit}
+            size="multiline"
+            dropTarget={
+              <span
+                className={cn(
+                  "flex w-full min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs @min-[36rem]/documents:justify-between",
+                  dragging && "text-primary",
+                )}
+              >
+                <span className="flex items-center gap-1.5">
+                  <UploadCloud className="size-4 shrink-0" aria-hidden="true" />
+                  {picker.multiple ? gt("Drop files here") : gt("Drop a file here")}
+                </span>
+                <span className="text-center text-2xs">
+                  {picker.multiple
+                    ? gt("PDF, PNG or JPEG · 10 MiB per file")
+                    : gt("DOCX, ODT, TEX or ZIP")}
+                </span>
+              </span>
+            }
+          >
             {loading && <Spinner />}
             {picker.multiple ? gt("Choose files") : gt("Choose file")}
           </DocumentFileButton>
         </div>
-      }
-    />
+      </div>
+    </SettingsRow>
   );
 }

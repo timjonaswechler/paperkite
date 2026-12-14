@@ -11,11 +11,17 @@ import {
 } from "@paperkite/core/Documents";
 import {
   addDocumentBuilds,
+  createDocumentPreferences,
   createDocuments,
   createImports,
   createTemplateVersions,
   makeStore,
 } from "@paperkite/core/DocumentStore";
+import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
+import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
+import * as ProviderInstanceRegistry from "../../provider/ProviderInstanceRegistry.ts";
+import * as TextGenerators from "../../textGeneration/TextGenerators.ts";
+import * as DocumentAnalysis from "./DocumentAnalysis.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -34,6 +40,56 @@ const tex = (body: string) => ({
 });
 const mapping: Mapping = { index: 0, label: "Name", source: "name", match: "Mara Beispiel" };
 const name = { key: "name", label: "Name", entries: ["Mara Beispiel"] };
+
+it.effect("uses the chosen text generator for both kinds and rejects invented spans", () => {
+  const selection = {
+    instanceId: "fixture",
+    model: "analysis",
+    options: [{ id: "reasoningEffort", value: "high" }],
+  };
+  const prompts: string[] = [];
+  const runner: TextGenerationOperations.Runner = (request) => {
+    expect(request.operation).toBe("analyzeDocument");
+    expect(request.modelSelection).toEqual(selection);
+    prompts.push(request.prompt);
+    return TextGenerationOperations.decodeJsonReply(
+      request,
+      "fixture",
+      JSON.stringify({ mappings: [mapping] }),
+    );
+  };
+  return Effect.gen(function* () {
+    for (const kind of ["cv", "cover"] as const) {
+      const request = {
+        action: "analyze",
+        kind,
+        segments: [mapping.match],
+        settingsRevision: 1,
+      } as const;
+      expect(yield* DocumentAnalysis.analyzeDocument(request, selection)).toEqual([mapping]);
+      expect(prompts.at(-1)).toContain(kind === "cv" ? "a CV" : "a cover letter");
+      expect(
+        yield* Effect.flip(
+          DocumentAnalysis.analyzeDocument({ ...request, segments: ["Other name"] }, selection),
+        ),
+      ).toBe("agent");
+    }
+    expect(prompts).toHaveLength(4);
+  }).pipe(
+    Effect.provide(
+      DocumentAnalysis.layer.pipe(
+        Layer.provide([
+          Layer.mock(TextGenerators.TextGenerators)({
+            runner: (id) => Effect.succeed(id === selection.instanceId ? runner : undefined),
+          }),
+          Layer.mock(ProviderInstallationGate.ProviderInstallationGate)({}),
+          Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({}),
+        ]),
+        Layer.provideMerge(NodeServices.layer),
+      ),
+    ),
+  );
+});
 
 it("accepts only unambiguous exact spans and quotes input independently of the TeX template", async () => {
   const source = await readSource(
@@ -139,6 +195,7 @@ it.effect(
       yield* createImports;
       yield* createTemplateVersions;
       yield* addDocumentBuilds;
+      yield* createDocumentPreferences;
       const service = yield* Documents.Documents;
       const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
       const second = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
@@ -218,14 +275,89 @@ it.effect(
       expect(yield* service.execute({ action: "approveImport", id: second, revision: 3 })).toEqual(
         conflict,
       );
-      expect(yield* service.execute({ action: "imports", kind: "cv" })).toEqual({
+      expect(yield* service.execute({ action: "imports", kind: "cv" })).toMatchObject({
         type: "imports",
-        items: [{ id: second, revision: 3, name: "Basis" }],
-        templates: [template],
+        items: [
+          {
+            id: second,
+            revision: 3,
+            name: "Basis",
+            bytes: Buffer.from(original.data, "base64").length,
+          },
+        ],
+        templates: [{ ...template, bytes: Buffer.from(original.data, "base64").length }],
       });
       expect(yield* service.execute({ action: "discardImport", id: second, revision: 3 })).toEqual({
         type: "saved",
       });
+      const pin = {
+        action: "selectTemplate",
+        kind: "cv",
+        previous: null,
+        id: template.id,
+      } as const;
+      expect(yield* service.execute({ ...pin, kind: "cover" })).toEqual(conflict);
+      expect(yield* service.execute(pin)).toEqual({ type: "saved" });
+      expect(yield* service.execute(pin)).toEqual(conflict);
+      expect(yield* service.execute({ action: "imports", kind: "cv" })).toMatchObject({
+        selectedId: template.id,
+      });
+      const freshId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+      const fresh = {
+        id: freshId,
+        revision: 0,
+        company: "New",
+        position: "Role",
+        contact: "",
+        deadline: "",
+        status: "draft",
+        notes: "",
+        posting: "",
+      } as const;
+      yield* saveApplication(fresh);
+      expect(yield* service.execute({ ...pin, id: null, previous: template.id })).toEqual({
+        type: "saved",
+      });
+      yield* saveApplication({ ...fresh, revision: 1, company: "Updated" });
+      const pinned = yield* service.execute({
+        action: "library",
+        kind: "cv",
+        applicationId: freshId,
+      });
+      if (pinned.type !== "library") throw new Error("Missing new application");
+      expect(pinned.library.document).toBeNull();
+      expect(pinned.library.initialDraft).toMatchObject({ templateId: template.id, revision: 0 });
+      expect(pinned.library.initialDraft?.fields.map((f) => f.entries[0])).toEqual([
+        "Mara Beispiel",
+        "Updated",
+      ]);
+      const previous = yield* service.execute({ action: "library", kind: "cv", applicationId: id });
+      if (previous.type !== "library") throw new Error("Missing earlier application");
+      expect(previous.library.initialDraft).toBeUndefined();
+      expect(
+        yield* service.execute({
+          action: "deleteTemplate",
+          id: template.id,
+          previous: template.name,
+        }),
+      ).toEqual({ type: "error", reason: "inUse" });
+      const settings = {
+        enabled: false,
+        revision: 0,
+        selection: {
+          instanceId: "example",
+          model: "fixture",
+          options: [{ id: "reasoningEffort", value: "high" }],
+        },
+      };
+      const nextSettings = { type: "settings", settings: { ...settings, revision: 1 } };
+      expect(yield* service.execute({ action: "saveAnalysisSettings", settings })).toEqual(
+        nextSettings,
+      );
+      expect(yield* service.execute({ action: "saveAnalysisSettings", settings })).toEqual(
+        conflict,
+      );
+      expect(yield* service.execute({ action: "analysisSettings" })).toEqual(nextSettings);
       const store = yield* makeStore;
       expect(yield* store.original(ticket.id)).toMatchObject(original);
       const target = { applicationId: id, kind: "cv" } as const;
@@ -262,7 +394,12 @@ it.effect(
         reason: "conflict",
       });
       expect(
-        yield* service.execute({ action: "analyze", kind: "cv", segments: ["Mara Beispiel"] }),
+        yield* service.execute({
+          action: "analyze",
+          settingsRevision: 0,
+          kind: "cv",
+          segments: ["Mara Beispiel"],
+        }),
       ).toEqual({ type: "error", reason: "agent" });
     }).pipe(
       Effect.provide(
@@ -283,6 +420,7 @@ it.effect(
       yield* createImports;
       yield* createTemplateVersions;
       yield* addDocumentBuilds;
+      yield* createDocumentPreferences;
       const service = yield* Documents.Documents;
       const applicationId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
       yield* saveApplication({
@@ -423,6 +561,7 @@ it.effect.each(["docx", "odt", "tex", "zip"] as const)(
       yield* createImports;
       yield* createTemplateVersions;
       yield* addDocumentBuilds;
+      yield* createDocumentPreferences;
       const { execute } = yield* Documents.Documents;
       const original = yield* Effect.promise(() => example(format));
       const hash = (file: Original) =>
@@ -634,6 +773,7 @@ it.effect(
       yield* createImports;
       yield* createTemplateVersions;
       yield* addDocumentBuilds;
+      yield* createDocumentPreferences;
       const { execute } = yield* Documents.Documents;
       const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
       const next = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
@@ -768,6 +908,7 @@ it.effect(
       yield* createImports;
       yield* createTemplateVersions;
       yield* addDocumentBuilds;
+      yield* createDocumentPreferences;
       const service = yield* Documents.Documents;
       const id = "dfaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
       const archive = new JSZip();

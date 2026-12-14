@@ -242,6 +242,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/document-templates",
     searchTerms: [
       APPLICATION_SETTINGS_GROUP.heading,
+      msg("Document analysis model"),
       msg("Import CV"),
       msg("Import cover letter"),
       "DOCX",

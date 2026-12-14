@@ -810,6 +810,7 @@ function AdvancedSpeechSettings({
   return (
     <AdvancedSettings targetIds={[setting("speech-streaming").id, setting("speech-hardware").id]}>
       <SettingsRow
+        className="rounded-none"
         {...setting("speech-streaming")}
         title={gt("Streaming transcription")}
         description={
@@ -829,6 +830,7 @@ function AdvancedSpeechSettings({
         }
       />
       <SettingsRow
+        className="rounded-none"
         {...setting("speech-hardware")}
         title={gt("Hardware")}
         description={gt("Auto uses the environment’s GPU when it has one.")}
@@ -873,6 +875,7 @@ function AdvancedSpeechSettings({
         }
       />
       <SettingsRow
+        className="rounded-none"
         title={gt("Unload model")}
         description={gt("Release the model’s memory on the environment after it sits idle.")}
         control={

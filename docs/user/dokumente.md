@@ -2,10 +2,20 @@
 
 Für den PDF-Export brauchst du pro Dokument eine passende Vorlage. Importiere deinen Lebenslauf oder dein Anschreiben bei der Einrichtung, unter **Einstellungen → Bewerbung → Dokumentvorlagen** oder in der Bewerbung unter **Lebenslauf** und **Anschreiben**. Ohne Bewerbung stehen beide Importe auf der Startseite zur Verfügung.
 
+## Vorlagen auswählen
+
+Unter **Einstellungen → Bewerbung → Dokumentvorlagen** gibt es je eine Liste für **Lebenslauf** und **Anschreiben**. Beide lassen sich unabhängig durchsuchen, nach Format filtern und sortieren. Unter **Sortieren und filtern** kannst du dir auch nur die Entwürfe anzeigen lassen.
+
+Mit **Vorschau** siehst du die geprüfte Fassung. Über **Herunterladen** bekommst du die Originaldatei oder die Prüf-PDF. **Auswählen** legt die angezeigte Version als Standard für neue Bewerbungen fest. Paperkite merkt sich die Auswahl beim Anlegen einer Bewerbung. Ein späterer Wechsel ändert auch dann nichts an dieser Bewerbung, wenn du ihren Lebenslauf oder ihr Anschreiben noch nie geöffnet hast. In jeder Bewerbung kannst du eine andere Vorlage wählen.
+
+Über **Weitere Aktionen** kannst du die Vorlage umbenennen, ihre Versionen öffnen oder den **Standard aufheben**. Löschen kannst du eine Version, sobald sie weder als Standard noch in einer Bewerbung, einem Entwurf oder einer anderen Version verwendet wird.
+
 ## Vorlage und Profil anlegen
 
+Unter **Modell für die Dokumentanalyse** wählst du ein gemeinsames Modell für Lebenslauf und Anschreiben. Voreingestellt ist **Codex (Standard)**. Die Einstellung gilt für die Felderkennung beim Import. Die Auswahl hat keinen Einfluss auf **Mit Codex anpassen** oder den Bewerbungschat. Wenn du die Dokumentanalyse ausschaltest, ordnest du die Felder selbst zu.
+
 1. Ziehe unter **Dokumentvorlagen** eine einzelne Datei auf die Zeile **Lebenslauf** oder **Anschreiben**. Über die Schaltfläche in derselben Zeile kannst du die Datei auch auswählen. Unterstützt werden Word (`.docx`), LibreOffice Writer (`.odt`) und LaTeX-Projekte (`.zip`) bis 5 MiB sowie einzelne LaTeX-Dateien (`.tex`, UTF-8) bis 300 kB. Prüfe die Vorschau und gib der Vorlage einen Namen.
-2. **Felder mit Codex erkennen** schickt den ausgelesenen Text zur Analyse an Codex. Dabei können Kosten entstehen. Wenn du das vermeiden möchtest, nutze **Alle Textstellen anzeigen** und das Plus neben einer Textstelle. Paperkite erkennt auch einfache Platzhalter wie `{{Firma}}` lokal.
+2. Erst wenn du die Felderkennung startest, sendet Paperkite den ausgelesenen Text an das angezeigte Modell und ersetzt die bisherigen Feldvorschläge. Dabei können Kosten entstehen. Wenn du das vermeiden möchtest, nutze **Alle Textstellen anzeigen** und das Plus neben einer Textstelle. Paperkite erkennt auch einfache Platzhalter wie `{{Firma}}` lokal.
 3. Bestimme für jedes Feld, welchen Text Paperkite ersetzen soll. Bei „Bewerbung bei Nordlicht GmbH“ kannst du beispielsweise nur „Nordlicht GmbH“ auswählen und dem Feld **Unternehmen** zuordnen. Der Wortlaut muss in dieser Textstelle genau einmal vorkommen. Für unabhängige Freitexte vergib unterschiedliche Feldnamen.
 4. Ordne jeder beruflichen Station die Quelle **Berufserfahrung** zu. So entsteht eine Liste. **Ausbildung** und **Kenntnisse** funktionieren genauso. Bei mehrteiligen Tabellen oder komplexen LaTeX-Befehlen prüfe die Zuordnung besonders sorgfältig.
 5. Prüfe das Profil. Schon vorhandene Angaben haben Vorrang. Ergänze fehlende Werte und ersetze noch leere Platzhalter durch deine Daten. Wähle **PDF prüfen**. Paperkite setzt die Profilwerte ein. Angaben zur konkreten Stelle kommen erst in der Bewerbung dazu.
@@ -13,15 +23,15 @@ Für den PDF-Export brauchst du pro Dokument eine passende Vorlage. Importiere d
 
 ## Unterbrechen oder löschen
 
-Paperkite speichert ab dem Einlesen einen Entwurf samt Original auf dem Server. Warte vor dem Neuladen auf **Gespeichert** oder wähle **Später fortsetzen**. Du findest den Entwurf bei der jeweiligen Import-Schaltfläche wieder, auch wenn du inzwischen in die Einstellungen gewechselt bist. Eine bereits geprüfte PDF bleibt erhalten. Nur die ausdrücklich gewählte Feldanalyse sendet Text an Codex. Dateiauswahl, Fortsetzen und erneute PDF-Prüfung funktionieren ohne Modellaufruf.
+Paperkite speichert ab dem Einlesen einen Entwurf samt Original auf dem Server. Warte vor dem Neuladen auf **Gespeichert** oder wähle **Später fortsetzen**. Du findest den Entwurf in der jeweiligen Vorlagenliste unter **Fortsetzen** wieder. Eine bereits geprüfte PDF bleibt erhalten. Dateiauswahl, Fortsetzen und erneute PDF-Prüfung funktionieren ohne Modellaufruf.
 
-Mit **Löschen** und der anschließenden Bestätigung entfernst du den Entwurf samt hochgeladener Datei. Nach der Freigabe bleiben Original, Zuordnung und geprüfte PDF bei der Vorlage. Wurde das Profil während des Imports in einem anderen Fenster geändert, lade den Entwurf neu. Mit **Aktuelles Profil verwenden** ersetzt du die Profiländerungen im Entwurf und kannst die Werte vor der nächsten Prüfung anpassen.
+Mit **Entwurf löschen** und der anschließenden Bestätigung entfernst du den Entwurf samt hochgeladener Datei. Nach der Freigabe bleiben Original, Zuordnung und geprüfte PDF bei der Vorlage. Wurde das Profil während des Imports in einem anderen Fenster geändert, lade den Entwurf neu. Mit **Aktuelles Profil verwenden** ersetzt du die Profiländerungen im Entwurf und kannst die Werte vor der nächsten Prüfung anpassen.
 
 Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die gespeicherten Angaben und Dokumente zugreifen. Auch das Original bleibt auf dem Server. Importiere nur Dateien, die du dort ablegen möchtest.
 
 ## Eine Vorlage überarbeiten und vergleichen
 
-Öffne **Lebenslauf-Versionen** oder **Anschreiben-Versionen** in der Bewerbung oder unter **Einstellungen → Bewerbung → Dokumentvorlagen**. Wähle die gewünschte Version aus. Dort findest du ihre Feldzuordnungen, die Prüf-PDF und bei neu geprüften Versionen die verwendete PDF-Software. Hat sich deren Version geändert, prüfe die Vorlage als neue Version. **Original herunterladen** liefert die unveränderte hochgeladene Datei, bei einem LaTeX-Projekt das ganze ZIP.
+Öffne in der Vorlagenliste **Weitere Aktionen → Versionen** oder in der Bewerbung **Lebenslauf-Versionen** bzw. **Anschreiben-Versionen**. Wähle die gewünschte Version aus. Dort findest du ihre Feldzuordnungen, die Prüf-PDF und bei neu geprüften Versionen die verwendete PDF-Software. Hat sich deren Version geändert, prüfe die Vorlage als neue Version. **Original herunterladen** liefert die unveränderte hochgeladene Datei, bei einem LaTeX-Projekt das ganze ZIP.
 
 1. Wähle **Neue Version erstellen**. Du kannst direkt die Feldzuordnungen bearbeiten. Für ein geändertes Layout wähle **Überarbeitete Datei hochladen** und prüfe die Zuordnungen neu. Die bisherigen Versionen bleiben erhalten.
 2. Wähle **PDF prüfen**. Gemeinsame Felder verwenden dieselben Beispielwerte wie bei der gewählten Ausgangsversion. Für neue Felder gilt der Text in der Datei. Bei älteren Vorlagen ohne archivierte PDF kannst du die Vergleichs-PDF aus den ursprünglichen Feldwerten erstellen.
@@ -31,7 +41,7 @@ Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die
 
 ## Profil bearbeiten
 
-Unter **Einstellungen → Bewerbung → Mein Profil** kannst du deine persönlichen Daten, Berufserfahrung, Ausbildung und Kenntnisse auch ohne geöffnete Bewerbung bearbeiten. Hier siehst du die Angaben, die du beim Import ins Profil übernommen hast. Du kannst dein Profil auch von Hand anlegen.
+Unter **Einstellungen → Bewerbung → Mein Profil** kannst du deine persönlichen Daten, Berufserfahrung, Ausbildung und Kenntnisse auch ohne geöffnete Bewerbung bearbeiten. Hier siehst du die Angaben, die du beim Import ins Profil übernommen hast. Über **Persönliche Daten → Bearbeiten** kannst du die Angaben ergänzen. Bestätige mit **Übernehmen** und wähle anschließend **Profil speichern**.
 
 Im Abschnitt **Lebenslauf** findest du alle Stationen in einer Liste. Filtere nach **Berufserfahrung**, **Ausbildung** oder **Kenntnisse**. Die Suche berücksichtigt auch die Hintergrundnotizen. Über **Sortieren und filtern** kannst du nur Einträge mit Notizen anzeigen oder die Liste alphabetisch sortieren. Die alphabetische Ansicht verändert die gespeicherte Reihenfolge nicht. Welche Bereiche im PDF erscheinen und wo sie stehen, hängt von der gewählten Vorlage und ihren Feldzuordnungen ab.
 
@@ -56,7 +66,7 @@ Ordne die Adresse des Unternehmens **Empfängeranschrift** zu und bearbeite sie 
 Öffne **Unterschrift** bei der Einrichtung oder unter **Einstellungen → Bewerbung → Mein Profil**. Auch aus **Lebenslauf** und **Anschreiben** erreichst du dasselbe Profil.
 
 1. Wähle **Unterschrift hinzufügen**. Zeichne mit der Maus, einem Finger oder einem Stift. Alternativ kannst du ein PNG oder JPEG bis 5 MiB und 16 Megapixel hochladen. Verwende gut sichtbare Schrift auf hellem oder transparentem Hintergrund.
-2. Prüfe die Vorschau, wähle **Unterschrift übernehmen** und speichere dein Profil. Hier kannst du die Grafik später ersetzen oder entfernen. Alle mit Serverzugang können sie sehen und verwenden.
+2. Prüfe die Vorschau und wähle **Unterschrift übernehmen**. Bestätige im Profildialog mit **Übernehmen** und speichere dein Profil. Hier kannst du die Grafik später ersetzen oder entfernen. Alle mit Serverzugang können sie sehen und verwenden.
 3. Verwende in der Vorlage `{{Unterschrift}}` oder ordne beim Import die gewünschte Textstelle der Quelle **Unterschrift** zu. Ohne Zuordnung bleibt die Vorlage unverändert. Die Grafik wird proportional in einen Bereich von höchstens 42 × 15 mm eingepasst. Prüfe Position und Seitenumbruch in der PDF. Bei Lebensläufen mit LaTeX-Profiltabellen bestimmt der vorhandene Signaturbefehl die Größe und Position.
 4. Fehlt die erforderliche Grafik, ergänze sie im Import oder öffne **Unterschrift hinzufügen** in der Bewerbung. Dein Entwurf bleibt währenddessen erhalten. Wähle in der Bewerbung **Unterschrift aus Profil übernehmen** und **Änderungen speichern**, um die neue Grafik ohne erneutes Befüllen der anderen Felder zu verwenden.
 
@@ -117,7 +127,7 @@ Die Gestaltung kommt aus der Originaldatei. Prüfe insbesondere Seitenumbrüche,
 
 ## Zeugnisse und andere Anlagen
 
-Unter **Einstellungen → Bewerbung → Anlagen** kannst du Zeugnisse und andere Dateien einmal hochladen und in mehreren Bewerbungen verwenden. Ziehe die Dateien auf die Zeile **In Bibliothek hochladen** oder wähle **Dateien auswählen**. Wenn du vorher eine Kategorie auswählst, erhalten alle neuen Dateien diese Kategorie. Ohne Auswahl landen sie unter **Sonstiges**.
+Unter **Einstellungen → Bewerbung → Anlagen** kannst du Zeugnisse und andere Dateien einmal hochladen und in mehreren Bewerbungen verwenden. Ziehe die Dateien in die **Anlagenbibliothek** oder wähle **Dateien auswählen**. Wenn du vorher eine Kategorie auswählst, erhalten alle neuen Dateien diese Kategorie. Ohne Auswahl landen sie unter **Sonstiges**.
 
 Suche nach Dateinamen oder filtere nach **Arbeitszeugnisse**, **Abschlüsse**, **Zertifikate** und **Sonstiges**. Über den Stift kannst du Name und Kategorie ändern. Der neue Name gilt für alle Bewerbungen, die diese Datei verwenden. Das Original und deine Seitenauswahl bleiben erhalten. Die Zahl der Bewerbungen bezieht sich auf die aktuelle Auswahl. Über **Sortieren und filtern** findest du auch ungenutzte Dateien.
 

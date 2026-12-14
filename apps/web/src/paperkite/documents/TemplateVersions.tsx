@@ -26,7 +26,7 @@ export function useVersionLabel() {
     gt("{name} · Version {version}", { name: item.name, version: item.version });
 }
 
-function Details({
+export function Details({
   id,
   children,
 }: {
@@ -117,7 +117,7 @@ function Bindings({
   );
 }
 
-function Baseline({
+export function Baseline({
   base,
   children,
 }: {
@@ -199,6 +199,25 @@ export function VersionReview({
   );
 }
 
+export async function downloadOriginal(
+  selected: Template,
+  label: string,
+  run: ReturnType<typeof useDocumentActions>["run"],
+) {
+  const result = await run({ action: "original", id: selected.id });
+  if (result.type !== "original") return;
+  const bytes = Base64.decode(result.original.data);
+  if (Result.isFailure(bytes)) return;
+  const url = URL.createObjectURL(
+    new Blob([new Uint8Array(bytes.success)], { type: "application/octet-stream" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = label.replaceAll(/[/\\:*?"<>|\r\n]/g, "_") + "." + result.original.format;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 export function TemplateVersions({
   versions,
   selected,
@@ -217,21 +236,6 @@ export function TemplateVersions({
   const gt = useGT();
   const label = useVersionLabel();
   const download = useDocumentActions();
-  const original = async () => {
-    const result = await download.run({ action: "original", id: selected.id });
-    if (result.type !== "original") return;
-    const bytes = Base64.decode(result.original.data);
-    if (Result.isFailure(bytes)) return;
-    const url = URL.createObjectURL(
-      new Blob([new Uint8Array(bytes.success)], { type: "application/octet-stream" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download =
-      label(selected).replaceAll(/[/\\:*?"<>|\r\n]/g, "_") + "." + result.original.format;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
-  };
   return (
     <>
       <DialogHeader>
@@ -268,7 +272,7 @@ export function TemplateVersions({
           <Button
             variant="outline"
             disabled={download.busy || busy}
-            onClick={() => void original()}
+            onClick={() => void downloadOriginal(selected, label(selected), download.run)}
           >
             {download.busy ? <Spinner /> : <Download />}
             {gt("Download original")}

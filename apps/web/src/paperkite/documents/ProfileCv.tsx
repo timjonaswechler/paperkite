@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useGT, useLocale } from "gt-react";
 import { ArrowDownAZ, FileText, ListOrdered, NotebookPen, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
-import { SettingsSection } from "../../components/settings/settingsLayout";
+import { SettingsRow } from "../../components/settings/settingsLayout";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import {
@@ -26,7 +26,7 @@ import {
   DocumentFilter,
   DocumentSort,
 } from "./DocumentList";
-import { EntryActions, EntryFields, profileSections, type useProfileForm } from "./ProfileEditor";
+import { EntryActions, EntryFields, type useProfileForm } from "./ProfileEditor";
 
 type Draft = {
   section: EntrySection;
@@ -113,158 +113,169 @@ export function ProfileCv({ form }: { form: ReturnType<typeof useProfileForm> })
       </Menu>
     );
   return (
-    <SettingsSection
-      id="profile-cv"
-      title={gt("CV")}
-      icon={<FileText className="size-4" />}
-      headerAction={addEntry}
-      variant="plain"
-    >
-      <div className="mb-3 px-3 sm:px-4">
-        <Button size="sm-multiline" variant="outline" render={<Link to="/cv-builder" />}>
-          <FileText />
-          {gt("Try the CV builder with sample data")}
-        </Button>
-      </div>
-      <fieldset disabled={busy} className="@container/documents min-w-0 space-y-2.5 px-3 sm:px-4">
-        <div className="flex min-w-0 gap-2">
-          <DocumentSearch label={gt("Search CV entries")} value={query} onChange={setQuery} />
-          <DocumentFilter
-            label={gt("CV section")}
-            labels={sections}
-            value={section}
-            onChange={setSection}
-          />
-          <DocumentSort
-            listLabel={gt("CV")}
-            icons={{ profile: ListOrdered, name: ArrowDownAZ }}
-            labels={sortLabels}
-            value={sort}
-            onChange={setSort}
-            filterLabel={notesLabel}
-            checked={notesOnly}
-            onCheckedChange={setNotesOnly}
-          />
-        </div>
-        {(filtered || section !== "all") && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span>
-              {[
-                section !== "all" && sections[section],
-                notesOnly && notesLabel,
-                rows.length + " / " + total,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-            <Button size="xs" variant="ghost" onClick={reset}>
-              {gt("Clear filters")}
-            </Button>
-          </div>
+    <>
+      <SettingsRow
+        id="profile-cv"
+        title={gt("CV")}
+        description={gt(
+          "Organize your work experience, education and skills for new applications.",
         )}
-        <DocumentList
-          label={gt("CV")}
-          empty={!rows.length}
-          message={total ? gt("No matching entries") : gt("No entries yet")}
-        >
-          {rows.map(({ section: key, index, entry, note, title, detail }) => {
-            const label = labels[key] + " " + (index + 1);
-            const Icon = profileSections.find((s) => s.key === key)!.icon;
-            return (
-              <DocumentListRow
-                key={typeof entry === "string" ? label : entry.id}
-                summary={
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="line-clamp-2 text-sm font-medium wrap-anywhere">
-                          {title || label}
-                        </p>
-                        <Badge variant="outline">{labels[key]}</Badge>
-                        {note.trim() && (
-                          <NotebookPen
-                            className="size-3.5 text-muted-foreground"
-                            role="img"
-                            aria-label={gt("Background notes")}
-                          />
+        control={addEntry}
+      >
+        <fieldset disabled={busy} className="@container/documents mt-3 mb-2 min-w-0 space-y-2">
+          <div className="flex min-w-0 gap-2">
+            <DocumentSearch
+              placeholder={gt("Search CV entries")}
+              label={gt("Search CV entries")}
+              value={query}
+              onChange={setQuery}
+            />
+            <DocumentFilter
+              label={gt("CV section")}
+              labels={sections}
+              value={section}
+              onChange={setSection}
+            />
+            <DocumentSort
+              listLabel={gt("CV")}
+              icons={{ profile: ListOrdered, name: ArrowDownAZ }}
+              labels={sortLabels}
+              value={sort}
+              onChange={setSort}
+              filterLabel={notesLabel}
+              checked={notesOnly}
+              onCheckedChange={setNotesOnly}
+            />
+          </div>
+          {(filtered || section !== "all") && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span>
+                {[
+                  section !== "all" && sections[section],
+                  notesOnly && notesLabel,
+                  rows.length + " / " + total,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <Button size="xs" variant="ghost" onClick={reset}>
+                {gt("Clear filters")}
+              </Button>
+            </div>
+          )}
+          <DocumentList
+            label={gt("CV")}
+            empty={!rows.length}
+            message={total ? gt("No matching entries") : gt("No entries yet")}
+          >
+            {rows.map(({ section: key, index, entry, note, title, detail }) => {
+              const label = labels[key] + " " + (index + 1);
+
+              return (
+                <DocumentListRow
+                  key={typeof entry === "string" ? label : entry.id}
+                  summary={
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="line-clamp-2 text-sm font-medium wrap-anywhere">
+                            {title || label}
+                          </p>
+                          <Badge variant="outline">{labels[key]}</Badge>
+                          {note.trim() && (
+                            <NotebookPen
+                              className="size-3.5 text-muted-foreground"
+                              role="img"
+                              aria-label={gt("Background notes")}
+                            />
+                          )}
+                        </div>
+                        {detail && (
+                          <p className="line-clamp-2 text-xs text-muted-foreground wrap-anywhere">
+                            {detail}
+                          </p>
                         )}
                       </div>
-                      {detail && (
-                        <p className="line-clamp-2 text-xs text-muted-foreground wrap-anywhere">
-                          {detail}
-                        </p>
-                      )}
                     </div>
-                  </div>
-                }
-                actions={
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      aria-label={gt("Edit") + " · " + label}
-                      onClick={() => setDraft({ section: key, index, entry })}
-                    >
-                      <Pencil />
-                      {gt("Edit")}
-                    </Button>
-                    <EntryActions
-                      entries={entries(key)}
-                      index={index}
-                      label={label}
-                      allowMove={!filtered && sort === "profile"}
-                      onChange={(values) => change(key, values)}
-                    />
-                  </>
-                }
-              />
-            );
-          })}
-        </DocumentList>
-      </fieldset>
-      {draft && (
-        <Dialog
-          open
-          disablePointerDismissal
-          onOpenChange={(open) => {
-            if (!open) setDraft(undefined);
-          }}
-        >
-          <DialogPopup>
-            <DialogHeader>
-              <DialogTitle>{labels[draft.section]}</DialogTitle>
-              <DialogDescription>
-                {gt("Apply this entry, then save your profile.")}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogPanel>
-              <EntryFields
-                section={draft.section}
-                label={labels[draft.section] + " " + (draft.index + 1)}
-                entry={draft.entry}
-                onChange={(entry) => setDraft({ ...draft, entry })}
-              />
-            </DialogPanel>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setDraft(undefined)}>
-                {gt("Cancel")}
-              </Button>
-              <Button
-                disabled={
-                  busy ||
-                  (creating &&
-                    !entryText(draft.entry).trim() &&
-                    (typeof draft.entry === "string" || !draft.entry.note.trim()))
-                }
-                onClick={apply}
-              >
-                {gt("Apply")}
-              </Button>
-            </DialogFooter>
-          </DialogPopup>
-        </Dialog>
-      )}
-    </SettingsSection>
+                  }
+                  actions={
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={gt("Edit") + " · " + label}
+                        onClick={() => setDraft({ section: key, index, entry })}
+                      >
+                        <Pencil />
+                        {gt("Edit")}
+                      </Button>
+                      <EntryActions
+                        entries={entries(key)}
+                        index={index}
+                        label={label}
+                        allowMove={!filtered && sort === "profile"}
+                        onChange={(values) => change(key, values)}
+                      />
+                    </>
+                  }
+                />
+              );
+            })}
+          </DocumentList>
+        </fieldset>
+        {draft && (
+          <Dialog
+            open
+            disablePointerDismissal
+            onOpenChange={(open) => {
+              if (!open) setDraft(undefined);
+            }}
+          >
+            <DialogPopup>
+              <DialogHeader>
+                <DialogTitle>{labels[draft.section]}</DialogTitle>
+                <DialogDescription>
+                  {gt("Apply this entry, then save your profile.")}
+                </DialogDescription>
+              </DialogHeader>
+              <DialogPanel>
+                <EntryFields
+                  section={draft.section}
+                  label={labels[draft.section] + " " + (draft.index + 1)}
+                  entry={draft.entry}
+                  onChange={(entry) => setDraft({ ...draft, entry })}
+                />
+              </DialogPanel>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setDraft(undefined)}>
+                  {gt("Cancel")}
+                </Button>
+                <Button
+                  disabled={
+                    busy ||
+                    (creating &&
+                      !entryText(draft.entry).trim() &&
+                      (typeof draft.entry === "string" || !draft.entry.note.trim()))
+                  }
+                  onClick={apply}
+                >
+                  {gt("Apply")}
+                </Button>
+              </DialogFooter>
+            </DialogPopup>
+          </Dialog>
+        )}
+      </SettingsRow>
+      <SettingsRow
+        title={gt("Try a template")}
+        description={gt("Open the CV builder with sample data without changing your profile.")}
+        control={
+          <Button size="sm-multiline" variant="outline" render={<Link to="/cv-builder" />}>
+            <FileText />
+            {gt("Open example")}
+          </Button>
+        }
+      />
+    </>
   );
 }

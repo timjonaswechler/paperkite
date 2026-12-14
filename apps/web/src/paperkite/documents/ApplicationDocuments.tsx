@@ -100,7 +100,7 @@ function Editor({
     profile: Library["profile"];
     section: "personal" | "signature";
   } | null>(null);
-  const [draft, setDraft] = useState(initial.document);
+  const [draft, setDraft] = useState(initial.document ?? initial.initialDraft ?? null);
   const [stored, setStored] = useState(initial.document);
   const [pdf, setPdf] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<Snapshot | null>(null);

@@ -191,6 +191,21 @@ export const unavailableFonts = Effect.fn("DocumentRenderer.unavailableFonts")(
   Effect.orElseSucceed(() => null),
 );
 
+// Read only the page count of the checked PDF, once, in the renderer sandbox.
+// Older proofs and missing metadata must not block a template release.
+export const proofPageCount = Effect.fn("DocumentRenderer.proofPageCount")(
+  function* (image: string, data: string) {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const [value] = yield* spawner.lines(
+      isolated(image, "pdfinfo - | awk '/^Pages:/ {print $2; exit}'", Buffer.from(data, "base64")),
+    );
+    const count = Number(value);
+    return Number.isSafeInteger(count) && count > 0 ? count : null;
+  },
+  Effect.timeout("5 seconds"),
+  Effect.orElseSucceed(() => null),
+);
+
 export const rendererVersion = Effect.fn("DocumentRenderer.version")(
   function* (image: string, engine: DocumentBuild["engine"]) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;

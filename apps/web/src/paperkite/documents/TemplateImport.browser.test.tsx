@@ -2,10 +2,16 @@ import "~/index.css";
 import type { ImportSession } from "@paperkite/contracts/documents";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import { makeServerConfig } from "../../../test/fakeServer";
+import { SettingsScopeProvider } from "../../components/settings/SettingsScopeContext";
+import { useServerScope } from "../../state/session";
+import { readServer, useServer, useServerProviders } from "../../state/environments";
 import { render } from "../../../test/render";
 import { requestDocument } from "./documentApi";
 import { TemplateImport, TemplateSettingsPanel } from "./TemplateImport";
 
+vi.mock(import("../../state/session"), { spy: true });
+vi.mock(import("../../state/environments"), { spy: true });
 vi.mock(import("./documentApi"), () => ({ requestDocument: vi.fn() }));
 
 function drop(target: Element, ...names: string[]) {
@@ -66,7 +72,11 @@ it("rejects blocked and ambiguous drops, then imports and corrects only the targ
   await expect.element(page.getByText("logo.png")).toBeVisible();
   drop(button("Upload corrected file").element(), "Fixed.zip");
   await expect.element(page.getByText("signature.png")).toBeVisible();
-  expect(network.mock.calls.map(([r]) => r).filter((r) => r.action !== "imports")).toEqual([
+  expect(
+    network.mock.calls
+      .map(([r]) => r)
+      .filter((r) => r.action !== "imports" && r.action !== "analysisSettings"),
+  ).toEqual([
     {
       action: "beginImport",
       id: expect.any(String),
@@ -133,7 +143,14 @@ it("resumes a project, saves field edits and retries the check without any model
         return {
           type: "imports",
           templates: [],
-          items: [{ id: session.id, revision: session.revision, name: session.draft.name }],
+          items: [
+            {
+              id: session.id,
+              revision: session.revision,
+              name: session.draft.name,
+              format: session.format,
+            },
+          ],
         };
       case "resumeImport":
         return session;
@@ -242,7 +259,7 @@ it("compares all pages of a resumed revision, locates a half-point change and re
         return {
           type: "imports",
           templates: [template],
-          items: [{ id, revision: 3, name: "Atlas" }],
+          items: [{ id, revision: 3, name: "Atlas", format: "tex" }],
         };
       case "resumeImport":
         return session;
@@ -359,4 +376,96 @@ it("requires a user action for each package download and for build.sh, then retr
       { action: "enableScript", id, revision: 2, confirmed: true },
       { action: "previewImport", id, revision: 3 },
     ]);
+});
+
+it("keeps CV and letter searches and defaults independent and saves one analysis preference", async () => {
+  await page.viewport(950, 820);
+  const serverConfig = makeServerConfig();
+  const server = readServer();
+  using _scope = vi.mocked(useServerScope).mockReturnValue(true);
+  using _server = vi.mocked(useServer).mockReturnValue({
+    ...server,
+    serverConfig,
+    connection: { ...server.connection, phase: "connected" },
+  });
+  using _providers = vi.mocked(useServerProviders).mockReturnValue(serverConfig.providers);
+  const defaults: { cv: string | null; cover: string | null } = { cv: null, cover: "classic" };
+  const template = { format: "docx", version: 1, baseId: null } as const;
+  let enabled = true;
+  using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
+    if (request.action === "analysisSettings")
+      return { type: "settings", settings: { revision: 1, enabled, selection: null } };
+    if (request.action === "saveAnalysisSettings") {
+      enabled = request.settings.enabled;
+      return {
+        type: "settings",
+        settings: { ...request.settings, revision: request.settings.revision + 1 },
+      };
+    }
+    if (request.action === "imports") {
+      const { kind } = request;
+      return {
+        type: "imports",
+        templates:
+          kind === "cv"
+            ? [
+                { ...template, id: "compact", name: "Compact", kind },
+                { ...template, id: "project", name: "Projects", kind, format: "zip" },
+              ]
+            : [{ ...template, id: "classic", name: "Classic", kind }],
+        items: [],
+        selectedId: defaults[kind],
+      };
+    }
+    if (request.action === "selectTemplate" && request.previous === defaults[request.kind]) {
+      defaults[request.kind] = request.id;
+      return { type: "saved" };
+    }
+    return { type: "error", reason: "invalid" };
+  });
+  await using _screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      <TemplateSettingsPanel />
+    </SettingsScopeProvider>,
+    { router: "/settings/document-templates" },
+  );
+  const cv = page.getByRole("group", { name: "CV", exact: true });
+  const letter = page.getByRole("group", { name: "Cover letter", exact: true });
+  const toggle = page.getByRole("switch", { name: "Document analysis model" });
+  await expect.element(toggle).toBeChecked();
+  await page.getByText("Codex (default)").click();
+  await page.getByRole("option", { name: /GPT-5[.]5/ }).click();
+  await expect
+    .poll(() => network.mock.calls.map(([r]) => r).find((r) => r.action === "saveAnalysisSettings"))
+    .toMatchObject({
+      settings: { enabled: true, selection: { instanceId: "codex", model: "gpt-5.5" } },
+    });
+  await toggle.click();
+  await expect.element(toggle).not.toBeChecked();
+  expect(enabled).toBe(false);
+  expect(
+    network.mock.calls
+      .map(([r]) => r)
+      .filter((r) => r.action === "saveAnalysisSettings")
+      .at(-1),
+  ).toMatchObject({
+    settings: { revision: 2, enabled: false, selection: { instanceId: "codex", model: "gpt-5.5" } },
+  });
+  await toggle.click();
+  await expect.element(toggle).toBeChecked();
+  await expect.element(page.getByRole("button", { name: /GPT-5[.]5/ })).toBeVisible();
+  await cv.getByRole("searchbox").fill("projects");
+  await expect.element(cv.getByText("Compact")).not.toBeInTheDocument();
+  await expect.element(letter.getByText("Classic")).toBeVisible();
+  await cv.getByRole("button", { name: "Select", exact: true }).click();
+  await expect.element(cv.getByRole("button", { name: "Selected", exact: true })).toBeDisabled();
+  await expect
+    .element(letter.getByRole("button", { name: "Selected", exact: true }))
+    .toBeDisabled();
+  expect(defaults).toEqual({ cv: "project", cover: "classic" });
+  await cv.getByRole("button", { name: "More actions · Projects" }).click();
+  await page.getByRole("menuitem", { name: "Clear default" }).click();
+  await expect.element(cv.getByRole("button", { name: "Select", exact: true })).toBeEnabled();
+  expect(defaults).toEqual({ cv: null, cover: "classic" });
+  expect(network.mock.calls.some(([r]) => r.action === "analyze")).toBe(false);
 });

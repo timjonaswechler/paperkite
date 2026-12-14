@@ -21,6 +21,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { useState } from "react";
+import { useSearchableSetting } from "../../components/settings/settingsSearch";
 import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import {
@@ -33,7 +34,7 @@ import {
   DialogFooter,
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
-import { DocumentDropZone, DocumentUploadRow, DocumentUploadSection } from "./DocumentDropZone";
+import { DocumentDropZone, DocumentUploadRow } from "./DocumentDropZone";
 import {
   DocumentList,
   DocumentListRow,
@@ -271,15 +272,21 @@ function Library({
     setSort("recent");
     void controller.upload(incoming, null, category === "all" ? "other" : category);
   };
+  const setting = useSearchableSetting();
   const filterLabel = applicationId ? gt("Selected only") : gt("Unused only");
   const categoryNotice =
     category !== "all" &&
     gt("New files will be added to {category}.", { category: labels[category] });
   const contents = (
     <>
-      <div className={applicationId ? "space-y-3" : "space-y-3 px-3 py-3 sm:px-4"}>
+      <div className="space-y-2">
         <div className="flex min-w-0 gap-2">
-          <DocumentSearch label={gt("Search files")} value={query} onChange={setQuery} />
+          <DocumentSearch
+            label={gt("Search files")}
+            placeholder={gt("Search files")}
+            value={query}
+            onChange={setQuery}
+          />
           <DocumentFilter
             label={gt("Category")}
             labels={labels}
@@ -317,7 +324,6 @@ function Library({
       </div>
       {state && (
         <DocumentList
-          embedded={!applicationId}
           label={gt("Attachment library")}
           empty={files.length === 0}
           message={
@@ -418,25 +424,21 @@ function Library({
           {contents}
         </div>
       ) : (
-        <>
-          <DocumentUploadSection
-            id="attachment-library"
-            note={gt("Store certificates and other files here to reuse them across applications.")}
+        <SettingsSection {...setting("attachment-library")}>
+          <DocumentUploadRow
+            title={gt("Attachment library")}
+            description={gt(
+              "Store certificates and other files here to reuse them across applications.",
+            )}
+            status={categoryNotice}
+            multiple
+            accept={attachmentAccept}
+            disabled={busy || !state}
+            onFiles={upload}
           >
-            <DocumentUploadRow
-              title={gt("Upload to library")}
-              description={gt("PDF, PNG or JPEG · 10 MiB per file · Up to 100 pages")}
-              status={categoryNotice}
-              multiple
-              accept={attachmentAccept}
-              disabled={busy || !state}
-              onFiles={upload}
-            />
-          </DocumentUploadSection>
-          <SettingsSection title={gt("Attachment library")} className="@container/documents">
             {contents}
-          </SettingsSection>
-        </>
+          </DocumentUploadRow>
+        </SettingsSection>
       )}
       {view && <AttachmentViewer file={view} close={() => setView(undefined)} />}
       {edit && <EditFile file={edit} controller={controller} close={() => setEdit(undefined)} />}

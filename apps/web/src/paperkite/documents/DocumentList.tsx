@@ -13,16 +13,17 @@ import {
   MenuSeparator,
   MenuCheckboxItem,
 } from "../../components/ui/menu";
-import { cn } from "../../lib/utils";
 import { Button } from "../../components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../../components/ui/input-group";
 
 export function DocumentSearch({
   label,
+  placeholder,
   value,
   onChange,
 }: {
   label: string;
+  placeholder?: string;
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -35,7 +36,7 @@ export function DocumentSearch({
       <InputGroupInput
         type="search"
         aria-label={label}
-        placeholder={gt("Search")}
+        placeholder={placeholder ?? gt("Search")}
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
       />
@@ -46,9 +47,11 @@ export function DocumentSearch({
 export function DocumentListRow({ summary, actions }: { summary: ReactNode; actions: ReactNode }) {
   return (
     <li className="p-3">
-      <div className="flex flex-col gap-2.5 @min-[32.5rem]/documents:flex-row @min-[32.5rem]/documents:items-center @min-[32.5rem]/documents:gap-4">
+      <div className="flex flex-col gap-2.5 @min-[32.5rem]/documents:flex-row @min-[32.5rem]/documents:items-start @min-[32.5rem]/documents:gap-4">
         {summary}
-        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">{actions}</div>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5 @min-[32.5rem]/documents:max-w-[66%]">
+          {actions}
+        </div>
       </div>
     </li>
   );
@@ -156,21 +159,19 @@ export function DocumentSort<T extends string>({
 }
 
 export function DocumentList({
-  embedded = false,
   label,
   empty,
   message,
   children,
 }: {
   label: string;
-  embedded?: boolean;
   empty: boolean;
   message: string;
   children: ReactNode;
 }) {
   return (
     <div
-      className={cn("max-h-96 overflow-y-auto", !embedded && "rounded-lg border border-border/60")}
+      className="max-h-96 overflow-y-auto rounded-lg border border-border/60"
       role="region"
       aria-label={label}
       tabIndex={0}

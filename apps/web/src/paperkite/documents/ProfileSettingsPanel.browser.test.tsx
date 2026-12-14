@@ -155,13 +155,20 @@ it.each(["save", "discard"])(
     );
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const name = page.getByRole("textbox", { name: "Full name" });
+    await button("Edit").click();
+    await name.fill("Discarded");
+    await button("Cancel").click();
+    await expect.element(button("Save profile")).toBeDisabled();
+    await button("Edit").click();
+    await expect.element(name).toHaveValue("");
     await name.fill("Alex Example");
+    await button("Apply").click();
     await button("Close").click();
     const warning = page.getByRole("alertdialog");
     await expect.element(warning).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect.element(warning).not.toBeInTheDocument();
-    await expect.element(name).toHaveValue("Alex Example");
+    await expect.element(page.getByText("Alex Example", { exact: true })).toBeVisible();
     const router = screen.router!;
     void router.navigate({
       to: action === "save" ? "/settings/document-templates" : "/settings/attachments",
@@ -169,7 +176,7 @@ it.each(["save", "discard"])(
     await button("Keep editing").click();
     await expect.element(warning).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/settings/profile");
-    await expect.element(name).toHaveValue("Alex Example");
+    await expect.element(page.getByText("Alex Example", { exact: true })).toBeVisible();
     if (action === "save") {
       await button("Save profile").click();
       await expect.element(button("Save profile")).toBeDisabled();

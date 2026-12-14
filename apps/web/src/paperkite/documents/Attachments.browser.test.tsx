@@ -144,7 +144,7 @@ it("filters and edits library metadata without reading originals", async () => {
   const dataTransfer = new DataTransfer();
   for (const name of ["Role.pdf", "Job.png"]) dataTransfer.items.add(new File([name], name));
   const drop = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer });
-  page.getByRole("heading", { name: "Upload to library" }).element().dispatchEvent(drop);
+  page.getByRole("heading", { name: "Attachment library" }).element().dispatchEvent(drop);
   expect(drop.defaultPrevented).toBe(true);
   await vi.waitFor(() =>
     expect(network.mock.calls.map(([r]) => r).filter((r) => r.action === "upload")).toMatchObject([

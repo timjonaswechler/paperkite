@@ -143,10 +143,36 @@ export const ImportDraft = Schema.Struct({
   profile: Schema.NullOr(profile),
 });
 export type ImportDraft = typeof ImportDraft.Type;
-const importSummary = Schema.Struct({ ...ticket, name: Schema.String });
+const summary = {
+  bytes: Schema.optionalKey(revision),
+  changedAt: Schema.optionalKey(revision),
+};
+const importSummary = Schema.Struct({
+  ...ticket,
+  name: Schema.String,
+  format: original.fields.format,
+  ...summary,
+});
+export const AnalysisSettings = Schema.Struct({
+  revision,
+  enabled: Schema.Boolean,
+  selection: Schema.NullOr(
+    Schema.Struct({
+      instanceId: text(256).check(Schema.isPattern(/\S/)),
+      model: text(256).check(Schema.isPattern(/\S/)),
+      options: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({ id: text(128), value: Schema.Union([text(512), Schema.Boolean]) }),
+        ).check(Schema.isMaxLength(32)),
+      ),
+    }),
+  ),
+});
+export type AnalysisSettings = typeof AnalysisSettings.Type;
 export type ImportSummary = typeof importSummary.Type;
 const importSession = Schema.Struct({
   type: Schema.Literal("session"),
+  analysis: Schema.optionalKey(AnalysisSettings),
   ...ticket,
   baseId: Schema.NullOr(id),
   draft: ImportDraft,
@@ -168,6 +194,7 @@ export const Library = Schema.Struct({
   profile,
   templates: Schema.Array(template),
   document: Schema.NullOr(snapshot),
+  initialDraft: Schema.optionalKey(snapshot),
 });
 export type Library = typeof Library.Type;
 
@@ -176,10 +203,21 @@ export const DocumentRequest = Schema.Union([
   Schema.Struct({ action: Schema.Literal("inspect"), original }),
   Schema.Struct({
     action: Schema.Literal("analyze"),
+    settingsRevision: revision,
     segments: Schema.Array(text(8000)).check(Schema.isMaxLength(500)),
     kind,
   }),
   Schema.Struct({ action: Schema.Literal("imports"), kind }),
+  Schema.Struct({
+    action: Schema.Literal("selectTemplate"),
+    kind,
+    id: Schema.NullOr(id),
+    previous: Schema.NullOr(id),
+  }),
+  Schema.Struct({ action: Schema.Literal("renameTemplate"), id, previous: label, name: label }),
+  Schema.Struct({ action: Schema.Literal("deleteTemplate"), id, previous: label }),
+  Schema.Struct({ action: Schema.Literal("analysisSettings") }),
+  Schema.Struct({ action: Schema.Literal("saveAnalysisSettings"), settings: AnalysisSettings }),
   Schema.Struct({ action: Schema.Literal("template"), id }),
   Schema.Struct({ action: Schema.Literal("original"), id }),
   Schema.Struct({ action: Schema.Literal("reviseTemplate"), id, baseId: id }),
@@ -223,8 +261,12 @@ export const DocumentResult = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("imports"),
     items: Schema.Array(importSummary),
-    templates: Schema.Array(template),
+    templates: Schema.Array(
+      Schema.Struct({ ...template.fields, ...summary, pageCount: Schema.optionalKey(revision) }),
+    ),
+    selectedId: Schema.optionalKey(Schema.NullOr(id)),
   }),
+  Schema.Struct({ type: Schema.Literal("settings"), settings: AnalysisSettings }),
   Schema.Struct({ type: Schema.Literal("approved"), template }),
   Schema.Struct({
     type: Schema.Literal("question"),
@@ -253,6 +295,7 @@ export const DocumentResult = Schema.Union([
       "agent",
       "storage",
       "contextLimit",
+      "inUse",
       "signature",
     ]),
   }),

@@ -1,6 +1,23 @@
-import { Fields, Mappings, sources, type DocumentRequest } from "@paperkite/contracts/documents";
+import {
+  Fields,
+  Mappings,
+  sources,
+  type AnalysisSettings,
+  type DocumentRequest,
+} from "@paperkite/contracts/documents";
 import { canTailor, checkMappings, validFields, visibleEntries } from "@paperkite/core/Documents";
-import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
+import {
+  ModelSelection,
+  isProviderTextGenerationCapable,
+  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+} from "@t3tools/contracts";
+import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
+import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+import * as FileSystem from "effect/FileSystem";
+import * as TextGenerators from "../../textGeneration/TextGenerators.ts";
+import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
+import * as ProviderInstanceRegistry from "../../provider/ProviderInstanceRegistry.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { readApplicantBackground } from "./ApplicantBackground.ts";
@@ -21,8 +38,79 @@ function object(properties: Record<string, unknown>) {
 }
 const encode = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
+const modelOutput = Schema.Struct({
+  mappings: Schema.Array(
+    Schema.Struct({
+      index: Schema.Int,
+      match: Schema.String,
+      label: Schema.String,
+      source: Schema.String,
+    }),
+  ),
+});
+const decodeSelection = Schema.decodeEffect(ModelSelection);
+const validateMappings = Schema.decodeUnknownEffect(Mappings);
+type Selection = NonNullable<AnalysisSettings["selection"]>;
+export class DocumentModel extends Context.Service<
+  DocumentModel,
+  {
+    readonly generate: (
+      selection: Selection,
+      prompt: string,
+    ) => Effect.Effect<readonly (typeof Mappings.Type)[number][], "agent">;
+  }
+>()("t3/paperkite/integration/DocumentAnalysis/DocumentModel") {}
+
+export const layer = Layer.effect(
+  DocumentModel,
+  Effect.gen(function* () {
+    const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+    const gate = yield* ProviderInstallationGate.ProviderInstallationGate;
+    const generators = yield* TextGenerators.TextGenerators;
+    const fs = yield* FileSystem.FileSystem;
+    const generate = Effect.fn("DocumentModel.generate")(
+      function* (selection: Selection, prompt: string) {
+        const modelSelection = yield* decodeSelection(selection);
+        const { instanceId, model } = modelSelection;
+        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "paperkite-analysis-" });
+        const request = {
+          operation: "analyzeDocument",
+          cwd,
+          modelSelection,
+          prompt,
+          outputSchema: modelOutput,
+        } as const;
+        const generator = yield* generators.runner(instanceId);
+        if (generator) return yield* generator(request);
+        const instance = yield* registry.getInstance(instanceId);
+        if (
+          !instance ||
+          !instance.enabled ||
+          !(instance.driverKind === "codex" || instance.driverKind === "claudeAgent")
+        )
+          return yield* Effect.fail("agent");
+        const status = yield* instance.snapshot.getSnapshot;
+        if (
+          !status.enabled ||
+          !isProviderTextGenerationCapable(status) ||
+          !status.models.some((m) => m.slug === model && m.supportsTextGeneration !== false)
+        )
+          return yield* Effect.fail("agent");
+        const run = TextGenerationOperations.structuredRunner(instance.textGeneration);
+        if (!run) return yield* Effect.fail("agent");
+        return yield* gate.execute(instanceId, run(request));
+      },
+      Effect.scoped,
+      Effect.flatMap((output) => validateMappings(output.mappings)),
+      Effect.mapError(() => "agent" as const),
+    );
+    return DocumentModel.of({ generate });
+  }),
+);
+
 export const analyzeDocument = Effect.fn("DocumentAnalysis.analyze")(function* (
   request: Extract<DocumentRequest, { action: "analyze" }>,
+  selection: AnalysisSettings["selection"],
 ) {
   const { kind, segments } = request;
   if (segments.join("").length > 80000) return yield* Effect.fail("invalid" as const);
@@ -34,21 +122,23 @@ export const analyzeDocument = Effect.fn("DocumentAnalysis.analyze")(function* (
     "Use short descriptive labels in the original language. name, firstName, lastName, email, phone, address, summary refer to the applicant. Mark separate work, education or skill entries with experience, education or skills in reading order. company, position and contact mean ONLY the target employer, advertised role and recipient, never past employers. Use text with a distinct label per freeform paragraph, subject or date. Identical label means identical value.",
     yield* encode(segments.map((text, index) => ({ index, text }))),
   ].join("\n");
-  const result = yield* analyzeText(
-    prompt,
-    object({
-      mappings: {
-        type: "array",
-        items: object({
-          index: { type: "integer" },
-          match: string,
-          label: string,
-          source: { type: "string", enum: sources.filter((source) => source !== "signature") },
-        }),
-      },
-    }),
-  );
-  const { mappings } = yield* decodeMappings(result);
+  const shape = object({
+    mappings: {
+      type: "array",
+      items: object({
+        index: { type: "integer" },
+        match: string,
+        label: string,
+        source: { type: "string", enum: sources.filter((source) => source !== "signature") },
+      }),
+    },
+  });
+  const mappings = selection
+    ? yield* (yield* DocumentModel).generate(
+        selection,
+        "Return only JSON matching this schema.\n" + (yield* encode(shape)) + "\n" + prompt,
+      )
+    : (yield* decodeMappings(yield* analyzeText(prompt, shape))).mappings;
   if (mappings.some((m) => m.source === "signature") || !checkMappings(segments, mappings))
     return yield* Effect.fail("agent" as const);
   return mappings;
