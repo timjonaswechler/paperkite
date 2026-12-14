@@ -24,6 +24,7 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
+import { APPLICATION_SETTINGS_GROUP } from "./settingsSearch";
 
 export const SETTINGS_DEVICE_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/settings/general",
@@ -38,10 +39,9 @@ export function SettingsScopeSentence() {
   const scope = useOptionalSettingsScope();
   const pathname = useLocation({ select: (location) => location.pathname });
   const gt = useGT();
-  // The applicant profile and library are shared by the server, independent of the selected project.
   if (
     scope === null ||
-    pathname === "/settings/profile" ||
+    APPLICATION_SETTINGS_GROUP.paths.some((path) => path === pathname) ||
     SETTINGS_DEVICE_ONLY_PATHS.has(pathname)
   )
     return null;

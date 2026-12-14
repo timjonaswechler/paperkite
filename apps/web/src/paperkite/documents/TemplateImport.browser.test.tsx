@@ -4,7 +4,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { requestDocument } from "./documentApi";
-import { TemplateImport } from "./TemplateImport";
+import { TemplateImport, TemplateSettingsPanel } from "./TemplateImport";
 
 vi.mock(import("./documentApi"), () => ({ requestDocument: vi.fn() }));
 
@@ -299,7 +299,9 @@ it("requires a user action for each package download and for build.sh, then retr
     }
     return { type: "error", reason: "invalid" };
   });
-  await using _screen = await render(<TemplateImport kind="cv" />);
+  await using _screen = await render(<TemplateSettingsPanel />, {
+    router: "/settings/document-templates",
+  });
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   drop(button("Import CV").element(), "Example.zip");
   await expect.element(page.getByText("cm-super (64.6 MB)")).toBeVisible();

@@ -1,8 +1,38 @@
 import { expect, it } from "vite-plus/test";
 import {
   filterAvailableSettingsSearchItems,
+  movedSettingsPath,
+  searchSettings,
   settingsNavGroups,
+  settingsSearchSection,
 } from "../components/settings/settingsSearch";
+
+it("keeps the application pages together and resolves search results and old profile links", () => {
+  const pages = ["/settings/profile", "/settings/document-templates", "/settings/attachments"];
+  for (const enabled of [false, true]) {
+    const groups = settingsNavGroups(enabled);
+    expect(groups.find((group) => group.heading === "Application")?.paths).toEqual(pages);
+    expect(groups.flatMap((group) => group.paths).filter((path) => pages.includes(path))).toEqual(
+      pages,
+    );
+  }
+  for (const [query, id, to] of [
+    ["Import CV", "document-templates", "/settings/document-templates"],
+    ["Import cover letter", "document-templates", "/settings/document-templates"],
+    ["Employment references", "attachment-library", "/settings/attachments"],
+    ["Certificates", "attachment-library", "/settings/attachments"],
+    ["Attachment library", "attachment-library", "/settings/attachments"],
+  ] as const) {
+    const results = searchSettings(query).filter((item) => item.id === id && item.to === to);
+    expect(results.map(settingsSearchSection)).toEqual(["Application"]);
+    expect(movedSettingsPath("/settings/profile", id)).toBe(to);
+    expect(movedSettingsPath(to, id)).toBeNull();
+  }
+  expect(searchSettings("Application").map((item) => item.to)).toEqual(
+    expect.arrayContaining(pages),
+  );
+  expect(movedSettingsPath("/settings/profile", "profile-cv")).toBeNull();
+});
 
 it("omits Git routes and composer shortcuts even when every native capability is available", () => {
   const items = filterAvailableSettingsSearchItems({

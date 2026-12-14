@@ -11,8 +11,10 @@ import type {
 import { checkMappings, defaultFields, isProfile } from "@paperkite/core/Documents";
 import { Base64 } from "effect/encoding";
 import { useGT } from "gt-react";
-import { FileUp, PenLine, History, Plus, ScanText, X } from "lucide-react";
+import { Files, FileUp, PenLine, History, Plus, ScanText, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
+import { useSearchableSetting } from "../../components/settings/settingsSearch";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -930,29 +932,57 @@ function SetupSignature() {
   );
 }
 
-export function DocumentSetup({ onSaved }: { onSaved?: (template: Template) => void } = {}) {
+function TemplateImports({ children }: { children: ReactNode }) {
   const gt = useGT();
   return (
-    <section className={onSaved ? "space-y-3 px-3 sm:px-4" : "space-y-3 border-t py-5"}>
-      {!onSaved && <h2 className="font-medium">{gt("Document templates")}</h2>}
+    <>
       <p className="text-sm text-muted-foreground">
-        {gt(
-          "Each CV or cover letter needs its own template to create a PDF. You can import the template now or later.",
-        )}{" "}
-        {onSaved
-          ? gt("Import a DOCX, ODT or TEX file, or a LaTeX project as a ZIP.")
-          : gt(
-              "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
-            )}{" "}
-        {gt("Imports are saved on this server until you approve or delete them.")}
+        {children} {gt("Imports are saved on this server until you approve or delete them.")}
       </p>
       <div className="@container">
         <div className="grid grid-cols-1 gap-2 @min-[29rem]:grid-cols-2">
-          <TemplateImport kind="cv" onSaved={onSaved} />
-          <TemplateImport kind="cover" onSaved={onSaved} />
+          <TemplateImport kind="cv" />
+          <TemplateImport kind="cover" />
         </div>
       </div>
-      {!onSaved && <SetupSignature />}
+    </>
+  );
+}
+
+export function DocumentSetup() {
+  const gt = useGT();
+  return (
+    <section className="space-y-3 border-t py-5">
+      <h2 className="font-medium">{gt("Document templates")}</h2>
+      <TemplateImports>
+        {gt(
+          "Each CV or cover letter needs its own template to create a PDF. You can import the template now or later.",
+        )}{" "}
+        {gt(
+          "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
+        )}
+      </TemplateImports>
+      <SetupSignature />
     </section>
+  );
+}
+
+export function TemplateSettingsPanel() {
+  const gt = useGT();
+  const setting = useSearchableSetting();
+  return (
+    <SettingsPageContainer>
+      <SettingsSection
+        {...setting("document-templates")}
+        icon={<Files className="size-4" />}
+        variant="plain"
+      >
+        <div className="space-y-3 px-3 sm:px-4">
+          <TemplateImports>
+            {gt("Import a DOCX, ODT or TEX file, or a LaTeX project as a ZIP.")}
+          </TemplateImports>
+        </div>
+      </SettingsSection>
+    </SettingsPageContainer>
   );
 }

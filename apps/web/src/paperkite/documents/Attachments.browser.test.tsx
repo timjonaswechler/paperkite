@@ -6,7 +6,6 @@ import { render } from "../../../test/render";
 import { requestAttachment } from "./attachmentApi";
 import { ApplicationAttachments } from "./Attachments";
 import { AttachmentSettingsPanel } from "./AttachmentLibrary";
-import { searchSettings, settingsNavGroups } from "../../components/settings/settingsSearch";
 
 vi.mock(import("./attachmentApi"), () => ({ requestAttachment: vi.fn() }));
 vi.mock("./Controls", () => ({ Pdf: ({ filename }: { filename: string }) => <p>{filename}</p> }));
@@ -69,7 +68,7 @@ it("selects a library file, checks page ranges and saves them only for this appl
   });
 });
 
-it("opens the profile library and handles a file that became used after loading", async () => {
+it("opens the attachment library and handles a file that became used after loading", async () => {
   await page.viewport(1024, 800);
   using network = vi
     .mocked(requestAttachment)
@@ -79,7 +78,7 @@ it("opens the profile library and handles a file that became used after loading"
         : { type: "error", reason: "inUse" },
     );
   await using _screen = await render(<AttachmentSettingsPanel />, {
-    router: "/settings/profile",
+    router: "/settings/attachments",
   });
   await expect.element(page.getByText(document.name)).toBeVisible();
   expect(network).toHaveBeenCalledWith(
@@ -102,16 +101,8 @@ it("opens the profile library and handles a file that became used after loading"
   await expect.element(page.getByText(document.name)).toBeVisible();
 });
 
-it("finds the library inside the profile and filters and edits library metadata without reading originals", async () => {
+it("filters and edits library metadata without reading originals", async () => {
   await page.viewport(1040, 800);
-  const paths = settingsNavGroups(false).flatMap((group) => group.paths);
-  expect(paths).toContain("/settings/profile");
-  expect(paths).not.toContain("/settings/attachments");
-  expect(
-    searchSettings("Employment references").some(
-      (item) => item.to === "/settings/profile" && item.id === "attachment-library",
-    ),
-  ).toBe(true);
   let library: LibraryAttachment[] = [
     document,
     { ...document, name: "Degree.pdf", id: "degree", category: "education", usageCount: 1 },
@@ -127,7 +118,7 @@ it("finds the library inside the profile and filters and edits library metadata 
     return { type: "error", reason: "storage" };
   });
   await using _screen = await render(<AttachmentSettingsPanel />, {
-    router: "/settings/profile",
+    router: "/settings/attachments",
   });
   const search = page.getByRole("searchbox", { name: "Search files" });
   await search.fill("Degree");

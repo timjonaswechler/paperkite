@@ -1,6 +1,6 @@
 # Vom eigenen Dokument zur Bewerbung
 
-Für den PDF-Export brauchst du pro Dokument eine passende Vorlage. Importiere deinen Lebenslauf oder dein Anschreiben bei der Einrichtung, unter **Einstellungen → Mein Profil → Dokumentvorlagen** oder in der Bewerbung unter **Lebenslauf** und **Anschreiben**. Ohne Bewerbung stehen beide Importe auf der Startseite zur Verfügung.
+Für den PDF-Export brauchst du pro Dokument eine passende Vorlage. Importiere deinen Lebenslauf oder dein Anschreiben bei der Einrichtung, unter **Einstellungen → Bewerbung → Dokumentvorlagen** oder in der Bewerbung unter **Lebenslauf** und **Anschreiben**. Ohne Bewerbung stehen beide Importe auf der Startseite zur Verfügung.
 
 ## Vorlage und Profil anlegen
 
@@ -21,7 +21,7 @@ Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die
 
 ## Eine Vorlage überarbeiten und vergleichen
 
-Öffne **Lebenslauf-Versionen** oder **Anschreiben-Versionen** in der Bewerbung oder unter **Einstellungen → Mein Profil → Dokumentvorlagen**. Wähle die gewünschte Version aus. Dort findest du ihre Feldzuordnungen, die Prüf-PDF und bei neu geprüften Versionen die verwendete PDF-Software. Hat sich deren Version geändert, prüfe die Vorlage als neue Version. **Original herunterladen** liefert die unveränderte hochgeladene Datei, bei einem LaTeX-Projekt das ganze ZIP.
+Öffne **Lebenslauf-Versionen** oder **Anschreiben-Versionen** in der Bewerbung oder unter **Einstellungen → Bewerbung → Dokumentvorlagen**. Wähle die gewünschte Version aus. Dort findest du ihre Feldzuordnungen, die Prüf-PDF und bei neu geprüften Versionen die verwendete PDF-Software. Hat sich deren Version geändert, prüfe die Vorlage als neue Version. **Original herunterladen** liefert die unveränderte hochgeladene Datei, bei einem LaTeX-Projekt das ganze ZIP.
 
 1. Wähle **Neue Version erstellen**. Du kannst direkt die Feldzuordnungen bearbeiten. Für ein geändertes Layout wähle **Überarbeitete Datei hochladen** und prüfe die Zuordnungen neu. Die bisherigen Versionen bleiben erhalten.
 2. Wähle **PDF prüfen**. Gemeinsame Felder verwenden dieselben Beispielwerte wie bei der gewählten Ausgangsversion. Für neue Felder gilt der Text in der Datei. Bei älteren Vorlagen ohne archivierte PDF kannst du die Vergleichs-PDF aus den ursprünglichen Feldwerten erstellen.
@@ -31,7 +31,7 @@ Das Profil gilt für den gesamten Paperkite-Server. Wer Zugang hat, kann auf die
 
 ## Profil bearbeiten
 
-Unter **Einstellungen → Mein Profil** kannst du deine persönlichen Daten, Berufserfahrung, Ausbildung und Kenntnisse auch ohne geöffnete Bewerbung bearbeiten. Hier siehst du die Angaben, die du beim Import ins Profil übernommen hast. Du kannst dein Profil auch von Hand anlegen.
+Unter **Einstellungen → Bewerbung → Mein Profil** kannst du deine persönlichen Daten, Berufserfahrung, Ausbildung und Kenntnisse auch ohne geöffnete Bewerbung bearbeiten. Hier siehst du die Angaben, die du beim Import ins Profil übernommen hast. Du kannst dein Profil auch von Hand anlegen.
 
 Im Abschnitt **Lebenslauf** findest du alle Stationen in einer Liste. Filtere nach **Berufserfahrung**, **Ausbildung** oder **Kenntnisse**. Die Suche berücksichtigt auch die Hintergrundnotizen. Über **Sortieren und filtern** kannst du nur Einträge mit Notizen anzeigen oder die Liste alphabetisch sortieren. Die alphabetische Ansicht verändert die gespeicherte Reihenfolge nicht. Welche Bereiche im PDF erscheinen und wo sie stehen, hängt von der gewählten Vorlage und ihren Feldzuordnungen ab.
 
@@ -45,7 +45,7 @@ Wenn du das Profil mit ungespeicherten Änderungen verlässt, fragt Paperkite na
 
 ## Eigene Anschrift und Empfängeranschrift
 
-Unter **Einstellungen → Mein Profil → Persönliche Daten** kannst du deine Anschrift in Einzelfeldern oder als Freitext pflegen. Bei den Einzelfeldern stehen Straße und Hausnummer in einer Zeile, darunter der optionale Zusatz, PLZ und Ort sowie das Land. Die Vorschau lässt leere Zeilen aus. Führende Nullen bleiben erhalten.
+Unter **Einstellungen → Bewerbung → Mein Profil → Persönliche Daten** kannst du deine Anschrift in Einzelfeldern oder als Freitext pflegen. Bei den Einzelfeldern stehen Straße und Hausnummer in einer Zeile, darunter der optionale Zusatz, PLZ und Ort sowie das Land. Die Vorschau lässt leere Zeilen aus. Führende Nullen bleiben erhalten.
 
 Eine vorhandene mehrzeilige Adresse öffnet sich als Freitext. Beim Umschalten bleiben beide Eingaben erhalten. Für **Eigene Anschrift** zählt die ausgewählte Darstellung. Du kannst einer Vorlage auch einzelne Werte zuordnen, etwa `{{Straße}}`, `{{Hausnummer}}`, `{{Adresszusatz}}`, `{{PLZ}}`, `{{Ort}}` und `{{Land}}`. Diese stammen immer aus den Einzelfeldern. Paperkite zerlegt Freitext nicht automatisch.
 
@@ -53,7 +53,7 @@ Ordne die Adresse des Unternehmens **Empfängeranschrift** zu und bearbeite sie 
 
 ## Unterschrift einrichten und übernehmen
 
-Öffne **Unterschrift** bei der Einrichtung oder unter **Einstellungen → Mein Profil**. Auch aus **Lebenslauf** und **Anschreiben** erreichst du dasselbe Profil.
+Öffne **Unterschrift** bei der Einrichtung oder unter **Einstellungen → Bewerbung → Mein Profil**. Auch aus **Lebenslauf** und **Anschreiben** erreichst du dasselbe Profil.
 
 1. Wähle **Unterschrift hinzufügen**. Zeichne mit der Maus, einem Finger oder einem Stift. Alternativ kannst du ein PNG oder JPEG bis 5 MiB und 16 Megapixel hochladen. Verwende gut sichtbare Schrift auf hellem oder transparentem Hintergrund.
 2. Prüfe die Vorschau, wähle **Unterschrift übernehmen** und speichere dein Profil. Hier kannst du die Grafik später ersetzen oder entfernen. Alle mit Serverzugang können sie sehen und verwenden.
@@ -117,7 +117,7 @@ Die Gestaltung kommt aus der Originaldatei. Prüfe insbesondere Seitenumbrüche,
 
 ## Zeugnisse und andere Anlagen
 
-Unter **Einstellungen → Mein Profil → Anlagen** kannst du Zeugnisse und andere Dateien einmal hochladen und in mehreren Bewerbungen verwenden. Ziehe die Dateien auf **Dateien hier ablegen** oder wähle **In Bibliothek hochladen**. Wenn du vorher eine Kategorie auswählst, erhalten alle neuen Dateien diese Kategorie. Ohne Auswahl landen sie unter **Sonstiges**.
+Unter **Einstellungen → Bewerbung → Anlagen** kannst du Zeugnisse und andere Dateien einmal hochladen und in mehreren Bewerbungen verwenden. Ziehe die Dateien auf **Dateien hier ablegen** oder wähle **In Bibliothek hochladen**. Wenn du vorher eine Kategorie auswählst, erhalten alle neuen Dateien diese Kategorie. Ohne Auswahl landen sie unter **Sonstiges**.
 
 Suche nach Dateinamen oder filtere nach **Arbeitszeugnisse**, **Abschlüsse**, **Zertifikate** und **Sonstiges**. Über den Stift kannst du Name und Kategorie ändern. Der neue Name gilt für alle Bewerbungen, die diese Datei verwenden. Das Original und deine Seitenauswahl bleiben erhalten. Die Zahl der Bewerbungen bezieht sich auf die aktuelle Auswahl. Über **Sortieren und filtern** findest du auch ungenutzte Dateien.
 
@@ -128,7 +128,7 @@ Du kannst mehrere Dateien auf einmal wählen. Pro Bewerbung sind bis zu 50 Anlag
 - Mit den Pfeilen änderst du die Reihenfolge. Paperkite speichert sie sofort für diese Bewerbung.
 - Öffne bei einem mehrseitigen PDF **Seiten wählen**. Für Seite 4 gefolgt von den Seiten 1 und 2 gib `4, 1–2` ein. Jede Seite darf nur einmal vorkommen. Für alle Seiten in Originalreihenfolge lass das Feld leer.
 - **Auswahl anzeigen** zeigt die gewählten Seiten. **PDF herunterladen** lädt die gerade angezeigte Fassung. Über **Original anzeigen** kannst du das vollständige PDF prüfen. Übernimm deine Eingabe mit **Seitenauswahl speichern**. Andere Bewerbungen und das Original bleiben unverändert.
-- Mit dem Kreuz entfernst du eine Bibliotheksdatei aus der Bewerbung. Löschen kannst du das Original unter **Einstellungen → Mein Profil → Anlagen**, sobald es keine Bewerbung mehr verwendet. Bei einer Einzeldatei löscht der Papierkorb nach Bestätigung auch die gespeicherte Datei.
+- Mit dem Kreuz entfernst du eine Bibliotheksdatei aus der Bewerbung. Löschen kannst du das Original unter **Einstellungen → Bewerbung → Anlagen**, sobald es keine Bewerbung mehr verwendet. Bei einer Einzeldatei löscht der Papierkorb nach Bestätigung auch die gespeicherte Datei.
 
 Die Seitenauswahl erzeugt eine neue PDF-Datei. Wenn du eine digitale Signatur im Original erhalten möchtest, verwende die vollständige Originaldatei. Alle Personen mit Zugang zu diesem Paperkite-Server können die vollständigen Dateien einsehen. Die Zuordnung zu einer Bewerbung regelt die Ablage. Das Zusammenstellen der Anlagen löst keinen Versand aus.
 

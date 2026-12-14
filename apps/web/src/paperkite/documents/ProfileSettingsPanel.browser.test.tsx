@@ -11,14 +11,6 @@ import { ProfileSettingsPanel } from "./ProfileSettingsPanel";
 vi.mock("../../components/chat/GlobalVoiceInputIndicator", () => ({
   GlobalVoiceInputIndicator: () => null,
 }));
-vi.mock(import("./attachmentApi"), () => ({
-  requestAttachment: async () => ({
-    type: "state" as const,
-    revision: 0,
-    selection: [],
-    library: [],
-  }),
-}));
 vi.mock(import("./documentApi"), () => ({ requestDocument: vi.fn() }));
 
 it("edits imported profile entries without an application and preserves a newer revision", async () => {
@@ -28,7 +20,6 @@ it("edits imported profile entries without an application and preserves a newer 
     fields: [{ key: "experience", label: "Role", entries: ["Studio"] }],
   };
   using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
-    if (body.action === "imports") return { type: "imports", templates: [], items: [] };
     if (body.action === "library" && body.applicationId === null)
       return { type: "library", library: { profile, templates: [], document: null } };
     if (body.action === "profile" && body.profile.revision === profile.revision) {
@@ -49,9 +40,6 @@ it("edits imported profile entries without an application and preserves a newer 
   };
   await expect.element(page.getByText("Studio", { exact: true })).toBeVisible();
   for (const query of [
-    "Import CV",
-    "Attachment library",
-    "Certificates",
     "CV",
     "Signature",
     "Postal code",
@@ -98,7 +86,6 @@ it("organizes CV entries in a narrow profile and saves only the applied changes 
     ],
   };
   using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
-    if (body.action === "imports") return { type: "imports", templates: [], items: [] };
     if (body.action === "library")
       return { type: "library", library: { profile, templates: [], document: null } };
     if (body.action === "profile") profile = body.profile;
@@ -152,7 +139,6 @@ it.each(["save", "discard"])(
   async (action) => {
     await page.viewport(1280, 900);
     using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
-      if (body.action === "imports") return { type: "imports", templates: [], items: [] };
       if (body.action === "library")
         return {
           type: "library",
@@ -177,7 +163,9 @@ it.each(["save", "discard"])(
     await expect.element(warning).not.toBeInTheDocument();
     await expect.element(name).toHaveValue("Alex Example");
     const router = screen.router!;
-    void router.navigate({ to: "/settings/general" });
+    void router.navigate({
+      to: action === "save" ? "/settings/document-templates" : "/settings/attachments",
+    });
     await button("Keep editing").click();
     await expect.element(warning).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/settings/profile");

@@ -21,6 +21,8 @@ export type SettingsPath =
   | "/settings/projects"
   | "/settings/general"
   | "/settings/profile"
+  | "/settings/document-templates"
+  | "/settings/attachments"
   | "/settings/diagnostics"
   | "/settings/voice"
   | "/settings/appearance"
@@ -92,6 +94,8 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
   "/settings/profile": msg("My profile"),
+  "/settings/document-templates": msg("Document templates"),
+  "/settings/attachments": msg("Application attachments"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
   "/settings/keybindings": msg("Keybindings"),
@@ -119,6 +123,10 @@ type SettingsNavGroup = {
   readonly headingHidden?: true;
   readonly paths: ReadonlyArray<SettingsPath>;
 };
+export const APPLICATION_SETTINGS_GROUP: SettingsNavGroup = {
+  heading: msg("Application"),
+  paths: ["/settings/profile", "/settings/document-templates", "/settings/attachments"],
+};
 /** Sidebar order. A group with a hidden heading is set apart on screen by space alone. */
 const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
@@ -126,13 +134,13 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     headingHidden: true,
     paths: [
       "/settings/general",
-      "/settings/profile",
       "/settings/appearance",
       "/settings/chat",
       "/settings/keybindings",
       "/settings/voice",
     ],
   },
+  APPLICATION_SETTINGS_GROUP,
   {
     heading: msg("Agents"),
     paths: [
@@ -165,6 +173,12 @@ export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
   return hasSecretProvidersEnvironment
     ? ALL_SETTINGS_NAV_GROUPS
     : SETTINGS_NAV_GROUPS_WITHOUT_SECRETS;
+}
+export function settingsSearchSection(item: SettingsSearchItem) {
+  const section = SETTINGS_SECTION_LABELS[item.to];
+  return section === item.title && APPLICATION_SETTINGS_GROUP.paths.includes(item.to)
+    ? APPLICATION_SETTINGS_GROUP.heading
+    : section;
 }
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
   return `keybinding-${command}` as const;
@@ -205,6 +219,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Personal details"),
     to: "/settings/profile",
     searchTerms: [
+      APPLICATION_SETTINGS_GROUP.heading,
       msg("Cover letter"),
       msg("Full name"),
       msg("First name"),
@@ -224,14 +239,23 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "document-templates",
     title: msg("Document templates"),
-    to: "/settings/profile",
-    searchTerms: [msg("Import CV"), msg("Import cover letter")],
+    to: "/settings/document-templates",
+    searchTerms: [
+      APPLICATION_SETTINGS_GROUP.heading,
+      msg("Import CV"),
+      msg("Import cover letter"),
+      "DOCX",
+      "ODT",
+      "LaTeX",
+    ],
   },
   {
     id: "attachment-library",
     title: msg("Application attachments"),
-    to: "/settings/profile",
+    to: "/settings/attachments",
     searchTerms: [
+      APPLICATION_SETTINGS_GROUP.heading,
+      msg("Attachment"),
       msg("Attachment library"),
       msg("Employment references"),
       msg("Degrees"),
@@ -1227,6 +1251,8 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/projects": "project",
   "/settings/general": null,
   "/settings/profile": null,
+  "/settings/document-templates": null,
+  "/settings/attachments": null,
   "/settings/voice": null,
   "/settings/appearance": null,
   "/settings/chat": null,
@@ -1252,6 +1278,7 @@ const RENAMED_SETTINGS_PATHS: Readonly<Record<string, SettingsPath>> = {
 };
 const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/general",
+  "/settings/profile",
   "/settings/appearance",
   "/settings/source-control",
   "/settings/connections",

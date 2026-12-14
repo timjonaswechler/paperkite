@@ -22,7 +22,8 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { useState } from "react";
-import { SettingsSection } from "../../components/settings/settingsLayout";
+import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
+import { useSearchableSetting } from "../../components/settings/settingsSearch";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -415,21 +416,23 @@ function Library({
 
 export function AttachmentSettingsPanel() {
   const gt = useGT();
+  const setting = useSearchableSetting();
   const controller = useAttachments(null);
   return (
-    <SettingsSection
-      id="attachment-library"
-      title={gt("Application attachments")}
-      icon={<FolderOpen className="size-4" />}
-      variant="plain"
-    >
-      <div className="space-y-4 px-3 sm:px-4">
-        <p className="text-sm text-muted-foreground">
-          {gt("Store certificates and other files here to reuse them across applications.")}
-        </p>
-        <Library controller={controller} applicationId={null} />
-      </div>
-    </SettingsSection>
+    <SettingsPageContainer>
+      <SettingsSection
+        {...setting("attachment-library")}
+        icon={<FolderOpen className="size-4" />}
+        variant="plain"
+      >
+        <div className="space-y-4 px-3 sm:px-4">
+          <p className="text-sm text-muted-foreground">
+            {gt("Store certificates and other files here to reuse them across applications.")}
+          </p>
+          <Library controller={controller} applicationId={null} />
+        </div>
+      </SettingsSection>
+    </SettingsPageContainer>
   );
 }
 
