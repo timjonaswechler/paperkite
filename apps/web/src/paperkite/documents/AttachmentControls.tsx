@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import { Base64 } from "effect/encoding";
 import { useGT, useLocale } from "gt-react";
 import { FileImage, FileText, Trash2, Upload } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertDialog,
   AlertDialogHeader,
@@ -26,6 +26,7 @@ import { Spinner } from "../../components/ui/spinner";
 import { randomUUID } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { Badge } from "../../components/ui/badge";
+import { DocumentFileButton } from "./DocumentDropZone";
 import { requestAttachment } from "./attachmentApi";
 
 const validName = Schema.is(AttachmentName);
@@ -124,6 +125,8 @@ export function useAttachments(applicationId: string | null) {
 
 export type Controller = ReturnType<typeof useAttachments>;
 
+export const attachmentAccept = ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg";
+
 export function UploadFiles({
   controller,
   applicationId,
@@ -134,35 +137,17 @@ export function UploadFiles({
   applicationId: string | null;
 }) {
   const gt = useGT();
-  const ref = useRef<HTMLInputElement>(null);
   return (
-    <>
-      <input
-        hidden
-        ref={ref}
-        type="file"
-        multiple
-        accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-        onChange={(event) => {
-          const files = Array.from(event.currentTarget.files ?? []);
-          event.currentTarget.value = "";
-          if (files.length) {
-            if (onFiles) onFiles(files);
-            else void controller.upload(files, applicationId);
-          }
-        }}
-      />
-      <Button
-        size="sm-multiline"
-        className="max-w-full"
-        variant={applicationId ? "outline" : "default"}
-        disabled={controller.busy || !controller.state}
-        onClick={() => ref.current?.click()}
-      >
-        <Upload />
-        {applicationId ? gt("Upload for this application only") : gt("Upload to library")}
-      </Button>
-    </>
+    <DocumentFileButton
+      multiple
+      accept={attachmentAccept}
+      disabled={controller.busy || !controller.state}
+      variant={applicationId ? "outline" : "default"}
+      onFiles={onFiles ?? ((files) => void controller.upload(files, applicationId))}
+    >
+      <Upload />
+      {applicationId ? gt("Upload for this application only") : gt("Upload to library")}
+    </DocumentFileButton>
   );
 }
 

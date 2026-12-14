@@ -1,7 +1,7 @@
 import "~/index.css";
 import type { ImportSession } from "@paperkite/contracts/documents";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { requestDocument } from "./documentApi";
 import { TemplateImport, TemplateSettingsPanel } from "./TemplateImport";
@@ -48,12 +48,16 @@ it("rejects blocked and ambiguous drops, then imports and corrects only the targ
       <fieldset disabled>
         <TemplateImport kind="cv" />
       </fieldset>
-      <TemplateImport kind="cover" />
+      <TemplateSettingsPanel />
     </>,
+    { router: "/settings/document-templates" },
   );
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   drop(page.getByText("or drop a file here").first().element(), "Blocked.tex");
-  const cover = button("Import cover letter").element();
+  const cover = page
+    .getByRole("group", { name: "Cover letter" })
+    .getByText("Drop a file here")
+    .element();
   drop(cover, "One.tex", "Two.tex");
   await expect.element(page.getByRole("alert")).toHaveTextContent("Import one file at a time.");
   drop(cover, "Document.pdf");
@@ -77,6 +81,30 @@ it("rejects blocked and ambiguous drops, then imports and corrects only the targ
       original: { format: "zip", data: btoa("Fixed.zip") },
     },
   ]);
+});
+
+it("allows retrying the same CV from the file picker after a failed import", async () => {
+  using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
+    if (request.action === "imports") return { type: "imports", templates: [], items: [] };
+    return { type: "error", reason: "invalid" };
+  });
+  await using _screen = await render(<TemplateSettingsPanel />, {
+    router: "/settings/document-templates",
+  });
+  const row = page.getByRole("group", { name: "CV", exact: true });
+  const input = row.element().querySelector<HTMLInputElement>('input[type="file"]')!;
+  const file = new File(["Example"], "Example.odt");
+  expect(input.multiple).toBe(false);
+  for (const attempt of [1, 2]) {
+    await userEvent.upload(input, file);
+    await vi.waitFor(() => {
+      const imports = network.mock.calls.map(([r]) => r).filter((r) => r.action === "beginImport");
+      expect(imports).toHaveLength(attempt);
+      expect(imports.at(-1)).toMatchObject({ kind: "cv", original: { format: "odt" } });
+    });
+    await expect.element(row.getByRole("button", { name: "Choose file" })).toBeEnabled();
+    expect(input.value).toBe("");
+  }
 });
 
 it("resumes a project, saves field edits and retries the check without any model request", async () => {
@@ -303,8 +331,12 @@ it("requires a user action for each package download and for build.sh, then retr
     router: "/settings/document-templates",
   });
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  drop(button("Import CV").element(), "Example.zip");
+  drop(page.getByRole("heading", { name: "CV", exact: true }).element(), "Example.zip");
   await expect.element(page.getByText("cm-super (64.6 MB)")).toBeVisible();
+  expect(network.mock.calls.find(([r]) => r.action === "beginImport")?.[0]).toMatchObject({
+    kind: "cv",
+    name: "Example",
+  });
   expect(
     network.mock.calls.some(([r]) => r.action === "installTex" || r.action === "enableScript"),
   ).toBe(false);

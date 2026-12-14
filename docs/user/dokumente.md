@@ -4,7 +4,7 @@ Für den PDF-Export brauchst du pro Dokument eine passende Vorlage. Importiere d
 
 ## Vorlage und Profil anlegen
 
-1. Ziehe eine einzelne Datei auf das gestrichelte Feld für **Lebenslauf importieren** oder **Anschreiben importieren**. Du kannst die Datei auch über die jeweilige Schaltfläche auswählen. Unterstützt werden Word (`.docx`), LibreOffice Writer (`.odt`) und LaTeX-Projekte (`.zip`) bis 5 MiB sowie einzelne LaTeX-Dateien (`.tex`, UTF-8) bis 300 kB. Prüfe die Vorschau und gib der Vorlage einen Namen.
+1. Ziehe unter **Dokumentvorlagen** eine einzelne Datei auf die Zeile **Lebenslauf** oder **Anschreiben**. Über die Schaltfläche in derselben Zeile kannst du die Datei auch auswählen. Unterstützt werden Word (`.docx`), LibreOffice Writer (`.odt`) und LaTeX-Projekte (`.zip`) bis 5 MiB sowie einzelne LaTeX-Dateien (`.tex`, UTF-8) bis 300 kB. Prüfe die Vorschau und gib der Vorlage einen Namen.
 2. **Felder mit Codex erkennen** schickt den ausgelesenen Text zur Analyse an Codex. Dabei können Kosten entstehen. Wenn du das vermeiden möchtest, nutze **Alle Textstellen anzeigen** und das Plus neben einer Textstelle. Paperkite erkennt auch einfache Platzhalter wie `{{Firma}}` lokal.
 3. Bestimme für jedes Feld, welchen Text Paperkite ersetzen soll. Bei „Bewerbung bei Nordlicht GmbH“ kannst du beispielsweise nur „Nordlicht GmbH“ auswählen und dem Feld **Unternehmen** zuordnen. Der Wortlaut muss in dieser Textstelle genau einmal vorkommen. Für unabhängige Freitexte vergib unterschiedliche Feldnamen.
 4. Ordne jeder beruflichen Station die Quelle **Berufserfahrung** zu. So entsteht eine Liste. **Ausbildung** und **Kenntnisse** funktionieren genauso. Bei mehrteiligen Tabellen oder komplexen LaTeX-Befehlen prüfe die Zuordnung besonders sorgfältig.
@@ -117,7 +117,7 @@ Die Gestaltung kommt aus der Originaldatei. Prüfe insbesondere Seitenumbrüche,
 
 ## Zeugnisse und andere Anlagen
 
-Unter **Einstellungen → Bewerbung → Anlagen** kannst du Zeugnisse und andere Dateien einmal hochladen und in mehreren Bewerbungen verwenden. Ziehe die Dateien auf **Dateien hier ablegen** oder wähle **In Bibliothek hochladen**. Wenn du vorher eine Kategorie auswählst, erhalten alle neuen Dateien diese Kategorie. Ohne Auswahl landen sie unter **Sonstiges**.
+Unter **Einstellungen → Bewerbung → Anlagen** kannst du Zeugnisse und andere Dateien einmal hochladen und in mehreren Bewerbungen verwenden. Ziehe die Dateien auf die Zeile **In Bibliothek hochladen** oder wähle **Dateien auswählen**. Wenn du vorher eine Kategorie auswählst, erhalten alle neuen Dateien diese Kategorie. Ohne Auswahl landen sie unter **Sonstiges**.
 
 Suche nach Dateinamen oder filtere nach **Arbeitszeugnisse**, **Abschlüsse**, **Zertifikate** und **Sonstiges**. Über den Stift kannst du Name und Kategorie ändern. Der neue Name gilt für alle Bewerbungen, die diese Datei verwenden. Das Original und deine Seitenauswahl bleiben erhalten. Die Zahl der Bewerbungen bezieht sich auf die aktuelle Auswahl. Über **Sortieren und filtern** findest du auch ungenutzte Dateien.
 

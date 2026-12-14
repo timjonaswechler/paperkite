@@ -13,6 +13,7 @@ import {
   MenuSeparator,
   MenuCheckboxItem,
 } from "../../components/ui/menu";
+import { cn } from "../../lib/utils";
 import { Button } from "../../components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../../components/ui/input-group";
 
@@ -155,19 +156,21 @@ export function DocumentSort<T extends string>({
 }
 
 export function DocumentList({
+  embedded = false,
   label,
   empty,
   message,
   children,
 }: {
   label: string;
+  embedded?: boolean;
   empty: boolean;
   message: string;
   children: ReactNode;
 }) {
   return (
     <div
-      className="max-h-96 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/60"
+      className={cn("max-h-96 overflow-y-auto", !embedded && "rounded-lg border border-border/60")}
       role="region"
       aria-label={label}
       tabIndex={0}

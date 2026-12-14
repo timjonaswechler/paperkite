@@ -109,6 +109,7 @@ it("filters and edits library metadata without reading originals", async () => {
   ];
   using network = vi.mocked(requestAttachment).mockImplementation(async (body) => {
     if (body.action === "list") return { type: "state", revision: 0, library, selection: [] };
+    if (body.action === "upload") return { type: "saved" };
     if (body.action === "edit") {
       library = library.map((file) =>
         file.id === body.id ? { ...file, name: body.name, category: body.category } : file,
@@ -140,6 +141,18 @@ it("filters and edits library metadata without reading originals", async () => {
   await button("Category").click();
   await page.getByRole("menuitemradio", { name: "Employment references" }).click();
   await expect.element(page.getByText("Degree.pdf")).not.toBeInTheDocument();
+  const dataTransfer = new DataTransfer();
+  for (const name of ["Role.pdf", "Job.png"]) dataTransfer.items.add(new File([name], name));
+  const drop = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer });
+  page.getByRole("heading", { name: "Upload to library" }).element().dispatchEvent(drop);
+  expect(drop.defaultPrevented).toBe(true);
+  await vi.waitFor(() =>
+    expect(network.mock.calls.map(([r]) => r).filter((r) => r.action === "upload")).toMatchObject([
+      { name: "Role.pdf", category: "employment", applicationId: null },
+      { name: "Job.png", category: "employment", applicationId: null },
+    ]),
+  );
+  await expect.element(button("Choose files")).toBeEnabled();
   await search.fill("unrelated");
   await expect.element(page.getByText("No matching files")).toBeVisible();
   await button("Clear filters").click();

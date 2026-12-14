@@ -11,10 +11,9 @@ import type {
 import { checkMappings, defaultFields, isProfile } from "@paperkite/core/Documents";
 import { Base64 } from "effect/encoding";
 import { useGT } from "gt-react";
-import { Files, FileUp, PenLine, History, Plus, ScanText, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
-import { useSearchableSetting } from "../../components/settings/settingsSearch";
+import { FileUp, PenLine, History, Plus, ScanText, X } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { SettingsPageContainer } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -32,7 +31,12 @@ import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
 import { cn, randomUUID } from "../../lib/utils";
 import { FieldsForm, Pdf, SourceSelect, useDocumentActions, useFieldLabels } from "./Controls";
-import { DocumentDropZone } from "./DocumentDropZone";
+import {
+  DocumentDropZone,
+  DocumentFileButton,
+  DocumentUploadRow,
+  DocumentUploadSection,
+} from "./DocumentDropZone";
 import { isAddress } from "./ApplicantAddress";
 import { ProfileEditor } from "./ProfileEditor";
 import { SignatureInput } from "./SignatureInput";
@@ -186,6 +190,8 @@ function draftWriter(
   };
 }
 
+const templateAccept = ".docx,.odt,.tex,.zip";
+
 function TemplateFileInput({
   children,
   label,
@@ -202,7 +208,6 @@ function TemplateFileInput({
   onFiles: (files: File[]) => void;
 }) {
   const gt = useGT();
-  const input = useRef<HTMLInputElement>(null);
   return (
     <DocumentDropZone
       disabled={disabled}
@@ -213,29 +218,16 @@ function TemplateFileInput({
       )}
     >
       {children}
-      <input
-        type="file"
-        ref={input}
-        hidden
-        disabled={disabled}
-        accept=".docx,.odt,.tex,.zip"
-        onChange={(event) => {
-          const files = Array.from(event.currentTarget.files ?? []);
-          event.currentTarget.value = "";
-          if (files.length) onFiles(files);
-        }}
-      />
-      <Button
+      <DocumentFileButton
         title={title}
-        variant="outline"
         size="multiline"
-        className="max-w-full"
+        accept={templateAccept}
         disabled={disabled}
-        onClick={() => input.current?.click()}
+        onFiles={onFiles}
       >
         {loading ? <Spinner /> : <FileUp />}
         <span className="wrap-anywhere">{label}</span>
-      </Button>
+      </DocumentFileButton>
       <span className="text-xs text-muted-foreground">{gt("or drop a file here")}</span>
     </DocumentDropZone>
   );
@@ -704,11 +696,13 @@ function TemplateEditor({
   );
 }
 export function TemplateImport({
+  inSettings = false,
   children,
   kind,
   onSaved,
   selectedId,
 }: {
+  inSettings?: boolean;
   children?: ReactNode;
   kind: DocumentKind;
   selectedId?: string | undefined;
@@ -791,47 +785,39 @@ export function TemplateImport({
     select(null);
     setError("");
   };
-  return (
+  const disabled = busy || reading || !!data || !!selected;
+  const onFiles = (files: File[]) => void read(files);
+  const versionsButton = versions.length > 0 && (
+    <Button
+      variant="outline"
+      size="multiline"
+      className="max-w-full"
+      disabled={busy || reading}
+      onClick={() => {
+        setError("");
+        select(versions.find((v) => v.id === selectedId) ?? versions[0]!);
+      }}
+    >
+      <History />
+      <span className="wrap-anywhere">
+        {kind === "cv" ? gt("CV versions") : gt("Cover letter versions")}
+      </span>
+    </Button>
+  );
+  const notices = (!items || items.length > 0 || error || saved) && (
     <div className="min-w-0 space-y-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <TemplateFileInput
-          label={kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
-          title={gt("Imports are saved on this server until you approve or delete them.")}
-          disabled={busy || reading || !!data || !!selected}
-          loading={busy || reading}
-          onFiles={(files) => void read(files)}
-        >
-          {children}
-        </TemplateFileInput>
-        {!!versions.length && (
-          <Button
-            variant="outline"
-            size="multiline"
-            className="max-w-full"
-            disabled={busy || reading}
-            onClick={() => {
-              setError("");
-              select(versions.find((v) => v.id === selectedId) ?? versions[0]!);
-            }}
-          >
-            <History />
-            <span className="wrap-anywhere">
-              {kind === "cv" ? gt("CV versions") : gt("Cover letter versions")}
-            </span>
-          </Button>
-        )}
-      </div>
       {items ? (
         items.map((item) => (
           <div key={item.id}>
             <Button
               variant="ghost"
-              size="sm"
-              className="max-w-[min(100%,15rem)]"
+              size={inSettings ? "sm-multiline" : "sm"}
+              className={inSettings ? "max-w-full" : "max-w-[min(100%,15rem)]"}
               disabled={busy || reading}
               onClick={() => void resume(item.id)}
             >
-              <span className="truncate">
+              {inSettings && <PenLine aria-hidden="true" />}
+              <span className={inSettings ? "text-left wrap-anywhere" : "truncate"}>
                 {gt("Resume {name}", { name: item.name || gt("Draft") })}
               </span>
             </Button>
@@ -851,6 +837,44 @@ export function TemplateImport({
         <p className="text-xs text-muted-foreground wrap-anywhere" role="status">
           {gt("Saved {name}", { name: saved })}
         </p>
+      )}
+    </div>
+  );
+  return (
+    <>
+      {inSettings ? (
+        <DocumentUploadRow
+          title={kind === "cv" ? gt("CV") : gt("Cover letter")}
+          description={gt("DOCX, ODT or LaTeX ZIP up to 5 MiB · TEX up to 300 KB")}
+          disabled={disabled}
+          loading={busy || reading}
+          accept={templateAccept}
+          onFiles={onFiles}
+          status={
+            (versionsButton || notices) && (
+              <div className="space-y-1">
+                {versionsButton}
+                {notices}
+              </div>
+            )
+          }
+        />
+      ) : (
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <TemplateFileInput
+              label={kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
+              title={gt("Imports are saved on this server until you approve or delete them.")}
+              disabled={disabled}
+              loading={busy || reading}
+              onFiles={onFiles}
+            >
+              {children}
+            </TemplateFileInput>
+            {versionsButton}
+          </div>
+          {notices}
+        </div>
       )}
       <Dialog
         open={data !== null || selected !== null}
@@ -897,7 +921,7 @@ export function TemplateImport({
           )}
         </DialogPopup>
       </Dialog>
-    </div>
+    </>
   );
 }
 
@@ -932,12 +956,19 @@ function SetupSignature() {
   );
 }
 
-function TemplateImports({ children }: { children: ReactNode }) {
+export function DocumentSetup() {
   const gt = useGT();
   return (
-    <>
+    <section className="space-y-3 border-t py-5">
+      <h2 className="font-medium">{gt("Document templates")}</h2>
       <p className="text-sm text-muted-foreground">
-        {children} {gt("Imports are saved on this server until you approve or delete them.")}
+        {gt(
+          "Each CV or cover letter needs its own template to create a PDF. You can import the template now or later.",
+        )}{" "}
+        {gt(
+          "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
+        )}{" "}
+        {gt("Imports are saved on this server until you approve or delete them.")}
       </p>
       <div className="@container">
         <div className="grid grid-cols-1 gap-2 @min-[29rem]:grid-cols-2">
@@ -945,23 +976,6 @@ function TemplateImports({ children }: { children: ReactNode }) {
           <TemplateImport kind="cover" />
         </div>
       </div>
-    </>
-  );
-}
-
-export function DocumentSetup() {
-  const gt = useGT();
-  return (
-    <section className="space-y-3 border-t py-5">
-      <h2 className="font-medium">{gt("Document templates")}</h2>
-      <TemplateImports>
-        {gt(
-          "Each CV or cover letter needs its own template to create a PDF. You can import the template now or later.",
-        )}{" "}
-        {gt(
-          "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
-        )}
-      </TemplateImports>
       <SetupSignature />
     </section>
   );
@@ -969,20 +983,15 @@ export function DocumentSetup() {
 
 export function TemplateSettingsPanel() {
   const gt = useGT();
-  const setting = useSearchableSetting();
   return (
     <SettingsPageContainer>
-      <SettingsSection
-        {...setting("document-templates")}
-        icon={<Files className="size-4" />}
-        variant="plain"
+      <DocumentUploadSection
+        id="document-templates"
+        note={gt("Imports are saved on this server until you approve or delete them.")}
       >
-        <div className="space-y-3 px-3 sm:px-4">
-          <TemplateImports>
-            {gt("Import a DOCX, ODT or TEX file, or a LaTeX project as a ZIP.")}
-          </TemplateImports>
-        </div>
-      </SettingsSection>
+        <TemplateImport kind="cv" inSettings />
+        <TemplateImport kind="cover" inSettings />
+      </DocumentUploadSection>
     </SettingsPageContainer>
   );
 }
