@@ -8,7 +8,10 @@ import {
   createTemplateVersions,
 } from "@paperkite/core/DocumentStore";
 import { createChatContext } from "../paperkite/integration/ChatContext.ts";
-import { createApplications } from "../paperkite/integration/Applications.ts";
+import {
+  createApplications,
+  createPostingAnalyses,
+} from "../paperkite/integration/Applications.ts";
 import { coreMigrationEntries } from "./CoreMigrationCatalog.ts";
 import { createMigrationRunner } from "./MigrationRunner.ts";
 import Workflows from "./Migrations/SingleServerWorkflows.ts";
@@ -28,6 +31,7 @@ const binding = createMigrationRunner(
     [119, "DocumentBuilds", addDocumentBuilds] as const,
     [120, "DocumentPreferences", createDocumentPreferences] as const,
     [121, "ChatContext", createChatContext] as const,
+    [122, "PostingAnalyses", createPostingAnalyses] as const,
   ].toSorted(([a], [b]) => a - b),
 );
 

@@ -84,7 +84,7 @@
     {
       "source": "integration/t3/overrides/apps/web/test/fakeServer.ts",
       "target": "apps/web/test/fakeServer.ts",
-      "reason": "Test-only typed product descriptor/fetch/RpcSessionFactory fixture, with genuine generated protocol client for unanswered calls, actual product DTOs, captured stream ownership, explicit disconnection/interruption and asynchronous cleanup; Native SDK fakeEnvironment remains unchanged. Simulate independent application chat creation, running turns and deletion through native shell events."
+      "reason": "Test-only typed product descriptor/fetch/RpcSessionFactory fixture, with genuine generated protocol client for unanswered calls, actual product DTOs, captured stream ownership, explicit disconnection/interruption and asynchronous cleanup; Native SDK fakeEnvironment remains unchanged. Simulate independent application chat creation, running turns and deletion through native shell events. Support synthetic posting analysis responses without model calls."
     },
     {
       "source": "integration/t3/overrides/apps/web/test/singleServerOrchestrationFixtures.ts",
@@ -2916,7 +2916,7 @@
       "target": "apps/web/src/components/ChatView.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "44cf606c45dffb24d9d16dcf441c44a3092300dc44ebb64c2b9d5f836751577e",
-      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees. Retry the selected-model fanout through the actual visible Submit message control, preserving the initial keyboard send, both explicit duplicate-send confirmations, exact root-folder/model/message ordering, distinct threads and restored draft. This avoids an extra editor-focus action before retry while retaining the composer's real disabled/busy/authorization guards. Verify application chat isolation, draft retention, explicit deletion and two-way navigation between a chat and its subagents."
+      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees. Retry the selected-model fanout through the actual visible Submit message control, preserving the initial keyboard send, both explicit duplicate-send confirmations, exact root-folder/model/message ordering, distinct threads and restored draft. This avoids an extra editor-focus action before retry while retaining the composer's real disabled/busy/authorization guards. Verify application chat isolation, draft retention, explicit deletion and two-way navigation between a chat and its subagents. Check the background posting review flow without navigating away."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/settingsScopeNavigation.test.ts",
@@ -9279,7 +9279,7 @@
       "target": "apps/web/src/components/AppSidebarLayout.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "2073a3efcaca01f467626164354b30bcd8ee4810ce14473de8bc1609f63355d9",
-      "reason": "Remove the global PR panel and its direct implementation imports from the native app shell."
+      "reason": "Remove the global PR panel and its direct implementation imports from the native app shell. Show preparation activity on the collapsed sidebar control."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/ChatMarkdown.tsx",

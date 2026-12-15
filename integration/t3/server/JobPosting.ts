@@ -209,10 +209,11 @@ const readRendered = (url: string, offlinePage: OfflinePage) =>
     Effect.orElseSucceed(() => ""),
   );
 
-const analyze = (text: string) =>
+export const analyzePostingText = (text: string) =>
   extract(text).pipe(
     Effect.scoped,
     Effect.timeout("90 seconds"),
+    Effect.catchTags({ TimeoutError: () => Effect.succeed("timeout" as const) }),
     Effect.orElseSucceed(() => "failed" as const),
   );
 
@@ -242,11 +243,11 @@ export const importPosting = Effect.fn("JobPosting.import")(function* (
   );
   // Avoid spending a model request on a JavaScript shell.
   const analyzed = direct.text.length >= 300;
-  const result = analyzed ? yield* analyze(direct.text) : ("unavailable" as const);
+  const result = analyzed ? yield* analyzePostingText(direct.text) : ("unavailable" as const);
   if (result !== "unavailable") return result;
   const rendered = yield* readRendered(direct.url, offlinePage);
   const text = rendered || direct.text;
   if (!text || (analyzed && text.replace(/\s+/g, " ") === direct.text))
     return "unavailable" as const;
-  return yield* analyze(text);
+  return yield* analyzePostingText(text);
 });

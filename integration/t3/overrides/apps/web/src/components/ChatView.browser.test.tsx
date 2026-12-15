@@ -1,3 +1,8 @@
+import type {
+  AnalysisCommand,
+  PostingAnalysis,
+  ApplicationSave,
+} from "@t3tools/contracts/single-server/applications";
 import { readLocalApi } from "~/localApi";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { projectRef, threadRef } from "@t3tools/client-runtime/single-server/references";
@@ -1366,6 +1371,144 @@ it("opens the new application dialog from the sidebar and dismisses it without n
   await expect.element(dialog.getByLabelText("Position")).toHaveValue("");
   await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/");
+});
+
+it("continues a posting analysis in the sidebar and preserves manual changes until review and confirmation", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const existing = applicationFixture("913b122e-5d1b-4258-afbc-20a3652d811c", "Hafenwerk");
+  const url = "https://example.org/jobs/123";
+  let job: PostingAnalysis | undefined;
+  let saved: ApplicationSave | undefined;
+  await using _server = installFakeServer([], {
+    applications: [existing.application],
+    applicationRequest: async (request) => {
+      if (request.method === "GET") return Response.json(job ? [job] : []);
+      if (request.url.endsWith("/applications")) {
+        const input: ApplicationSave = await request.json();
+        saved = input;
+        job = undefined;
+        return Response.json({ ...input, revision: 1, workspaceRoot: "/workspace/new" });
+      }
+      const command: AnalysisCommand = await request.json();
+      if (command.action === "start" && command.url !== url) return Response.json("invalid");
+      if (command.action === "start")
+        job = {
+          id: command.id,
+          version: 1,
+          url: command.url,
+          host: "example.org",
+          state: "running",
+          startedAt: "2026-01-01T00:00:00.000Z",
+          company: "",
+          position: "",
+          draft: command.draft,
+          proposal: null,
+        };
+      return Response.json(job);
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const dialog = page.getByRole("dialog", { name: "New application" });
+  const sidebar = page.getByRole("navigation", { name: "Applications" });
+  await page.getByRole("button", { name: "New application", exact: true }).click();
+  await dialog.getByLabelText("Job posting link").fill("invalid");
+  await dialog.getByRole("button", { name: "Start analysis" }).click();
+  await expect.element(dialog.getByRole("alert")).toBeVisible();
+  await expect.element(dialog.getByLabelText("Job posting link")).toHaveValue("invalid");
+  await dialog.getByLabelText("Job posting link").fill(url);
+  expect(job).toBeUndefined();
+  await dialog.getByRole("button", { name: "Start analysis" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(page.getByRole("main").getByText("Hafenwerk")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/");
+  const group = sidebar.getByRole("button", { name: /In preparation/ });
+  await group.click();
+  await expect.element(group.getByText("Analysis", { exact: false })).toBeVisible();
+  await group.click();
+  await sidebar.getByRole("button", { name: /example.org/ }).click();
+  await dialog.getByLabelText("Position").fill("My role");
+  if (!job) throw new Error("Missing preparation");
+  const proposal = {
+    company: "Nordlicht",
+    position: "Designer",
+    posting: "Text",
+    contact: "",
+    deadline: "",
+  };
+  job = { ...job, ...proposal, state: "review", proposal };
+  window.dispatchEvent(new Event("online"));
+  await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
+  await expect.element(dialog.getByLabelText("Position")).toHaveValue("My role");
+  await dialog.getByText("Show suggestion").click();
+  await expect.element(dialog.getByText("Designer")).toBeVisible();
+  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+  expect(saved).toBeUndefined();
+  await dialog.getByRole("button", { name: "Continue without templates" }).click();
+  await dialog.getByRole("button", { name: "Create application" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(saved).toMatchObject({
+    company: "Nordlicht",
+    position: "My role",
+    analysisVersion: 1,
+    templates: { cv: null, cover: null },
+  });
+  await expect.element(group).not.toBeInTheDocument();
+  await expect.element(sidebar.getByText("My role")).toBeVisible();
+});
+
+it("reopens a phone preparation, asks for text and starts a retry only on explicit request", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await page.viewport(360, 820);
+  let job: PostingAnalysis = {
+    id: "913b122e-5d1b-4258-afbc-20a3652d811c",
+    version: 1,
+    url: "https://example.org/jobs/456",
+    host: "example.org",
+    state: "input",
+    startedAt: null,
+    company: "",
+    position: "",
+    draft: {},
+    proposal: null,
+  };
+  await using _server = installFakeServer([], {
+    applications: [],
+    applicationRequest: async (request) => {
+      if (request.method === "GET") return Response.json([job]);
+      const command: AnalysisCommand = await request.json();
+      if (command.action === "analyzeText")
+        job = { ...job, draft: command.draft, version: 2, state: "queued" };
+      return Response.json(job);
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await page.getByRole("button", { name: "Toggle main sidebar" }).click();
+  await page.getByRole("button", { name: /example.org/ }).click();
+  const dialog = page.getByRole("dialog", { name: "New application" });
+  const retry = dialog.getByRole("button", { name: "Analyze pasted text" });
+  await expect.element(retry).toBeDisabled();
+  await dialog.getByLabelText("Job posting", { exact: true }).fill("Manual job text");
+  expect(job.state).toBe("input");
+  await retry.click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(job.draft.posting).toBe("Manual job text");
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await expect.element(page.getByRole("button", { name: /example.org.*Waiting/ })).toBeVisible();
   expect(router.state.location.pathname).toBe("/");
 });
 

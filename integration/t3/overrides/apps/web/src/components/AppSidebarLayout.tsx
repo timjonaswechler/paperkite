@@ -1,3 +1,4 @@
+import { PreparationSignalSlot } from "../paperkite/ApplicationSidebar";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import * as Schema from "effect/Schema";
@@ -354,6 +355,7 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       )}
       data-sidebar-control=""
     >
+      {showSidebar && !isSidebarVisible && <PreparationSignalSlot />}
       {showSidebar ? (
         <Tooltip>
           <TooltipTrigger

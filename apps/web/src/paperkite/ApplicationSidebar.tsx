@@ -34,14 +34,22 @@ const Register = createContext<((node: HTMLDivElement | null) => void) | null>(n
 const PickerHost = createContext<HTMLDivElement | null>(null);
 const RegisterPicker = createContext<((node: HTMLDivElement | null) => void) | null>(null);
 
+const SignalHost = createContext<HTMLSpanElement | null>(null);
+const RegisterSignal = createContext<((node: HTMLSpanElement | null) => void) | null>(null);
+
 export function ApplicationSidebarProvider({ children }: { children: ReactNode }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const [signal, setSignal] = useState<HTMLSpanElement | null>(null);
   const [picker, setPicker] = useState<HTMLDivElement | null>(null);
   return (
     <RegisterPicker value={setPicker}>
       <PickerHost value={picker}>
         <Register value={setHost}>
-          <Host value={host}>{children}</Host>
+          <RegisterSignal value={setSignal}>
+            <SignalHost value={signal}>
+              <Host value={host}>{children}</Host>
+            </SignalHost>
+          </RegisterSignal>
         </Register>
       </PickerHost>
     </RegisterPicker>
@@ -179,4 +187,19 @@ export function ApplicationPicker({
     </>,
     host,
   );
+}
+
+export function PreparationSignalSlot() {
+  const register = useContext(RegisterSignal);
+  return register ? (
+    <span
+      ref={register}
+      className="pointer-events-none absolute top-1/2 right-0 -mt-3 empty:hidden"
+    />
+  ) : null;
+}
+
+export function PreparationSignal({ children }: { children: ReactNode }) {
+  const host = useContext(SignalHost);
+  return host ? createPortal(children, host) : null;
 }

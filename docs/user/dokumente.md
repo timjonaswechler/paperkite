@@ -2,6 +2,18 @@
 
 Für den PDF-Export brauchst du pro Dokument eine passende Vorlage. Importiere deinen Lebenslauf oder dein Anschreiben bei der Einrichtung, unter **Einstellungen → Bewerbung → Dokumentvorlagen** oder in der Bewerbung unter **Lebenslauf** und **Anschreiben**. Ohne Bewerbung stehen beide Importe auf der Startseite zur Verfügung.
 
+## Eine Stelle vorbereiten
+
+Öffne **Neue Bewerbung**. Du kannst Unternehmen und Position direkt eintragen und mit **Weiter** zur Vorlagenauswahl gehen. Für die automatische Erkennung fügst du den öffentlichen HTTPS-Link zur Stellenanzeige ein und wählst **Analyse starten**. Erst damit beauftragst du Codex. Dabei können Kosten entstehen.
+
+Sobald der Server den Auftrag angenommen hat, schließt sich das Fenster. Deine bisherige Bewerbung bleibt geöffnet. Unter **In Vorbereitung** in der Seitenleiste findest du die Stelle zunächst am Namen der Website und einer kurzen Kennung. Bei geschlossener Seitenleiste zeigt ein farbiger Punkt am Schalter an, dass dort ein Eintrag liegt.
+
+- **Analyse** zeigt die bisherige Laufzeit. Paperkite bearbeitet bis zu zwei Stellen gleichzeitig. Weitere Stellen warten auf einen freien Platz. Du kannst einen Eintrag öffnen, Angaben ergänzen und mit **Speichern und schließen** zurückkehren. Nur **Analyse stoppen** bricht den Auftrag ab.
+- Bei **Eingabe** konnte Paperkite die Anzeige nicht auslesen. Füge den Text unter **Stellenanzeige** ein und wähle **Eingefügten Text analysieren** oder fülle die Felder selbst aus. Auch nach einem Fehler oder Serverneustart kannst du die Analyse selbst erneut starten.
+- Bei **Ergänzen** fehlt noch das Unternehmen oder die Position. Bei **Prüfen** liegen beide vor. Eigene Angaben haben Vorrang. Mit **Vorschlag anzeigen** kannst du abweichende Ergebnisse vergleichen und einzeln übernehmen.
+
+Prüfe die Angaben in beiden Schritten. Erst mit **Bewerbung anlegen** wird die Stelle mit den gewählten Vorlagen als Bewerbung gespeichert und verschwindet aus **In Vorbereitung**. Über den Papierkorb kannst du eine gestoppte oder abgeschlossene Vorbereitung verwerfen.
+
 ## Vorlagen auswählen
 
 Unter **Einstellungen → Bewerbung → Dokumentvorlagen** gibt es je eine Liste für **Lebenslauf** und **Anschreiben**. Beide lassen sich unabhängig durchsuchen, nach Format filtern und sortieren. Unter **Sortieren und filtern** kannst du dir auch nur die Entwürfe anzeigen lassen.

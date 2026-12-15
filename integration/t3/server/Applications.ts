@@ -14,6 +14,15 @@ export const createApplications = Effect.gen(function* () {
   )`;
 });
 
+export const createPostingAnalyses = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`CREATE TABLE paperkite_posting_analyses (
+    id TEXT PRIMARY KEY, version INTEGER NOT NULL, url TEXT NOT NULL UNIQUE,
+    host TEXT NOT NULL, state TEXT NOT NULL, startedAt TEXT,
+    draft TEXT NOT NULL, proposal TEXT
+  )`;
+});
+
 export const listApplications = Effect.fn("Applications.list")(function* () {
   const sql = yield* SqlClient.SqlClient;
   return yield* sql<ApplicationInput>`SELECT * FROM paperkite_applications ORDER BY rowid DESC`;
@@ -21,11 +30,17 @@ export const listApplications = Effect.fn("Applications.list")(function* () {
 
 export const saveApplication = Effect.fn("Applications.save")(function* (input: ApplicationSave) {
   const sql = yield* SqlClient.SqlClient;
-  const { id, revision, templates, ...fields } = input;
+  const { id, revision, templates, analysisVersion, ...fields } = input;
+  if (analysisVersion !== undefined && !templates) return null;
   if (templates) {
     if (revision !== 0) return null;
     return yield* sql.withTransaction(
       Effect.gen(function* () {
+        if (analysisVersion !== undefined) {
+          const [job] = yield* sql`SELECT 1 FROM paperkite_posting_analyses
+            WHERE id=${id} AND version=${analysisVersion} AND state NOT IN ('running','queued')`;
+          if (!job) return null;
+        }
         // Only released versions of the correct kind can be chosen. Validate both before creating anything.
         for (const kind of ["cv", "cover"] as const) {
           const templateId = templates[kind];
@@ -46,6 +61,8 @@ export const saveApplication = Effect.fn("Applications.save")(function* (input: 
           if (templateId)
             yield* sql`INSERT INTO paperkite_application_templates (applicationId,kind,templateId) VALUES (${id},${kind},${templateId})`;
         }
+        if (analysisVersion !== undefined)
+          yield* sql`DELETE FROM paperkite_posting_analyses WHERE id=${id}`;
         return row;
       }),
     );

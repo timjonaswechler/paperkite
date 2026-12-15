@@ -11,6 +11,9 @@ import {
   ApplicationInput,
   ApplicationSave,
   PostingRequest,
+  AnalysisCommand,
+  AnalysisResult,
+  PostingSummary,
   PostingResult,
   applicationProject,
 } from "@t3tools/contracts/single-server/applications";
@@ -29,6 +32,7 @@ import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup } from "effect/h
 
 import { ServerBrowser } from "../../preview/ServerBrowser.ts";
 import { importPosting } from "./JobPosting.ts";
+import * as PostingAnalyses from "./PostingAnalyses.ts";
 import * as Runtime from "./Runtime.ts";
 
 const api = HttpApi.make("paperkite").add(
@@ -48,6 +52,13 @@ const api = HttpApi.make("paperkite").add(
     HttpApiEndpoint.post("importPosting", "/api/paperkite/applications/import", {
       payload: PostingRequest,
       success: PostingResult,
+    }),
+    HttpApiEndpoint.get("analyses", "/api/paperkite/applications/analyses", {
+      success: Schema.Array(PostingSummary),
+    }),
+    HttpApiEndpoint.post("analysis", "/api/paperkite/applications/analysis", {
+      payload: AnalysisCommand,
+      success: AnalysisResult,
     }),
     HttpApiEndpoint.get("applications", "/api/paperkite/applications", {
       success: Schema.Array(Application),
@@ -74,6 +85,7 @@ const handlers = HttpApiBuilder.group(
     const attachments = yield* Attachments.Attachments;
     const documents = yield* Documents.Documents;
     const browser = yield* ServerBrowser;
+    const analyses = yield* PostingAnalyses.PostingAnalyses;
     const sql = yield* SqlClient.SqlClient;
     const path = yield* Path.Path;
     const config = yield* ServerConfig.ServerConfig;
@@ -86,7 +98,13 @@ const handlers = HttpApiBuilder.group(
       .handle("package", ({ payload }) => packages.execute(payload))
       .handle("attachment", ({ payload }) => attachments.execute(payload))
       .handle("document", ({ payload }) => documents.execute(payload))
-      .handle("importPosting", ({ payload }) => importPosting(payload.url, browser.offlinePage))
+      .handle("importPosting", ({ payload }) =>
+        importPosting(payload.url, browser.offlinePage).pipe(
+          Effect.map((result) => (result === "timeout" ? ("failed" as const) : result)),
+        ),
+      )
+      .handle("analyses", () => analyses.list)
+      .handle("analysis", ({ payload }) => analyses.execute(payload))
       .handle("applications", () =>
         listApplications().pipe(
           Effect.provideService(SqlClient.SqlClient, sql),
@@ -116,7 +134,12 @@ export const layer = Layer.unwrap(
           HttpApiBuilder.layer(api).pipe(
             Layer.provide(
               handlers.pipe(
-                Layer.provide([RuntimePolicy.layer(profile), Packages.layer, Attachments.layer]),
+                Layer.provide([
+                  RuntimePolicy.layer(profile),
+                  Packages.layer,
+                  Attachments.layer,
+                  PostingAnalyses.layer,
+                ]),
               ),
             ),
           ),
