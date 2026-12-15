@@ -230,8 +230,15 @@ export const DocumentRequest = Schema.Union([
   }),
   Schema.Struct({ action: Schema.Literal("renameTemplate"), id, previous: label, name: label }),
   Schema.Struct({ action: Schema.Literal("deleteTemplate"), id, previous: label }),
-  Schema.Struct({ action: Schema.Literal("analysisSettings") }),
-  Schema.Struct({ action: Schema.Literal("saveAnalysisSettings"), settings: AnalysisSettings }),
+  Schema.Struct({
+    action: Schema.Literal("analysisSettings"),
+    purpose: Schema.optionalKey(Schema.Literal("cover")),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("saveAnalysisSettings"),
+    purpose: Schema.optionalKey(Schema.Literal("cover")),
+    settings: AnalysisSettings,
+  }),
   Schema.Struct({ action: Schema.Literal("template"), id }),
   Schema.Struct({ action: Schema.Literal("original"), id }),
   Schema.Struct({ action: Schema.Literal("reviseTemplate"), id, baseId: id }),
@@ -321,3 +328,45 @@ export const DocumentResult = Schema.Union([
   }),
 ]);
 export type DocumentResult = typeof DocumentResult.Type;
+
+// A letter can be written and reviewed even without a printable layout.
+export const LetterStatus = Schema.Struct({
+  applicationId: id,
+  revision,
+  state: Schema.Literals([
+    "queued",
+    "running",
+    "posting",
+    "background",
+    "incomplete",
+    "changed",
+    "failed",
+    "timeout",
+    "interrupted",
+    "review",
+    "saved",
+  ]),
+  startedAt: Schema.NullOr(Schema.String),
+});
+export type LetterStatus = typeof LetterStatus.Type;
+export const Letter = Schema.Struct({ ...LetterStatus.fields, body: text(8000) });
+export type Letter = typeof Letter.Type;
+export const LetterRequest = Schema.Union([
+  Schema.Struct({ action: Schema.Literal("read"), applicationId: id }),
+  Schema.Struct({ action: Schema.Literal("retry"), applicationId: id, revision }),
+  Schema.Struct({
+    action: Schema.Literal("save"),
+    applicationId: id,
+    revision,
+    body: text(8000).check(Schema.isPattern(/\S/)),
+  }),
+]);
+export type LetterRequest = typeof LetterRequest.Type;
+export const LetterResult = Schema.Union([
+  Letter,
+  Schema.Literals(["missing", "conflict", "disabled"]),
+]);
+export type LetterResult = typeof LetterResult.Type;
+export function isWriting(letter: LetterStatus) {
+  return letter.state === "queued" || letter.state === "running";
+}

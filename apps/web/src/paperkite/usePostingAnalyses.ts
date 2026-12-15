@@ -5,6 +5,7 @@ import {
   PostingSummary,
   isAnalyzing,
 } from "@t3tools/contracts/single-server/applications";
+import { LetterStatus, isWriting } from "@paperkite/contracts/documents";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
@@ -12,9 +13,16 @@ import { useEffect, useState } from "react";
 import { runtime } from "../lib/runtime";
 
 const endpoint = "/api/paperkite/applications/";
-const list = HttpClient.get(endpoint + "analyses").pipe(
+const list = HttpClient.get(endpoint + "preparations").pipe(
   Effect.flatMap(HttpClientResponse.filterStatusOk),
-  Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Array(PostingSummary))),
+  Effect.flatMap(
+    HttpClientResponse.schemaBodyJson(
+      Schema.Struct({
+        postings: Schema.Array(PostingSummary),
+        letters: Schema.Array(LetterStatus),
+      }),
+    ),
+  ),
   Effect.timeout("10 seconds"),
 );
 
@@ -32,6 +40,7 @@ function send(command: AnalysisCommand, signal?: AbortSignal) {
 }
 
 export function usePostingAnalyses() {
+  const [letters, setLetters] = useState<ReadonlyMap<string, LetterStatus>>(new Map());
   const [rows, setRows] = useState<readonly PostingSummary[]>([]);
   const [current, setCurrent] = useState<PostingAnalysis | null>(null);
   const [offline, setOffline] = useState(false);
@@ -50,8 +59,17 @@ export function usePostingAnalyses() {
       fetching = true;
       let delay = 5000;
       try {
-        const next = await runtime.runPromise(request, { signal });
+        const { postings: next, letters: jobs } = await runtime.runPromise(request, { signal });
         if (signal.aborted) return;
+        setLetters((previous) =>
+          previous.size === jobs.length &&
+          jobs.every((job) => {
+            const old = previous.get(job.applicationId);
+            return old?.revision === job.revision && old.state === job.state;
+          })
+            ? previous
+            : new Map(jobs.map((job) => [job.applicationId, job])),
+        );
         setRows((previous) =>
           previous.length === next.length &&
           previous.every((row, index) => {
@@ -73,7 +91,7 @@ export function usePostingAnalyses() {
           }
         }
         setOffline(false);
-        delay = next.some(isAnalyzing) ? 2000 : 30000;
+        delay = next.some(isAnalyzing) || jobs.some(isWriting) ? 2000 : 30000;
       } catch {
         if (!signal.aborted) setOffline(true);
       }
@@ -115,5 +133,5 @@ export function usePostingAnalyses() {
   const stale =
     current !== null &&
     !rows.some((row) => row.id === current.id && row.version === current.version);
-  return { rows, current, setCurrent, offline, stale, reload, execute, forget };
+  return { letters, rows, current, setCurrent, offline, stale, reload, execute, forget };
 }

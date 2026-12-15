@@ -203,8 +203,8 @@ export function ApplicationWorkspace({
     setSelection(id);
     setLocalStorageItem(selectionKey, id, Schema.String);
   }
-  function select(id: string) {
-    setArea("overview");
+  function select(id: string, next = "overview") {
+    setArea(next);
     panelRequest.current = null;
     rememberApplication(id);
     setError("");
@@ -310,6 +310,7 @@ export function ApplicationWorkspace({
             : [row, ...(current ?? [])],
         );
         if (record.analysisVersion !== undefined) analyses.forget(record.id);
+        else if (!record.revision) analyses.reload();
         dismiss();
         if (!record.revision) {
           if (dirtyRef.current && active) rememberApplication(active.id);
@@ -411,13 +412,16 @@ export function ApplicationWorkspace({
             onReload={analyses.reload}
           />
           <ApplicationStages
+            letters={analyses.letters}
+            offline={analyses.offline}
             records={scope ? records.filter((row) => row.id === scope) : records}
             labels={statuses}
             selected={active?.id}
             disabled={busy || !!editing}
-            onSelect={(id) => {
+            onSelect={(id, next) => {
               if (isMobile) setOpenMobile(false);
-              if (active?.id !== id || target) guard(!!dirtyRef.current, () => select(id));
+              if (active?.id !== id || target || (next && next !== area))
+                guard(!!dirtyRef.current, () => select(id, next));
             }}
             onChange={({ workspaceRoot: _, ...input }, status) => {
               void submit({ ...input, status });
@@ -754,6 +758,8 @@ export function ApplicationWorkspace({
     <main className="min-h-0 min-w-0 flex-1">
       {active && (!editing || creating) ? (
         <ApplicationNavigation
+          letter={analyses.letters.get(active.id)}
+          refreshLetters={analyses.reload}
           applicationId={active.id}
           key={active.id}
           selected={area}

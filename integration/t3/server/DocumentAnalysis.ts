@@ -54,10 +54,11 @@ type Selection = NonNullable<AnalysisSettings["selection"]>;
 export class DocumentModel extends Context.Service<
   DocumentModel,
   {
-    readonly generate: (
+    readonly generate: <S extends Schema.Top & { readonly DecodingServices: never }>(
       selection: Selection,
       prompt: string,
-    ) => Effect.Effect<readonly (typeof Mappings.Type)[number][], "agent">;
+      outputSchema: S,
+    ) => Effect.Effect<S["Type"], "agent">;
   }
 >()("t3/paperkite/integration/DocumentAnalysis/DocumentModel") {}
 
@@ -69,7 +70,11 @@ export const layer = Layer.effect(
     const generators = yield* TextGenerators.TextGenerators;
     const fs = yield* FileSystem.FileSystem;
     const generate = Effect.fn("DocumentModel.generate")(
-      function* (selection: Selection, prompt: string) {
+      function* <S extends Schema.Top & { readonly DecodingServices: never }>(
+        selection: Selection,
+        prompt: string,
+        outputSchema: S,
+      ) {
         const modelSelection = yield* decodeSelection(selection);
         const { instanceId, model } = modelSelection;
         const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "paperkite-analysis-" });
@@ -78,7 +83,7 @@ export const layer = Layer.effect(
           cwd,
           modelSelection,
           prompt,
-          outputSchema: modelOutput,
+          outputSchema,
         } as const;
         const generator = yield* generators.runner(instanceId);
         if (generator) return yield* generator(request);
@@ -101,7 +106,6 @@ export const layer = Layer.effect(
         return yield* gate.execute(instanceId, run(request));
       },
       Effect.scoped,
-      Effect.flatMap((output) => validateMappings(output.mappings)),
       Effect.mapError(() => "agent" as const),
     );
     return DocumentModel.of({ generate });
@@ -134,10 +138,13 @@ export const analyzeDocument = Effect.fn("DocumentAnalysis.analyze")(function* (
     },
   });
   const mappings = selection
-    ? yield* (yield* DocumentModel).generate(
-        selection,
-        "Return only JSON matching this schema.\n" + (yield* encode(shape)) + "\n" + prompt,
-      )
+    ? yield* (yield* DocumentModel)
+        .generate(
+          selection,
+          "Return only JSON matching this schema.\n" + (yield* encode(shape)) + "\n" + prompt,
+          modelOutput,
+        )
+        .pipe(Effect.flatMap((output) => validateMappings(output.mappings)))
     : (yield* decodeMappings(yield* analyzeText(prompt, shape))).mappings;
   if (mappings.some((m) => m.source === "signature") || !checkMappings(segments, mappings))
     return yield* Effect.fail("agent" as const);

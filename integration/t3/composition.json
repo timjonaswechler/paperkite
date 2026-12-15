@@ -84,7 +84,7 @@
     {
       "source": "integration/t3/overrides/apps/web/test/fakeServer.ts",
       "target": "apps/web/test/fakeServer.ts",
-      "reason": "Test-only typed product descriptor/fetch/RpcSessionFactory fixture, with genuine generated protocol client for unanswered calls, actual product DTOs, captured stream ownership, explicit disconnection/interruption and asynchronous cleanup; Native SDK fakeEnvironment remains unchanged. Simulate independent application chat creation, running turns and deletion through native shell events. Support synthetic posting analysis responses without model calls."
+      "reason": "Test-only typed product descriptor/fetch/RpcSessionFactory fixture, with genuine generated protocol client for unanswered calls, actual product DTOs, captured stream ownership, explicit disconnection/interruption and asynchronous cleanup; Native SDK fakeEnvironment remains unchanged. Simulate independent application chat creation, running turns and deletion through native shell events. Support synthetic posting analyses, documents and cover letters without model calls."
     },
     {
       "source": "integration/t3/overrides/apps/web/test/singleServerOrchestrationFixtures.ts",
@@ -119,7 +119,7 @@
     {
       "source": "integration/t3/overrides/apps/server/src/persistence/ProductMigrations.ts",
       "target": "apps/server/src/persistence/ProductMigrations.ts",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Register the single-server product migrations including application documents, posting analyses and opt-in cover letter drafts."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/persistence/ProductSqlite.test.ts",
@@ -2916,7 +2916,7 @@
       "target": "apps/web/src/components/ChatView.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "44cf606c45dffb24d9d16dcf441c44a3092300dc44ebb64c2b9d5f836751577e",
-      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees. Retry the selected-model fanout through the actual visible Submit message control, preserving the initial keyboard send, both explicit duplicate-send confirmations, exact root-folder/model/message ordering, distinct threads and restored draft. This avoids an extra editor-focus action before retry while retaining the composer's real disabled/busy/authorization guards. Verify application chat isolation, draft retention, explicit deletion and two-way navigation between a chat and its subagents. Check the background posting review flow without navigating away."
+      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees. Retry the selected-model fanout through the actual visible Submit message control, preserving the initial keyboard send, both explicit duplicate-send confirmations, exact root-folder/model/message ordering, distinct threads and restored draft. This avoids an extra editor-focus action before retry while retaining the composer's real disabled/busy/authorization guards. Verify application chat isolation, draft retention, explicit deletion and two-way navigation between a chat and its subagents. Check the background posting review flow and protect ongoing edits when a cover letter arrives."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/settingsScopeNavigation.test.ts",
@@ -9475,7 +9475,7 @@
       "target": "apps/web/src/components/settings/settingsSearch.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "a39909251cfaf5e1262d333cbb12bc9a19b2c83d65f7d987dcf065a97b963fa8",
-      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Name the ordinary-folder project group Workspace and index its translated label and actual project controls."
+      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Name the ordinary-folder project group Workspace and index its translated label, project controls and automatic cover letter setting."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarChrome.tsx",

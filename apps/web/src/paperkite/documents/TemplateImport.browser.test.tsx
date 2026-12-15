@@ -392,11 +392,16 @@ it("keeps CV and letter searches and defaults independent and saves one analysis
   const defaults: { cv: string | null; cover: string | null } = { cv: null, cover: "classic" };
   const template = { format: "docx", version: 1, baseId: null } as const;
   let enabled = true;
+  let automatic = false;
   using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
     if (request.action === "analysisSettings")
-      return { type: "settings", settings: { revision: 1, enabled, selection: null } };
+      return {
+        type: "settings",
+        settings: { revision: 1, enabled: request.purpose ? automatic : enabled, selection: null },
+      };
     if (request.action === "saveAnalysisSettings") {
-      enabled = request.settings.enabled;
+      if (request.purpose) automatic = request.settings.enabled;
+      else enabled = request.settings.enabled;
       return {
         type: "settings",
         settings: { ...request.settings, revision: request.settings.revision + 1 },
@@ -454,6 +459,12 @@ it("keeps CV and letter searches and defaults independent and saves one analysis
   await toggle.click();
   await expect.element(toggle).toBeChecked();
   await expect.element(page.getByRole("button", { name: /GPT-5[.]5/ })).toBeVisible();
+  const auto = page.getByRole("switch", { name: "Draft cover letters for new applications" });
+  await expect.element(auto).not.toBeChecked();
+  await auto.click();
+  await expect.element(auto).toBeChecked();
+  expect(automatic).toBe(true);
+  await expect.element(toggle).toBeChecked();
   await cv.getByRole("searchbox").fill("projects");
   await expect.element(cv.getByText("Compact")).not.toBeInTheDocument();
   await expect.element(letter.getByText("Classic")).toBeVisible();

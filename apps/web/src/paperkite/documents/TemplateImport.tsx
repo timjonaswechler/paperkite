@@ -1026,6 +1026,7 @@ export function TemplateSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection {...setting("document-templates")}>
         <DocumentAnalysisRow />
+        <DocumentAnalysisRow purpose="cover" />
         <TemplateImport kind="cv" inSettings />
         <TemplateImport kind="cover" inSettings />
       </SettingsSection>

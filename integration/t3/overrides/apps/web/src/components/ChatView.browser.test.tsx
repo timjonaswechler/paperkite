@@ -1,3 +1,4 @@
+import type { Letter, LetterRequest } from "@paperkite/contracts/documents";
 import type {
   AnalysisCommand,
   PostingAnalysis,
@@ -1374,6 +1375,66 @@ it("opens the new application dialog from the sidebar and dismisses it without n
   expect(router.state.location.pathname).toBe("/");
 });
 
+it("opens the letter status from the sidebar and preserves typing when the generated text arrives", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const { application } = applicationFixture("913b122e-5d1b-4258-afbc-20a3652d811c", "Nordlicht");
+  let letter: Letter = {
+    applicationId: application.id,
+    state: "running",
+    revision: 1,
+    startedAt: null,
+    body: "",
+  };
+  await using _server = installFakeServer([], {
+    applications: [application],
+    documentRequest: async () =>
+      Response.json({
+        type: "library",
+        library: { profile: { revision: 0, fields: [] }, document: null, templates: [] },
+      }),
+    applicationRequest: async (request) => {
+      if (request.method === "GET") {
+        const { applicationId, state, revision, startedAt } = letter;
+        return Response.json({
+          postings: [],
+          letters: state === "saved" ? [] : [{ applicationId, state, revision, startedAt }],
+        });
+      }
+      const command: LetterRequest = await request.json();
+      if (command.applicationId !== application.id) return Response.json("missing");
+      if (command.action === "save") {
+        if (command.revision !== letter.revision) return Response.json("conflict");
+        letter = { ...letter, state: "saved", revision: letter.revision + 1, body: command.body };
+      }
+      return Response.json(letter);
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const sidebar = page.getByRole("navigation", { name: "Applications" });
+  await sidebar.getByRole("button", { name: /Cover letter.*Writing/ }).click();
+  const editor = page.getByRole("textbox", { name: "Cover letter draft" });
+  await editor.fill("My own opening");
+  letter = { ...letter, state: "review", revision: 2, body: "A generated suggestion" };
+  window.dispatchEvent(new Event("online"));
+  await expect.element(sidebar.getByRole("button", { name: /Cover letter.*Review/ })).toBeVisible();
+  await expect.element(editor).toHaveValue("My own opening");
+  await expect.element(editor).toHaveFocus();
+  await page.getByText("Show saved text").click();
+  await expect.element(page.getByText("A generated suggestion")).toBeVisible();
+  await page.getByRole("button", { name: "Save text", exact: true }).click();
+  await expect
+    .element(sidebar.getByRole("button", { name: /Cover letter.*Review/ }))
+    .not.toBeInTheDocument();
+  expect(letter).toMatchObject({ state: "saved", body: "My own opening" });
+});
+
 it("continues a posting analysis in the sidebar and preserves manual changes until review and confirmation", async () => {
   using _drafts = isolatedDrafts();
   using _style = await installStyles();
@@ -1384,7 +1445,8 @@ it("continues a posting analysis in the sidebar and preserves manual changes unt
   await using _server = installFakeServer([], {
     applications: [existing.application],
     applicationRequest: async (request) => {
-      if (request.method === "GET") return Response.json(job ? [job] : []);
+      if (request.method === "GET")
+        return Response.json({ postings: job ? [job] : [], letters: [] });
       if (request.url.endsWith("/applications")) {
         const input: ApplicationSave = await request.json();
         saved = input;
@@ -1483,7 +1545,7 @@ it("reopens a phone preparation, asks for text and starts a retry only on explic
   await using _server = installFakeServer([], {
     applications: [],
     applicationRequest: async (request) => {
-      if (request.method === "GET") return Response.json([job]);
+      if (request.method === "GET") return Response.json({ postings: [job], letters: [] });
       const command: AnalysisCommand = await request.json();
       if (command.action === "analyzeText")
         job = { ...job, draft: command.draft, version: 2, state: "queued" };

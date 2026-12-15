@@ -3,6 +3,7 @@ import { addAttachmentMetadata, createAttachments } from "@paperkite/core/Attach
 import {
   addDocumentBuilds,
   createDocumentPreferences,
+  createCoverLetters,
   createDocuments,
   createImports,
   createTemplateVersions,
@@ -32,6 +33,7 @@ const binding = createMigrationRunner(
     [120, "DocumentPreferences", createDocumentPreferences] as const,
     [121, "ChatContext", createChatContext] as const,
     [122, "PostingAnalyses", createPostingAnalyses] as const,
+    [123, "CoverLetters", createCoverLetters] as const,
   ].toSorted(([a], [b]) => a - b),
 );
 

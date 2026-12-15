@@ -433,6 +433,7 @@ export type ThreadEventInput = {
   [T in ThreadEvent["type"]]: Pick<Extract<ThreadEvent, { readonly type: T }>, "type" | "payload">;
 }[ThreadEvent["type"]];
 export interface FakeServerOptions {
+  readonly documentRequest?: (request: Request) => Promise<Response>;
   readonly applicationRequest?: (request: Request) => Promise<Response>;
   readonly applications?: readonly Application[];
   readonly acceptCommands?: boolean;
@@ -512,8 +513,13 @@ class FakeServer implements AsyncDisposable {
         throw new Error(`Unexpected external test request: ${url.origin}`);
       if (url.origin === window.location.origin) {
         this.httpRequests.push(url.pathname);
-        if (url.pathname === "/api/paperkite/applications/analyses" && !options.applicationRequest)
-          return json([]);
+        if (url.pathname === "/api/paperkite/documents" && options.documentRequest)
+          return options.documentRequest(new Request(url, init));
+        if (
+          url.pathname === "/api/paperkite/applications/preparations" &&
+          !options.applicationRequest
+        )
+          return json({ postings: [], letters: [] });
         if (
           options.applicationRequest &&
           url.pathname.startsWith("/api/paperkite/applications") &&

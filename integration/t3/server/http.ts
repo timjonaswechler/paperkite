@@ -1,10 +1,17 @@
+import * as CoverLetters from "./CoverLetters.ts";
 import { TitlePrompts } from "@paperkite/contracts/titlePrompts";
 import { titlePrompts } from "./TitlePrompts.ts";
 import { PackageRequest, PackageResult } from "@paperkite/contracts/packages";
 import * as Packages from "./Packages.ts";
 import { AttachmentRequest, AttachmentResult } from "@paperkite/contracts/attachments";
 import * as Attachments from "./Attachments.ts";
-import { DocumentRequest, DocumentResult } from "@paperkite/contracts/documents";
+import {
+  LetterRequest,
+  LetterResult,
+  LetterStatus,
+  DocumentRequest,
+  DocumentResult,
+} from "@paperkite/contracts/documents";
 import * as Documents from "./Documents.ts";
 import {
   Application,
@@ -21,7 +28,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as ServerConfig from "../../config.ts";
-import { listApplications, saveApplication } from "./Applications.ts";
+import { listApplications } from "./Applications.ts";
 import { RuntimeStatus } from "@paperkite/contracts/runtime";
 import * as RuntimePolicy from "@paperkite/core/RuntimePolicy";
 import * as Effect from "effect/Effect";
@@ -52,6 +59,16 @@ const api = HttpApi.make("paperkite").add(
     HttpApiEndpoint.post("importPosting", "/api/paperkite/applications/import", {
       payload: PostingRequest,
       success: PostingResult,
+    }),
+    HttpApiEndpoint.get("preparations", "/api/paperkite/applications/preparations", {
+      success: Schema.Struct({
+        postings: Schema.Array(PostingSummary),
+        letters: Schema.Array(LetterStatus),
+      }),
+    }),
+    HttpApiEndpoint.post("letter", "/api/paperkite/applications/letter", {
+      payload: LetterRequest,
+      success: LetterResult,
     }),
     HttpApiEndpoint.get("analyses", "/api/paperkite/applications/analyses", {
       success: Schema.Array(PostingSummary),
@@ -85,6 +102,7 @@ const handlers = HttpApiBuilder.group(
     const attachments = yield* Attachments.Attachments;
     const documents = yield* Documents.Documents;
     const browser = yield* ServerBrowser;
+    const letters = yield* CoverLetters.CoverLetters;
     const analyses = yield* PostingAnalyses.PostingAnalyses;
     const sql = yield* SqlClient.SqlClient;
     const path = yield* Path.Path;
@@ -103,6 +121,8 @@ const handlers = HttpApiBuilder.group(
           Effect.map((result) => (result === "timeout" ? ("failed" as const) : result)),
         ),
       )
+      .handle("preparations", () => Effect.all({ postings: analyses.list, letters: letters.list }))
+      .handle("letter", ({ payload }) => letters.execute(payload))
       .handle("analyses", () => analyses.list)
       .handle("analysis", ({ payload }) => analyses.execute(payload))
       .handle("applications", () =>
@@ -113,8 +133,7 @@ const handlers = HttpApiBuilder.group(
         ),
       )
       .handle("saveApplication", ({ payload }) =>
-        saveApplication(payload).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
+        letters.save(payload).pipe(
           Effect.map((row) => row && present(row)),
           Effect.orDie,
         ),
@@ -139,6 +158,7 @@ export const layer = Layer.unwrap(
                   Packages.layer,
                   Attachments.layer,
                   PostingAnalyses.layer,
+                  CoverLetters.layer,
                 ]),
               ),
             ),

@@ -19,6 +19,7 @@ it("keeps the application pages together and resolves search results and old pro
   for (const [query, id, to] of [
     ["Import CV", "document-templates", "/settings/document-templates"],
     ["Import cover letter", "document-templates", "/settings/document-templates"],
+    ["Draft cover letters", "document-templates", "/settings/document-templates"],
     ["Employment references", "attachment-library", "/settings/attachments"],
     ["Certificates", "attachment-library", "/settings/attachments"],
     ["Attachment library", "attachment-library", "/settings/attachments"],

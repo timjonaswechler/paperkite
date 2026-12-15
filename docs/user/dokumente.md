@@ -14,6 +14,18 @@ Sobald der Server den Auftrag angenommen hat, schließt sich das Fenster. Deine 
 
 Prüfe die Angaben in beiden Schritten. Erst mit **Bewerbung anlegen** wird die Stelle mit den gewählten Vorlagen als Bewerbung gespeichert und verschwindet aus **In Vorbereitung**. Über den Papierkorb kannst du eine gestoppte oder abgeschlossene Vorbereitung verwerfen.
 
+## Ein Anschreiben vorbereiten
+
+Unter **Einstellungen → Bewerbung → Dokumentvorlagen** kannst du **Anschreiben bei neuen Bewerbungen vorbereiten** einschalten. Die Einstellung gilt für den ganzen Server und ist anfangs ausgeschaltet. Du kannst für Anschreiben ein eigenes Modell wählen. Ohne eigene Auswahl verwendet Paperkite Codex. Jeder Auftrag kann Kosten verursachen.
+
+Der Auftrag startet nach **Bewerbung anlegen**, unabhängig davon, ob du die Stelle selbst eingetragen oder über einen Link vorbereitet hast. Bereits angelegte Bewerbungen bleiben unverändert. Ohne Automatik kannst du unter **Anschreiben → Anschreiben verfassen** selbst einen Text schreiben.
+
+Das Modell erhält Unternehmen, Position und Stellenanzeige. Für deine Qualifikationen verwendet Paperkite die sichtbaren beruflichen Angaben und Freitexte aus dem gespeicherten Lebenslauf dieser Bewerbung. Fehlende Bereiche stammen aus deinem beruflichen Profil. Ohne gespeicherten Lebenslauf ist das Profil die einzige Quelle für deine Qualifikationen. Ausgeblendete Einträge, separate Notizen, Adressfelder und die Unterschrift bleiben außen vor. Prüfe deshalb auch, welche persönlichen Angaben du in Freitexten eingetragen hast.
+
+In der linken Seitenleiste siehst du neben der Bewerbung, ob Paperkite noch schreibt, Angaben fehlen oder der Entwurf zur Prüfung bereitsteht. Klicke auf den Status, um das Anschreiben zu öffnen. Nach einem Fehler oder Serverneustart kannst du einen unterbrochenen Auftrag dort erneut starten. Wenn du bereits schreibst, bleibt deine Eingabe erhalten. Unter **Gespeicherten Text anzeigen** kannst du den eingetroffenen Vorschlag vergleichen.
+
+Prüfe die Aussagen im Entwurf und wähle **Text speichern**. Der Text bleibt bei dieser Bewerbung erhalten, auch wenn du die Vorlage wechselst. Für die PDF brauchst du eine Anschreibenvorlage mit einem Freitextfeld. Wähle bei mehreren Feldern das passende aus. Vergleiche unter **In Vorlage übernehmen** den bisherigen Inhalt mit deinem Text. Mit **Vorschlag übernehmen** änderst du den Dokumententwurf. Prüfe gegebenenfalls die Unterschrift und wähle **Änderungen speichern**. Paperkite verschickt die Bewerbung nicht automatisch.
+
 ## Vorlagen auswählen
 
 Unter **Einstellungen → Bewerbung → Dokumentvorlagen** gibt es je eine Liste für **Lebenslauf** und **Anschreiben**. Beide lassen sich unabhängig durchsuchen, nach Format filtern und sortieren. Unter **Sortieren und filtern** kannst du dir auch nur die Entwürfe anzeigen lassen.

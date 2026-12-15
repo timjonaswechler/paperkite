@@ -238,6 +238,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       APPLICATION_SETTINGS_GROUP.heading,
       msg("Document analysis model"),
+      msg("Draft cover letters for new applications"),
       msg("Import CV"),
       msg("Import cover letter"),
       "DOCX",

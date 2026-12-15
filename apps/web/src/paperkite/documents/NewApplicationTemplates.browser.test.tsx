@@ -5,9 +5,9 @@ import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { ApplicationDocuments } from "./ApplicationDocuments";
 import { NewApplicationTemplates, useApplicationTemplates } from "./NewApplicationTemplates";
-import { requestDocument } from "./documentApi";
+import { requestDocument, requestLetter } from "./documentApi";
 
-vi.mock(import("./documentApi"), () => ({ requestDocument: vi.fn() }));
+vi.mock(import("./documentApi"), () => ({ requestDocument: vi.fn(), requestLetter: vi.fn() }));
 
 const choices = (kind: DocumentKind) =>
   ["Classic", "Modern"].map((name, index) => ({
@@ -138,3 +138,69 @@ it.each([375, 960])(
     );
   },
 );
+
+it("reviews letter text independently of a missing signature and previews a field transfer before accepting it", async () => {
+  await page.viewport(375, 840);
+  const target = { applicationId: "application", kind: "cover" as const };
+  const draft = {
+    templateId: "cover1",
+    revision: 0,
+    fields: [
+      { key: "text:Letter", label: "Letter", entries: ["Original text"] },
+      { key: "signature", label: "Signature", entries: [""] },
+    ],
+  };
+  using documents = vi.mocked(requestDocument).mockImplementation(async (r) => {
+    if (r.action === "library")
+      return {
+        type: "library",
+        library: {
+          profile: { revision: 0, fields: [] },
+          document: null,
+          templates: choices("cover"),
+          initialDraft: draft,
+        },
+      };
+    if (r.action === "imports") return { type: "imports", templates: choices("cover"), items: [] };
+    return { type: "error", reason: "invalid" };
+  });
+  const result = {
+    applicationId: target.applicationId,
+    state: "review" as const,
+    revision: 2,
+    startedAt: null,
+    body: "Generated text",
+  };
+  using requests = vi
+    .mocked(requestLetter)
+    .mockImplementation(async (r) =>
+      r.action === "save"
+        ? { ...result, state: "saved" as const, revision: 3, body: r.body }
+        : result,
+    );
+  const dirtyRef = { current: null as boolean | null };
+  await using screen = await render(<ApplicationDocuments dirtyRef={dirtyRef} {...target} />);
+  const editor = page.getByRole("textbox", { name: "Cover letter draft" });
+  await expect.element(editor).toHaveValue("Generated text");
+  await expect.element(page.getByText("This template requires a signature.")).toBeVisible();
+  expect(screen.container.scrollWidth).toBeLessThanOrEqual(375);
+  await editor.fill("Reviewed text");
+  expect(dirtyRef.current).toBe(true);
+  await page.getByRole("button", { name: "Save text" }).click();
+  await page.getByRole("button", { name: "Apply to template" }).click();
+  const dialog = page.getByRole("dialog", { name: "Apply to template" });
+  await expect.element(dialog.getByText("Original text")).toBeVisible();
+  await expect.element(dialog.getByText("Reviewed text")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(dirtyRef.current).toBe(false);
+  await page.getByRole("button", { name: "Apply to template" }).click();
+  await dialog.getByRole("button", { name: "Apply suggestion" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(dirtyRef.current).toBe(true);
+  expect(
+    requests.mock.calls.some(
+      ([r]) => r.action === "save" && r.revision === 2 && r.body === "Reviewed text",
+    ),
+  ).toBe(true);
+  expect(documents.mock.calls.some(([r]) => r.action === "save")).toBe(false);
+});

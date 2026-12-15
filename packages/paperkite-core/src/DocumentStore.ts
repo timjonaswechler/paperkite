@@ -118,6 +118,25 @@ export const createDocumentPreferences = Effect.gen(function* () {
   yield* sql`ALTER TABLE paperkite_imports ADD COLUMN bytes INTEGER`;
   yield* sql`ALTER TABLE paperkite_templates ADD COLUMN bytes INTEGER`;
 });
+export const createCoverLetters = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`CREATE TABLE paperkite_cover_settings (
+    id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, settings TEXT NOT NULL
+  )`;
+  yield* sql`INSERT INTO paperkite_cover_settings VALUES (1,0,'{"enabled":false,"selection":null}')`;
+  yield* sql`CREATE TABLE paperkite_cover_letters (
+    applicationId TEXT PRIMARY KEY REFERENCES paperkite_applications(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL, state TEXT NOT NULL, startedAt TEXT, body TEXT NOT NULL DEFAULT '',
+    selection TEXT
+  )`;
+  // Capture the opt-in and model in the same commit as the application and its chosen templates.
+  yield* sql`CREATE TRIGGER paperkite_prepare_cover AFTER INSERT ON paperkite_applications BEGIN
+    INSERT INTO paperkite_cover_letters(applicationId,revision,state,selection)
+      SELECT NEW.id,1,'queued',json_extract(settings,'$.selection')
+      FROM paperkite_cover_settings WHERE id=1 AND json_extract(settings,'$.enabled')=1;
+  END`;
+});
+
 const analysisJson = Schema.fromJsonString(
   Schema.Struct({
     enabled: AnalysisSettings.fields.enabled,
@@ -154,21 +173,23 @@ const conflict = Effect.fail("conflict" as const);
 
 export const makeStore = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const analysisSettings = Effect.fn("Documents.analysisSettings")(function* () {
+  const settingsTable = (purpose?: "cover") =>
+    sql(purpose === "cover" ? "paperkite_cover_settings" : "paperkite_analysis_settings");
+  const analysisSettings = Effect.fn("Documents.analysisSettings")(function* (purpose?: "cover") {
     const [row] = yield* sql<{
       revision: number;
       settings: string;
-    }>`SELECT revision,settings FROM paperkite_analysis_settings WHERE id=1`;
+    }>`SELECT revision,settings FROM ${settingsTable(purpose)} WHERE id=1`;
     if (!row) return yield* conflict;
     return { revision: row.revision, ...(yield* decodeAnalysis(row.settings)) };
   });
-  const saveAnalysisSettings = Effect.fn("Documents.saveAnalysisSettings")(function* ({
-    revision,
-    ...settings
-  }: AnalysisSettings) {
+  const saveAnalysisSettings = Effect.fn("Documents.saveAnalysisSettings")(function* (
+    { revision, ...settings }: AnalysisSettings,
+    purpose?: "cover",
+  ) {
     const encoded = yield* encodeAnalysis(settings);
     const changed =
-      yield* sql`UPDATE paperkite_analysis_settings SET settings=${encoded},revision=revision+1 WHERE id=1 AND revision=${revision} RETURNING id`;
+      yield* sql`UPDATE ${settingsTable(purpose)} SET settings=${encoded},revision=revision+1 WHERE id=1 AND revision=${revision} RETURNING id`;
     if (!changed.length) return yield* conflict;
     return { ...settings, revision: revision + 1 };
   });

@@ -1,3 +1,4 @@
+import { CoverDraft, type LetterProps } from "./CoverDraft";
 import { useDiscardGuard } from "./useDiscardGuard";
 import type { DocumentKind, Library, Snapshot, Template } from "@paperkite/contracts/documents";
 import { canTailor } from "@paperkite/core/Documents";
@@ -95,13 +96,16 @@ type GuardProps = { dirtyRef?: Ref<boolean> | undefined };
 function Editor({
   dirtyRef,
   initial,
+  letter,
+  refreshLetters,
   target,
   reload,
 }: {
   initial: Library;
   target: Target;
   reload: () => void;
-} & GuardProps) {
+} & GuardProps &
+  LetterProps) {
   const gt = useGT();
   const [currentSignature, setCurrentSignature] = useState(
     initial.profile.fields.find((f) => f.key === "signature")?.signature,
@@ -120,7 +124,10 @@ function Editor({
   const { busy, run, error } = useDocumentActions();
   const template = templates.find((t) => t.id === draft?.templateId);
   const dirty = draft !== stored;
-  const changed = dirty && draft !== (stored ?? initial.initialDraft ?? null);
+  const [letterEdit, setLetterEdit] = useState<string | null>(null);
+  const [fromLetter, setFromLetter] = useState(false);
+  const changed =
+    letterEdit !== null || (dirty && draft !== (stored ?? initial.initialDraft ?? null));
   useImperativeHandle(dirtyRef, () => changed, [changed]);
   const { guard, confirmation } = useDiscardGuard();
   const signature = draft?.fields.find((f) => f.key === "signature");
@@ -195,6 +202,7 @@ function Editor({
     if (result.type === "pdf") setPdf(result.data);
   };
   const tailor = async () => {
+    setFromLetter(false);
     if (!draft) return;
     const result = await run({
       action: "tailor",
@@ -308,6 +316,25 @@ function Editor({
           {gt("My profile")}
         </Button>
       </div>
+      {target.kind === "cover" && (
+        <CoverDraft
+          applicationId={target.applicationId}
+          letter={letter}
+          refreshLetters={refreshLetters}
+          document={draft}
+          busy={busy}
+          edit={letterEdit}
+          onEdit={setLetterEdit}
+          onApply={(key, text) => {
+            if (!draft) return;
+            setFromLetter(true);
+            setSuggestion({
+              ...draft,
+              fields: draft.fields.map((f) => (f.key === key ? { ...f, entries: [text] } : f)),
+            });
+          }}
+        />
+      )}
       {suggestion && draft && (
         <Dialog
           open
@@ -317,7 +344,9 @@ function Editor({
         >
           <DialogPopup>
             <DialogHeader>
-              <DialogTitle>{gt("Tailor with Codex")}</DialogTitle>
+              <DialogTitle>
+                {fromLetter ? gt("Apply to template") : gt("Tailor with Codex")}
+              </DialogTitle>
             </DialogHeader>
             <DialogPanel>
               {edits.length === 0 ? (
@@ -508,11 +537,23 @@ function Editor({
   );
 }
 
-export function ApplicationDocuments({ dirtyRef, ...target }: Target & GuardProps) {
+export function ApplicationDocuments({
+  dirtyRef,
+  letter,
+  refreshLetters,
+  ...target
+}: Target & GuardProps & LetterProps) {
   return (
     <DocumentLibrary key={target.applicationId + target.kind} {...target}>
       {(library, reload) => (
-        <Editor dirtyRef={dirtyRef} initial={library} target={target} reload={reload} />
+        <Editor
+          letter={letter}
+          refreshLetters={refreshLetters}
+          dirtyRef={dirtyRef}
+          initial={library}
+          target={target}
+          reload={reload}
+        />
       )}
     </DocumentLibrary>
   );

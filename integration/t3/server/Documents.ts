@@ -145,11 +145,14 @@ const make = (renderer: Renderer) =>
         return { type: "library", library } as const;
       }
       if (request.action === "analysisSettings")
-        return { type: "settings", settings: yield* store.analysisSettings() } as const;
+        return {
+          type: "settings",
+          settings: yield* store.analysisSettings(request.purpose),
+        } as const;
       if (request.action === "saveAnalysisSettings") {
         return {
           type: "settings",
-          settings: yield* store.saveAnalysisSettings(request.settings),
+          settings: yield* store.saveAnalysisSettings(request.settings, request.purpose),
         } as const;
       }
       if (

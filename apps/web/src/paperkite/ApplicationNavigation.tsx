@@ -1,3 +1,4 @@
+import type { LetterStatus } from "@paperkite/contracts/documents";
 import { ApplicationHeaderRef } from "./ApplicationPanel";
 import { ApplicationAttachments } from "./documents/Attachments";
 import { ApplicationDocuments } from "./documents/ApplicationDocuments";
@@ -21,6 +22,8 @@ import { deriveProjectIdentity } from "../projectIdentity";
 const ApplicationPackage = lazy(() => import("./documents/ApplicationPackage"));
 
 export function ApplicationNavigation({
+  letter,
+  refreshLetters,
   dirtyRef,
   applicationId,
   controls,
@@ -32,6 +35,8 @@ export function ApplicationNavigation({
   error,
 }: {
   dirtyRef: Ref<boolean>;
+  letter: LetterStatus | undefined;
+  refreshLetters: () => void;
   applicationId: string;
   controls: ReactNode;
   selected: string;
@@ -147,6 +152,8 @@ export function ApplicationNavigation({
             children
           ) : area.id === "cv" || area.id === "cover" ? (
             <ApplicationDocuments
+              letter={letter}
+              refreshLetters={refreshLetters}
               dirtyRef={dirtyRef}
               applicationId={applicationId}
               kind={area.id}

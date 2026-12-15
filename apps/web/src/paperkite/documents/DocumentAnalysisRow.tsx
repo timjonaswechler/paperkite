@@ -97,7 +97,7 @@ function ModelControls({
   );
 }
 
-export function DocumentAnalysisRow() {
+export function DocumentAnalysisRow({ purpose }: { purpose?: "cover" }) {
   const gt = useGT();
   const scope = useOptionalSettingsScope();
   const [value, setValue] = useState<AnalysisSettings | null>();
@@ -106,24 +106,37 @@ export function DocumentAnalysisRow() {
   useEffect(() => {
     if (value !== undefined) return;
     const abort = new AbortController();
-    void requestDocument({ action: "analysisSettings" }, abort.signal).then((result) => {
+    void requestDocument(
+      { action: "analysisSettings", ...(purpose && { purpose }) },
+      abort.signal,
+    ).then((result) => {
       if (!abort.signal.aborted) setValue(result.type === "settings" ? result.settings : null);
     });
     return () => abort.abort();
-  }, [value]);
+  }, [value, purpose]);
   const save = async (settings: AnalysisSettings) => {
-    const response = await run({ action: "saveAnalysisSettings", settings });
+    const response = await run({
+      action: "saveAnalysisSettings",
+      settings,
+      ...(purpose && { purpose }),
+    });
     if (response.type === "settings") setValue(response.settings);
   };
-  const title = gt("Document analysis model");
+  const title = purpose
+    ? gt("Draft cover letters for new applications")
+    : gt("Document analysis model");
   return (
     <SettingsRow
       title={title}
       serverScoped
       description={
-        value?.enabled === false
-          ? gt("Assign fields manually when importing a template.")
-          : gt("On request, the model suggests profile fields for both CVs and cover letters.")
+        purpose
+          ? gt(
+              "After you create an application, the model uses the job posting, professional profile and saved CV to draft a letter for review. Charges may apply.",
+            )
+          : value?.enabled === false
+            ? gt("Assign fields manually when importing a template.")
+            : gt("On request, the model suggests profile fields for both CVs and cover letters.")
       }
       status={
         error && (
