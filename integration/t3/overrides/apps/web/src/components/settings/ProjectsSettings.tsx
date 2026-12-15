@@ -27,7 +27,7 @@ export function ProjectsSettings() {
     <ProjectSettingsPanel projectKey={scope.project.projectKey} />
   ) : (
     <SettingsScopeNotice target="project">
-      {gt("Choose a project to manage its name, icon, checkouts and actions.")}
+      {gt("Choose a project to view its folder and manage its name, icon, model and actions.")}
     </SettingsScopeNotice>
   );
 }

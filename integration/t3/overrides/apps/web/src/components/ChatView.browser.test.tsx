@@ -1335,7 +1335,8 @@ it("opens the new application dialog from the sidebar and dismisses it without n
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false });
   const dialog = page.getByRole("dialog", { name: "New application" });
-  await page.getByRole("button", { name: "New application", exact: true }).click();
+  const openDialog = page.getByRole("button", { name: "New application", exact: true });
+  await openDialog.click();
   await expect.element(dialog).toBeVisible();
   const backdrop = document.querySelector<HTMLElement>('[data-slot="dialog-backdrop"]');
   expect(backdrop).toBeVisible();
@@ -1345,6 +1346,22 @@ it("opens the new application dialog from the sidebar and dismisses it without n
   await dialog.getByRole("button", { name: "Continue" }).click();
   await dialog.getByRole("button", { name: "Back" }).click();
   await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
+  await userEvent.keyboard("{Escape}");
+  const confirmation = page.getByRole("alertdialog", { name: "Unsaved changes" });
+  await expect.element(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "Keep editing" }).click();
+  await expect.element(confirmation).not.toBeInTheDocument();
+  await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
+  await expect.element(dialog.getByLabelText("Position")).toHaveValue("Design");
+
+  await userEvent.keyboard("{Escape}");
+  await confirmation.getByRole("button", { name: "Discard changes" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/");
+
+  await openDialog.click();
+  await expect.element(dialog.getByLabelText("Company")).toHaveValue("");
+  await expect.element(dialog.getByLabelText("Position")).toHaveValue("");
   await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();
   expect(router.state.location.pathname).toBe("/");

@@ -1268,7 +1268,10 @@ export function ThreadsSettingsPanel() {
           serverScoped
           settingKeys={["addProjectBaseDirectory"]}
           {...setting("add-project-starts-in")}
-          description={gt('Leave empty to use "~/" when the Add Project browser opens.')}
+          description={gt("Defaults to {defaultPath}. Leave empty to use {homePath}.", {
+            defaultPath: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
+            homePath: "~/",
+          })}
           resetAction={
             settings.addProjectBaseDirectory !==
             DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory ? (

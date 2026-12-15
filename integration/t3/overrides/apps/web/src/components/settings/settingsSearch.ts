@@ -151,7 +151,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     ],
   },
   {
-    heading: msg("Code"),
+    heading: msg("Workspace"),
     paths: ["/settings/projects"],
   },
   {
@@ -308,7 +308,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "project-overview",
     title: msg("Project overview"),
     to: "/settings/projects",
-    searchTerms: [msg("name icon emoji image checkout remove delete")],
+    searchTerms: [msg("Workspace"), msg("name icon emoji image model folder remove delete")],
   },
   {
     id: "default-model",

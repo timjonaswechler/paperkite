@@ -66,6 +66,15 @@ describe("searchSettings", () => {
     expect(searchSettings("long lines", ITEMS).map((item) => item.id)).toEqual(["word-wrap"]);
     const spanish = (message: string) => (message === "Word wrap" ? "Ajuste de línea" : message);
     expect(searchSettings("ajuste", ITEMS, spanish).map((item) => item.id)).toEqual(["word-wrap"]);
+    const german = (message: string) => (message === "Workspace" ? "Arbeitsbereich" : message);
+    for (const [query, translate] of [
+      ["Workspace", (message: string) => message],
+      ["Arbeitsbereich", german],
+    ] as const) {
+      expect(
+        searchSettings(query, SETTINGS_SEARCH_ITEMS, translate).map((item) => item.id),
+      ).toContain("project-overview");
+    }
     for (const query of ["fallback", "fallback agent", "fallback model"]) {
       expect(searchSettings(query)[0]).toMatchObject({
         id: "fallback-model",

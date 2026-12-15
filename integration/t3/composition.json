@@ -801,7 +801,7 @@
       "source": "integration/t3/overrides/packages/contracts/src/settings.ts",
       "target": "packages/contracts/src/settings.ts",
       "upstreamSha256": "63208549082f42cd09c18eb06c1502bb833aa39ff8fa1cab04aac1f3234e2c40",
-      "reason": "Persist the external MCP switch through the shared server settings schema and require access management for changes. Preserve existing operator access by default.",
+      "reason": "Persist the external MCP switch through the shared server settings schema and require access management for changes. Preserve existing operator access by default. Default the Paperkite project browser to ~/applications/ while retaining explicit directory settings.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
     },
     {
@@ -1500,7 +1500,7 @@
     {
       "source": "integration/t3/overrides/packages/client-runtime/src/operations/projects.test.ts",
       "target": "packages/client-runtime/src/operations/projects.test.ts",
-      "reason": "Retire removed Git/clone/host and old multi-environment project-lookup cases together with the obsolete facade; retain the original independent ordinary-folder browse-query case unchanged through the canonical path algorithm used by the Product command palette. No invented backend or consumer.",
+      "reason": "Retire removed Git/clone/host and old multi-environment project-lookup cases together with the obsolete facade; retain the original independent ordinary-folder browse-query case unchanged through the canonical path algorithm used by the Product command palette. Cover the applications default and preservation of explicit browse roots. No invented backend or consumer.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "37119c789ac5965499aaf9b2de4a2d59422d08bf2760b358bbbfd1715d44d98d"
     },
@@ -7046,7 +7046,7 @@
       "target": "apps/web/src/components/settings/ProjectsSettings.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "c2e96e261b728f0a2ff5424f373e73e6fb20073ee2c98ce0f6fbde838de3e3a9",
-      "reason": "Remove environment recovery choices from project settings while keeping project/default scope navigation."
+      "reason": "Remove environment recovery choices from project settings while keeping project/default scope navigation. Describe the available folder, model and project controls instead of removed checkouts."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/SettingsScopeContext.tsx",
@@ -9037,6 +9037,13 @@
       "reason": "Keep product settings navigation narrowed and remove T3 Connect account controls and their Clerk component imports."
     },
     {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx",
+      "target": "apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "bb1cf032b05c2b81147ab50a1037e40012b7179a2b04fbdac2a931880a93661a",
+      "reason": "Check the accessible names of Paperkite's Application and Workspace groups at both navigation widths."
+    },
+    {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/ThreadLaunchService.ts",
       "target": "apps/server/src/orchestration-v2/ThreadLaunchService.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -9447,14 +9454,14 @@
       "target": "apps/web/src/components/settings/SettingsPanels.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "514a3604338471ea599f1109d897e8c591778c489b2d4042a65849f7cc9f12fa",
-      "reason": "Remove PR entry points and direct PR runtime imports from components/settings/SettingsPanels.tsx while preserving its remaining native behavior."
+      "reason": "Remove PR entry points and direct PR runtime imports from components/settings/SettingsPanels.tsx while preserving its remaining native behavior. Explain the Paperkite project-browser default and explicit empty home path."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/settingsSearch.ts",
       "target": "apps/web/src/components/settings/settingsSearch.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "a39909251cfaf5e1262d333cbb12bc9a19b2c83d65f7d987dcf065a97b963fa8",
-      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions."
+      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Name the ordinary-folder project group Workspace and index its translated label and actual project controls."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarChrome.tsx",
