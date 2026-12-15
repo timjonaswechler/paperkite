@@ -14,7 +14,6 @@ import {
   SelectValue,
 } from "../components/ui/select";
 import { Spinner } from "../components/ui/spinner";
-import { Textarea } from "../components/ui/textarea";
 import { runtime } from "../lib/runtime";
 
 function PromptContent({ custom }: { custom: boolean }) {
@@ -83,15 +82,14 @@ function PromptContent({ custom }: { custom: boolean }) {
       <p className="text-xs leading-normal text-muted-foreground">
         <T>Original wording. Placeholders stand in for private content.</T>
       </p>
-      <Textarea
-        key={mode}
-        lang="en"
-        size="sm"
-        rows={6}
-        readOnly
-        aria-label={gt("Built-in prompt")}
-        value={custom ? templates[mode].custom : templates[mode].standard}
-      />
+      <section aria-label={gt("Built-in prompt")}>
+        <p
+          lang="en"
+          className="select-text text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere"
+        >
+          {custom ? templates[mode].custom : templates[mode].standard}
+        </p>
+      </section>
     </div>
   );
 }

@@ -129,8 +129,9 @@ it("redirects the old device page to the server MCP control without changing acc
   await vi.waitFor(() => expect(view.writes).toEqual([{ publicMcpEnabled: false }]));
 });
 
-it("shows the read-only title prompt and switches variants without saving draft instructions", async () => {
+it("wraps the full title prompt as plain text and switches variants without saving drafts", async () => {
   await using view = await openSettings("/settings/threads#thread-title-instructions");
+  const prompt = "Editorial rules:\n" + "- Keep the title short.\n".repeat(20) + "x".repeat(160);
   const originalFetch = view.server.fetch;
   const requests: string[] = [];
   using _fetch = vi.spyOn(view.server, "fetch").mockImplementation((input, init) => {
@@ -139,7 +140,7 @@ it("shows the read-only title prompt and switches variants without saving draft 
     requests.push(url.search);
     return Promise.resolve(
       Response.json({
-        initial: { standard: "Initial", custom: "Initial {{instructions}}" },
+        initial: { standard: prompt, custom: "Initial {{instructions}}" },
         regenerate: { standard: "Regenerate", custom: "Regenerate {{instructions}}" },
         fork: { standard: "Fork", custom: "Fork {{instructions}}" },
         regenerateFork: { standard: "Regenerate fork", custom: "Regenerate fork {{instructions}}" },
@@ -150,19 +151,24 @@ it("shows the read-only title prompt and switches variants without saving draft 
   await expect.element(button, { timeout: 3000 }).toBeVisible();
   expect(requests).toEqual([]);
   await button.click({ timeout: 3000 });
-  const preview = page.getByRole("textbox", { name: "Built-in prompt" });
-  await expect.element(preview, { timeout: 3000 }).toHaveValue("Initial");
-  await expect.element(preview, { timeout: 3000 }).toHaveAttribute("readonly");
+  const preview = page.getByRole("region", { name: "Built-in prompt" });
+  await expect.element(preview).toBeVisible();
+  const text = preview.element();
+  expect(text.textContent).toBe(prompt);
+  expect(text.querySelector("textarea, input, [contenteditable]")).toBeNull();
+  expect(text.clientHeight).toBeGreaterThan(256);
+  expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight);
+  expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
   await page.getByRole("combobox", { name: "Title prompt variant" }).click({ timeout: 3000 });
   await page
     .getByRole("option", { name: "Regenerate title", exact: true })
     .click({ timeout: 3000 });
-  await expect.element(preview, { timeout: 3000 }).toHaveValue("Regenerate");
+  await vi.waitFor(() => expect(preview.element().textContent).toBe("Regenerate"));
   const instructions = page.getByRole("textbox", { name: "Thread title instructions" });
   await instructions.fill("Private draft", { timeout: 3000 });
-  await expect.element(preview, { timeout: 3000 }).toHaveValue("Regenerate {{instructions}}");
+  await expect.element(preview).toHaveTextContent("Regenerate {{instructions}}");
   await instructions.fill("", { timeout: 3000 });
-  await expect.element(preview, { timeout: 3000 }).toHaveValue("Regenerate");
+  await vi.waitFor(() => expect(preview.element().textContent).toBe("Regenerate"));
   expect(requests).toEqual([""]);
   expect(view.writes).toEqual([]);
 });
