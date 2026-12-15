@@ -16,6 +16,10 @@
       "types": "./src/RuntimePolicy.ts",
       "import": "./src/RuntimePolicy.ts"
     },
+    "./CoverPrompt": {
+      "types": "./src/CoverPrompt.ts",
+      "import": "./src/CoverPrompt.ts"
+    },
     "./Documents": {
       "types": "./src/Documents.ts",
       "import": "./src/Documents.ts"

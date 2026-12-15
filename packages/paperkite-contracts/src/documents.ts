@@ -153,7 +153,9 @@ const importSummary = Schema.Struct({
   format: original.fields.format,
   ...summary,
 });
+export const coverInstructionsLimit = 4000;
 export const AnalysisSettings = Schema.Struct({
+  instructions: Schema.optionalKey(text(coverInstructionsLimit)),
   revision,
   enabled: Schema.Boolean,
   selection: Schema.NullOr(

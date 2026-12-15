@@ -15,6 +15,7 @@ import {
 } from "../components/ui/select";
 import { Spinner } from "../components/ui/spinner";
 import { runtime } from "../lib/runtime";
+import { PromptText } from "./PromptText";
 
 function PromptContent({ custom }: { custom: boolean }) {
   const gt = useGT();
@@ -79,17 +80,10 @@ function PromptContent({ custom }: { custom: boolean }) {
           ))}
         </SelectPopup>
       </Select>
-      <p className="text-xs leading-normal text-muted-foreground">
-        <T>Original wording. Placeholders stand in for private content.</T>
-      </p>
-      <section aria-label={gt("Built-in prompt")}>
-        <p
-          lang="en"
-          className="select-text text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere"
-        >
-          {custom ? templates[mode].custom : templates[mode].standard}
-        </p>
-      </section>
+      <PromptText
+        label={gt("Built-in prompt")}
+        text={custom ? templates[mode].custom : templates[mode].standard}
+      />
     </div>
   );
 }

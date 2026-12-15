@@ -1,28 +1,36 @@
-import type { AnalysisSettings } from "@paperkite/contracts/documents";
+import { coverInstructionsLimit, type AnalysisSettings } from "@paperkite/contracts/documents";
+import { previewCoverLetterPrompt } from "@paperkite/core/CoverPrompt";
 import { ProviderInstanceId, type ModelSelection } from "@t3tools/contracts/single-server";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
+import { useAppRouteModalCloseGuard } from "../../components/AppRouteModal";
 import { ProviderModelPicker } from "../../components/chat/ProviderModelPicker";
 import { TraitsPicker } from "../../components/chat/TraitsPicker";
+import { AdvancedSettings } from "../../components/settings/AdvancedSettings";
 import { useOptionalSettingsScope } from "../../components/settings/SettingsScopeContext";
 import {
   SETTINGS_PICKER_TRIGGER_CLASSNAME,
+  SettingResetButton,
   SettingsRow,
 } from "../../components/settings/settingsLayout";
+import { useSearchableSetting } from "../../components/settings/settingsSearch";
 import { useScopedSettings } from "../../components/settings/useScopedSettings";
 import { useScopedModelDisabledReason } from "../../components/settings/useScopedModelAvailability";
 import { Button } from "../../components/ui/button";
 import { Switch } from "../../components/ui/switch";
 import { Spinner } from "../../components/ui/spinner";
+import { Textarea } from "../../components/ui/textarea";
 import {
   getTextGenerationModelOptionsByInstance,
   resolveAppModelSelectionState,
 } from "../../modelSelection";
 import { useServerProviders } from "../../state/environments";
 import { useTextGenerationTargets } from "../../textGenerators";
+import { PromptText } from "../PromptText";
 import { requestDocument } from "./documentApi";
 import { useDocumentActions } from "./Controls";
+import { useSettingsLeave } from "./useSettingsLeave";
 
 function ModelControls({
   value,
@@ -97,9 +105,7 @@ function ModelControls({
   );
 }
 
-export function DocumentAnalysisRow({ purpose }: { purpose?: "cover" }) {
-  const gt = useGT();
-  const scope = useOptionalSettingsScope();
+function useAnalysisSettings(purpose?: "cover") {
   const [value, setValue] = useState<AnalysisSettings | null>();
   const { busy, run, error, setError } = useDocumentActions();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- read the server preference on entry and after an explicit retry
@@ -120,13 +126,35 @@ export function DocumentAnalysisRow({ purpose }: { purpose?: "cover" }) {
       settings,
       ...(purpose && { purpose }),
     });
-    if (response.type === "settings") setValue(response.settings);
+    if (response.type !== "settings") return false;
+    setValue(response.settings);
+    return true;
   };
+  const reload = () => {
+    setValue(undefined);
+    setError("");
+  };
+  return { purpose, value, busy, error, save, reload };
+}
+
+function ModelRow({
+  state,
+  id,
+  onToggle,
+}: {
+  state: ReturnType<typeof useAnalysisSettings>;
+  id?: string | undefined;
+  onToggle: (enabled: boolean) => void;
+}) {
+  const gt = useGT();
+  const scope = useOptionalSettingsScope();
+  const { purpose, value, busy, error, save, reload } = state;
   const title = purpose
     ? gt("Draft cover letters for new applications")
     : gt("Document analysis model");
   return (
     <SettingsRow
+      id={id}
       title={title}
       serverScoped
       description={
@@ -150,14 +178,7 @@ export function DocumentAnalysisRow({ purpose }: { purpose?: "cover" }) {
           {value === undefined ? (
             <Spinner />
           ) : !value || error ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setValue(undefined);
-                setError("");
-              }}
-            >
+            <Button variant="outline" size="sm" onClick={reload}>
               {gt("Reload")}
             </Button>
           ) : (
@@ -173,12 +194,112 @@ export function DocumentAnalysisRow({ purpose }: { purpose?: "cover" }) {
                 aria-label={title}
                 checked={value.enabled}
                 disabled={busy}
-                onCheckedChange={(enabled) => void save({ ...value, enabled })}
+                onCheckedChange={onToggle}
               />
             </>
           )}
         </div>
       }
     />
+  );
+}
+
+export function DocumentAnalysisRow() {
+  const state = useAnalysisSettings();
+  return (
+    <ModelRow
+      state={state}
+      onToggle={(enabled) => {
+        if (state.value) void state.save({ ...state.value, enabled });
+      }}
+    />
+  );
+}
+
+export function CoverLetterSettings() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const setting = searchableSetting("cover-letter-instructions");
+  const state = useAnalysisSettings("cover");
+  const { value, save, busy } = state;
+  const [draft, setDraft] = useState<string | null>(null);
+  const saved = value?.instructions ?? "";
+  const text = draft ?? saved;
+  const dirty = draft !== null && draft.trim() !== saved;
+  const discard = () => setDraft(null);
+  const { requestLeave, confirmation } = useSettingsLeave(
+    dirty,
+    busy,
+    discard,
+    gt("Unsaved changes"),
+  );
+  useAppRouteModalCloseGuard(requestLeave);
+  const saveText = async (instructions: string) => {
+    if (value && (await save({ ...value, instructions: instructions.trim() }))) discard();
+  };
+  return (
+    <>
+      <ModelRow
+        state={state}
+        id={value === null || value?.enabled === false ? setting.id : undefined}
+        onToggle={(enabled) =>
+          requestLeave(() => {
+            if (value) void save({ ...value, enabled });
+          })
+        }
+      />
+      {value?.enabled && (
+        <AdvancedSettings targetIds={[setting.id]}>
+          <SettingsRow
+            {...setting}
+            className="rounded-none"
+            serverScoped
+            description={gt(
+              "Set the tone, length and focus for new cover letters and retries on this server.",
+            )}
+            resetAction={
+              saved && !dirty ? (
+                <SettingResetButton
+                  ariaLabel={gt("Reset cover letter instructions")}
+                  disabled={busy}
+                  onClick={() => void saveText("")}
+                />
+              ) : null
+            }
+          >
+            <div className="mt-2 space-y-2 pb-3">
+              <Textarea
+                aria-label={setting.title}
+                rows={3}
+                maxLength={coverInstructionsLimit}
+                value={text}
+                disabled={busy}
+                placeholder={gt("Write in a direct, personal style. Keep it under 250 words.")}
+                onChange={(event) => setDraft(event.target.value)}
+              />
+              {dirty && (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <span role="status" className="me-auto text-xs text-muted-foreground">
+                    {gt("Unsaved changes")}
+                  </span>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={discard}>
+                    {gt("Discard")}
+                  </Button>
+                  <Button size="sm" disabled={busy} onClick={() => void saveText(text)}>
+                    {gt("Save")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </SettingsRow>
+          <SettingsRow className="rounded-none" title={gt("Prompt preview")}>
+            <div className="mt-1 space-y-2 pb-3">
+              <PromptText label={gt("Prompt preview")} text={previewCoverLetterPrompt(text)} />
+            </div>
+          </SettingsRow>
+        </AdvancedSettings>
+      )}
+      {confirmation}
+    </>
   );
 }

@@ -29,6 +29,11 @@ it("keeps the application pages together and resolves search results and old pro
     expect(movedSettingsPath("/settings/profile", id)).toBe(to);
     expect(movedSettingsPath(to, id)).toBeNull();
   }
+  for (const query of ["Cover letter instructions", "Prompt preview"]) {
+    const matches = searchSettings(query).filter((item) => item.id === "cover-letter-instructions");
+    expect(matches.map(settingsSearchSection)).toEqual(["Document templates"]);
+    expect(matches[0]?.to).toBe("/settings/document-templates");
+  }
   expect(searchSettings("Application").map((item) => item.to)).toEqual(
     expect.arrayContaining(pages),
   );

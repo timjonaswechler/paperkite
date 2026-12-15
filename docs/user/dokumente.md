@@ -18,6 +18,10 @@ Prüfe die Angaben in beiden Schritten. Erst mit **Bewerbung anlegen** wird die 
 
 Unter **Einstellungen → Bewerbung → Dokumentvorlagen** kannst du **Anschreiben bei neuen Bewerbungen vorbereiten** einschalten. Die Einstellung gilt für den ganzen Server und ist anfangs ausgeschaltet. Du kannst für Anschreiben ein eigenes Modell wählen. Ohne eigene Auswahl verwendet Paperkite Codex. Jeder Auftrag kann Kosten verursachen.
 
+Wenn die Automatik aktiv ist, öffne direkt darunter **Erweitert**. Unter **Vorgaben für Anschreiben** kannst du etwa „Schreibe persönlich und bleibe unter 250 Wörtern“ eintragen. Die **Prompt-Vorschau** zeigt sofort, wie Paperkite deine Eingabe in den Auftrag einfügt. Für die Daten der jeweiligen Bewerbung stehen dort Platzhalter. Das Öffnen der Vorschau und das Bearbeiten der Vorgaben lösen keinen Modellaufruf aus.
+
+Mit **Speichern** gelten deine Vorgaben für alle künftigen Anschreiben und bewusst neu gestarteten Versuche auf diesem Server. Bereits wartende oder laufende Aufträge behalten ihre ursprünglichen Vorgaben. Über das Zurücksetzen-Symbol entfernst du deine Ergänzung. Wenn du die Automatik ausschaltest, bleiben gespeicherte Vorgaben für später erhalten.
+
 Der Auftrag startet nach **Bewerbung anlegen**, unabhängig davon, ob du die Stelle selbst eingetragen oder über einen Link vorbereitet hast. Bereits angelegte Bewerbungen bleiben unverändert. Ohne Automatik kannst du unter **Anschreiben → Anschreiben verfassen** selbst einen Text schreiben.
 
 Das Modell erhält Unternehmen, Position und Stellenanzeige. Für deine Qualifikationen verwendet Paperkite die sichtbaren beruflichen Angaben und Freitexte aus dem gespeicherten Lebenslauf dieser Bewerbung. Fehlende Bereiche stammen aus deinem beruflichen Profil. Ohne gespeicherten Lebenslauf ist das Profil die einzige Quelle für deine Qualifikationen. Ausgeblendete Einträge, separate Notizen, Adressfelder und die Unterschrift bleiben außen vor. Prüfe deshalb auch, welche persönlichen Angaben du in Freitexten eingetragen hast.

@@ -40,7 +40,7 @@ import { SignatureInput } from "./SignatureInput";
 import { TemplateBuild } from "./TemplateBuild";
 import { TemplateVersions, VersionReview, useVersionLabel } from "./TemplateVersions";
 
-import { DocumentAnalysisRow } from "./DocumentAnalysisRow";
+import { CoverLetterSettings, DocumentAnalysisRow } from "./DocumentAnalysisRow";
 import { TemplateCatalog } from "./TemplateCatalog";
 
 type DraftMapping = Mapping & { uid: string };
@@ -1026,7 +1026,7 @@ export function TemplateSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection {...setting("document-templates")}>
         <DocumentAnalysisRow />
-        <DocumentAnalysisRow purpose="cover" />
+        <CoverLetterSettings />
         <TemplateImport kind="cv" inSettings />
         <TemplateImport kind="cover" inSettings />
       </SettingsSection>

@@ -139,6 +139,7 @@ export const createCoverLetters = Effect.gen(function* () {
 
 const analysisJson = Schema.fromJsonString(
   Schema.Struct({
+    instructions: AnalysisSettings.fields.instructions,
     enabled: AnalysisSettings.fields.enabled,
     selection: AnalysisSettings.fields.selection,
   }),
@@ -184,9 +185,13 @@ export const makeStore = Effect.gen(function* () {
     return { revision: row.revision, ...(yield* decodeAnalysis(row.settings)) };
   });
   const saveAnalysisSettings = Effect.fn("Documents.saveAnalysisSettings")(function* (
-    { revision, ...settings }: AnalysisSettings,
+    { revision, instructions, ...base }: AnalysisSettings,
     purpose?: "cover",
   ) {
+    const settings =
+      purpose === "cover" && instructions?.trim()
+        ? { ...base, instructions: instructions.trim() }
+        : base;
     const encoded = yield* encodeAnalysis(settings);
     const changed =
       yield* sql`UPDATE ${settingsTable(purpose)} SET settings=${encoded},revision=revision+1 WHERE id=1 AND revision=${revision} RETURNING id`;

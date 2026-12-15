@@ -232,6 +232,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "cover-letter-instructions",
+    title: msg("Cover letter instructions"),
+    to: "/settings/document-templates",
+    searchTerms: [
+      APPLICATION_SETTINGS_GROUP.heading,
+      msg("Prompt preview"),
+      msg("Your instructions"),
+    ],
+  },
+  {
     id: "document-templates",
     title: msg("Document templates"),
     to: "/settings/document-templates",

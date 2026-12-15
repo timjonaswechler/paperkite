@@ -378,7 +378,7 @@ it("requires a user action for each package download and for build.sh, then retr
     ]);
 });
 
-it("keeps CV and letter searches and defaults independent and saves one analysis preference", async () => {
+it("keeps CV and letter searches independent and previews and saves cover instructions", async () => {
   await page.viewport(950, 820);
   const serverConfig = makeServerConfig();
   const server = readServer();
@@ -393,15 +393,23 @@ it("keeps CV and letter searches and defaults independent and saves one analysis
   const template = { format: "docx", version: 1, baseId: null } as const;
   let enabled = true;
   let automatic = false;
+  let instructions = "";
   using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
     if (request.action === "analysisSettings")
       return {
         type: "settings",
-        settings: { revision: 1, enabled: request.purpose ? automatic : enabled, selection: null },
+        settings: {
+          revision: 1,
+          enabled: request.purpose ? automatic : enabled,
+          selection: null,
+          ...(request.purpose && { instructions }),
+        },
       };
     if (request.action === "saveAnalysisSettings") {
-      if (request.purpose) automatic = request.settings.enabled;
-      else enabled = request.settings.enabled;
+      if (request.purpose) {
+        automatic = request.settings.enabled;
+        instructions = request.settings.instructions ?? "";
+      } else enabled = request.settings.enabled;
       return {
         type: "settings",
         settings: { ...request.settings, revision: request.settings.revision + 1 },
@@ -460,10 +468,58 @@ it("keeps CV and letter searches and defaults independent and saves one analysis
   await expect.element(toggle).toBeChecked();
   await expect.element(page.getByRole("button", { name: /GPT-5[.]5/ })).toBeVisible();
   const auto = page.getByRole("switch", { name: "Draft cover letters for new applications" });
+  const advanced = page.getByRole("button", { name: "Advanced", exact: true });
   await expect.element(auto).not.toBeChecked();
+  await expect.element(advanced).not.toBeInTheDocument();
   await auto.click();
   await expect.element(auto).toBeChecked();
   expect(automatic).toBe(true);
+  await expect.element(advanced).toHaveAttribute("aria-expanded", "false");
+  await advanced.click();
+  const field = page.getByRole("textbox", { name: "Cover letter instructions" });
+  const preview = page.getByRole("region", { name: "Prompt preview" });
+  await expect.element(preview).toBeVisible();
+  expect(preview.element().textContent).toContain("{{posting}}");
+  expect(preview.element().textContent).toContain("{{qualifications}}");
+  expect(preview.element().querySelector("textarea, input, [contenteditable]")).toBeNull();
+  const preference = "Keep the letter short. Mention React where relevant.";
+  await field.fill(preference);
+  await vi.waitFor(() => expect(preview.element().textContent).toContain(preference));
+  expect(instructions).toBe("");
+  await advanced.click();
+  await expect.element(field).not.toBeInTheDocument();
+  await advanced.click();
+  await expect.element(field).toHaveValue(preference);
+  await auto.click();
+  const guard = page.getByRole("alertdialog", { name: "Unsaved changes" });
+  await guard.getByRole("button", { name: "Keep editing" }).click();
+  await expect.element(auto).toBeChecked();
+  await expect.element(field).toHaveValue(preference);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Reset cover letter instructions" }))
+    .toBeVisible();
+  expect(instructions).toBe(preference);
+  await auto.click();
+  await expect.element(advanced).not.toBeInTheDocument();
+  await auto.click();
+  await advanced.click();
+  await expect.element(field).toHaveValue(preference);
+  await page.viewport(375, 820);
+  await expect.element(preview).toBeVisible();
+  expect(preview.element().scrollWidth).toBeLessThanOrEqual(preview.element().clientWidth);
+  expect(preview.element().scrollHeight).toBeLessThanOrEqual(preview.element().clientHeight);
+  expect(_screen.container.scrollWidth).toBeLessThanOrEqual(375);
+  await page.getByRole("button", { name: "Reset cover letter instructions" }).click();
+  await expect.element(field).toHaveValue("");
+  expect(preview.element().textContent).not.toContain(preference);
+  expect(instructions).toBe("");
+  await advanced.click();
+  await page.viewport(950, 820);
+  await _screen.router!.navigate({ hash: "cover-letter-instructions" });
+  await expect.element(field).toBeVisible();
+  await expect.element(advanced).toHaveAttribute("aria-expanded", "true");
+  await advanced.click();
   await expect.element(toggle).toBeChecked();
   await cv.getByRole("searchbox").fill("projects");
   await expect.element(cv.getByText("Compact")).not.toBeInTheDocument();

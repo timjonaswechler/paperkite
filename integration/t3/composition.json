@@ -9475,7 +9475,7 @@
       "target": "apps/web/src/components/settings/settingsSearch.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "a39909251cfaf5e1262d333cbb12bc9a19b2c83d65f7d987dcf065a97b963fa8",
-      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Name the ordinary-folder project group Workspace and index its translated label, project controls and automatic cover letter setting."
+      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Name the ordinary-folder project group Workspace and index its translated label, project controls, automatic cover letters and their expandable prompt settings."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarChrome.tsx",

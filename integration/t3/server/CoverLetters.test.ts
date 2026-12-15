@@ -8,6 +8,7 @@ import {
   createTemplateVersions,
   makeStore,
 } from "@paperkite/core/DocumentStore";
+import { previewCoverLetterPrompt } from "@paperkite/core/CoverPrompt";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -136,6 +137,55 @@ it.effect(
 );
 
 it.effect(
+  "previews the actual prompt and pins the saved instructions for new and queued letters only",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* setup;
+      const instructions = "Schreibe knapp.\nNutze einen persönlichen Einstieg.";
+      const settings = yield* store.saveAnalysisSettings(
+        { ...enable, instructions: "  " + instructions + " " },
+        "cover",
+      );
+      expect((yield* store.analysisSettings("cover")).instructions).toBe(instructions);
+      expect((yield* store.analysisSettings()).instructions).toBeUndefined();
+      const gate = yield* Deferred.make<void>();
+      const prompts: string[] = [];
+      const service = yield* makeCoverLetters((_, prompt) =>
+        Effect.gen(function* () {
+          prompts.push(prompt);
+          yield* Deferred.await(gate);
+          return answer;
+        }),
+      );
+      for (const id of [a, b, c]) yield* service.save(application(id));
+      yield* store.saveAnalysisSettings({ ...settings, instructions: "" }, "cover");
+      yield* Deferred.succeed(gate, undefined);
+      yield* service.drain;
+      const preview = previewCoverLetterPrompt(instructions);
+      expect(preview).not.toMatch(/Studio a|React|private note/);
+      expect(preview).toContain(instructions);
+      expect(prompts).toHaveLength(3);
+      for (const id of [a, b, c]) {
+        const job = application(id);
+        expect(prompts).toContain(
+          preview
+            .replace("{{company}}", job.company)
+            .replace("{{position}}", job.position)
+            .replace("{{posting}}", job.posting)
+            .replace("{{qualifications}}", "React"),
+        );
+      }
+      expect((yield* store.analysisSettings("cover")).instructions).toBeUndefined();
+      expect(previewCoverLetterPrompt("")).not.toContain("User preferences");
+      expect(yield* service.list).toMatchObject([
+        { state: "review" },
+        { state: "review" },
+        { state: "review" },
+      ]);
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect(
   "keeps the correct CV and posting on explicit retries and rejects empty or unsupported output",
   () =>
     Effect.gen(function* () {
@@ -158,6 +208,10 @@ it.effect(
       expect(yield* service.list).toMatchObject([{ state: "posting" }, { state: "posting" }]);
       yield* sql`INSERT INTO paperkite_originals VALUES (${c},'docx','')`;
       yield* sql`INSERT INTO paperkite_templates (id,kind,name,mappings) VALUES (${c},'cv','CV','[]')`;
+      yield* store.saveAnalysisSettings(
+        { ...enable, revision: 1, instructions: "Write in German." },
+        "cover",
+      );
       for (const id of [a, b]) {
         const fact = id === a ? "Ruby" : "Python";
         yield* store.save(id, "cv", {
@@ -174,6 +228,7 @@ it.effect(
       yield* service.drain;
       expect(prompts).toHaveLength(2);
       for (const [index, fact] of ["Ruby", "Python"].entries()) {
+        expect(prompts[index]).toContain("Write in German.");
         expect(prompts[index]).toContain("Job " + fact);
         expect(prompts[index]).toContain('"qualifications":["' + fact + '"]');
         expect(prompts[index]).not.toMatch(/React|hidden/);
