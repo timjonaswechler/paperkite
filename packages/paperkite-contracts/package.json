@@ -12,6 +12,10 @@
       "types": "./src/attachments.ts",
       "import": "./src/attachments.ts"
     },
+    "./titlePrompts": {
+      "types": "./src/titlePrompts.ts",
+      "import": "./src/titlePrompts.ts"
+    },
     "./runtime": {
       "types": "./src/runtime.ts",
       "import": "./src/runtime.ts"

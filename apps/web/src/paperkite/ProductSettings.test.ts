@@ -39,7 +39,7 @@ it("keeps assistant search results and old bookmarks on their owning settings pa
     ["Send shortcut", "send-shortcut", "/settings/threads"],
     ["Open side chats", "side-thread-open-target", "/settings/threads"],
     ["Fallback model", "fallback-model", "/settings/threads"],
-    ["Snooze options", "snooze-options", "/settings/threads"],
+    ["Built-in prompt", "thread-title-instructions", "/settings/threads"],
     ["Response streaming", "response-streaming", "/settings/threads"],
     ["Add project starts in", "add-project-starts-in", "/settings/projects"],
     ["MCP", "connections-environment", "/settings/maintenance"],
@@ -71,7 +71,6 @@ it("omits Git routes and composer shortcuts even when every native capability is
     hasProviderSettingsEnvironment: true,
     canManageLocalBackend: true,
     isWslSettingsRowVisible: true,
-    hasThreadAutoSettlement: true,
     managedTunnelActive: true,
     hasPeerLinkHost: true,
     hasFastWorktreeCheckoutEnvironment: true,
@@ -124,7 +123,15 @@ it("omits Git routes and composer shortcuts even when every native capability is
   expect(ids.has("keybinding-modelPicker.toggle")).toBe(true);
   const copyThread = items.find((item) => item.id === "keybinding-thread.copyReference");
   expect(copyThread?.title).toBe("Copy thread");
-  expect(ids.has("auto-settle-inactive-threads")).toBe(true);
+  for (const id of [
+    "snooze-options",
+    "snooze-limited-threads",
+    "auto-resume-limited-threads",
+    "auto-settle-inactive-threads",
+    "days-before-auto-settle",
+  ]) {
+    expect(ids.has(id)).toBe(false);
+  }
   expect(ids.has("issue-trackers")).toBe(false);
   expect(items.some((item) => item.to === "/settings/source-control")).toBe(false);
   expect(items.find((item) => item.id === "connections-environment")?.to).toBe(

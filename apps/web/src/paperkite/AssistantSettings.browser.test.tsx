@@ -64,7 +64,7 @@ async function openSettings(path: string) {
   await router.load();
   stack.use(await renderWithNetwork(<AppRoot router={router} />, { router: false }));
   const cleanup = stack.move();
-  return { router, writes, [Symbol.asyncDispose]: () => cleanup.disposeAsync() };
+  return { router, server, writes, [Symbol.asyncDispose]: () => cleanup.disposeAsync() };
 }
 
 it("opens the assistant from old chat links and keeps browser preferences independent of the selected project", async () => {
@@ -78,10 +78,6 @@ it("opens the assistant from old chat links and keeps browser preferences indepe
       ["composer-rich-text", "send-shortcut", "side-thread-open-target", "tool-call-visibility"],
     ],
     ["New conversations", ["default-model", "fallback-model", "default-permissions"]],
-    [
-      "Pause and resume",
-      ["snooze-options", "auto-resume-limited-threads", "auto-settle-inactive-threads"],
-    ],
     ["Advanced", ["text-generation-model", "thread-title-instructions", "response-streaming"]],
   ] as const) {
     const heading = page.getByRole("heading", { level: 2, name, exact: true });
@@ -91,6 +87,7 @@ it("opens the assistant from old chat links and keeps browser preferences indepe
       await vi.waitFor(() => expect(section?.querySelector(`#${id}`), id).toBeVisible());
     }
   }
+  expect(document.getElementById("usage-limits")).toBeNull();
   for (const name of ["Chat", "Threads", "This device"]) {
     await expect.element(page.getByRole("button", { name, exact: true })).not.toBeInTheDocument();
   }
@@ -130,4 +127,42 @@ it("redirects the old device page to the server MCP control without changing acc
   expect(view.writes).toEqual([]);
   await mcp.click();
   await vi.waitFor(() => expect(view.writes).toEqual([{ publicMcpEnabled: false }]));
+});
+
+it("shows the read-only title prompt and switches variants without saving draft instructions", async () => {
+  await using view = await openSettings("/settings/threads#thread-title-instructions");
+  const originalFetch = view.server.fetch;
+  const requests: string[] = [];
+  using _fetch = vi.spyOn(view.server, "fetch").mockImplementation((input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
+    if (url.pathname !== "/api/paperkite/prompts/thread-title") return originalFetch(input, init);
+    requests.push(url.search);
+    return Promise.resolve(
+      Response.json({
+        initial: { standard: "Initial", custom: "Initial {{instructions}}" },
+        regenerate: { standard: "Regenerate", custom: "Regenerate {{instructions}}" },
+        fork: { standard: "Fork", custom: "Fork {{instructions}}" },
+        regenerateFork: { standard: "Regenerate fork", custom: "Regenerate fork {{instructions}}" },
+      }),
+    );
+  });
+  const button = page.getByRole("button", { name: "Built-in prompt" });
+  await expect.element(button, { timeout: 3000 }).toBeVisible();
+  expect(requests).toEqual([]);
+  await button.click({ timeout: 3000 });
+  const preview = page.getByRole("textbox", { name: "Built-in prompt" });
+  await expect.element(preview, { timeout: 3000 }).toHaveValue("Initial");
+  await expect.element(preview, { timeout: 3000 }).toHaveAttribute("readonly");
+  await page.getByRole("combobox", { name: "Title prompt variant" }).click({ timeout: 3000 });
+  await page
+    .getByRole("option", { name: "Regenerate title", exact: true })
+    .click({ timeout: 3000 });
+  await expect.element(preview, { timeout: 3000 }).toHaveValue("Regenerate");
+  const instructions = page.getByRole("textbox", { name: "Thread title instructions" });
+  await instructions.fill("Private draft", { timeout: 3000 });
+  await expect.element(preview, { timeout: 3000 }).toHaveValue("Regenerate {{instructions}}");
+  await instructions.fill("", { timeout: 3000 });
+  await expect.element(preview, { timeout: 3000 }).toHaveValue("Regenerate");
+  expect(requests).toEqual([""]);
+  expect(view.writes).toEqual([]);
 });

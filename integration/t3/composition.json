@@ -5859,11 +5859,18 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
+      "source": "integration/t3/overrides/apps/web/src/components/CustomSnoozeDialog.tsx",
+      "target": "apps/web/src/components/CustomSnoozeDialog.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "99c0d512d94e975515a8286f2312f73f1cf6eecc916e53fc2f9a2d0aa4bb03b9",
+      "reason": "Keep manual snoozing available without a shortcut to the removed assistant settings."
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/components/settings/ThreadTitleInstructionsSettings.tsx",
       "target": "apps/web/src/components/settings/ThreadTitleInstructionsSettings.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "0a401f44ac16138021ec58f477b5a1aa36514ef3d93d80546ad00a9d4c00bd96",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Keep project-scoped title instructions editable alongside the native provider's read-only title templates."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/UsageProviderSettings.tsx",

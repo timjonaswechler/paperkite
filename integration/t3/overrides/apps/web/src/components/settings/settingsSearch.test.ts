@@ -6,7 +6,6 @@ import * as Schema from "effect/Schema";
 import {
   filterAvailableSettingsSearchItems,
   getSettingsSearchTargetScope,
-  getThreadAutoSettlementSearchAvailability,
   isSettingsSearchScopeAvailable,
   movedSettingsPath,
   searchSettings,
@@ -91,7 +90,6 @@ describe("searchSettings", () => {
       hasProviderSettingsEnvironment: true,
       canManageLocalBackend: false,
       isWslSettingsRowVisible: false,
-      hasThreadAutoSettlement: false,
     };
     for (const enabled of [false, true]) {
       const navPaths = settingsNavGroups(enabled).flatMap((group) => group.paths);
@@ -165,7 +163,6 @@ describe("searchSettings", () => {
       hasProviderSettingsEnvironment: false,
       canManageLocalBackend: false,
       isWslSettingsRowVisible: false,
-      hasThreadAutoSettlement: false,
     });
 
     const gatedIds = new Set<string>([
@@ -201,7 +198,6 @@ describe("searchSettings", () => {
       canManageLocalBackend: false,
       localEnvironmentDisabled: true,
       isWslSettingsRowVisible: false,
-      hasThreadAutoSettlement: false,
     };
     const results = (hasPeerLinkHost: boolean) =>
       searchSettings(
@@ -219,7 +215,6 @@ describe("searchSettings", () => {
       hasProviderSettingsEnvironment: true,
       canManageLocalBackend: false,
       isWslSettingsRowVisible: false,
-      hasThreadAutoSettlement: false,
     };
     const ids = (canOpenWelcome: boolean) =>
       searchSettings(
@@ -311,56 +306,6 @@ describe("settings search targets", () => {
       expect(isSettingsSearchScopeAvailable(null, "server")).toBe(true);
       expect(isSettingsSearchScopeAvailable(null, "project")).toBe(true);
     }
-  });
-});
-
-describe("auto-settlement search availability", () => {
-  function server({ connected = true, loaded = true } = {}): Parameters<
-    typeof getThreadAutoSettlementSearchAvailability
-  >[0] {
-    return {
-      connection: { phase: connected ? "connected" : "offline" },
-      serverConfig: loaded ? {} : null,
-    };
-  }
-  const connected = server();
-  const offline = server({ connected: false });
-  const loading = server({ loaded: false });
-  it("keeps actual results discoverable for the connected loaded server", () => {
-    const availability = getThreadAutoSettlementSearchAvailability(connected);
-    expect(availability).toEqual({ available: true, isTargetAvailable: true });
-    const items = filterAvailableSettingsSearchItems({
-      hasCloudPublicConfig: false,
-      hasEnvironment: true,
-      hasProviderSettingsEnvironment: true,
-      canManageLocalBackend: false,
-      isWslSettingsRowVisible: false,
-      hasThreadAutoSettlement: availability.available,
-    });
-    expect(searchSettings("auto-settle", items).map((item) => item.id)).toEqual([
-      "auto-settle-inactive-threads",
-      "days-before-auto-settle",
-    ]);
-    expect(items.some((item) => item.id === "auto-settle-merged-threads")).toBe(false);
-  });
-  it.each([
-    { label: "offline", selected: offline },
-    { label: "unloaded", selected: loading },
-  ])("does not render the target for the $label server or silently fall back", ({ selected }) => {
-    expect(getThreadAutoSettlementSearchAvailability(selected, { kind: "server" })).toEqual({
-      available: false,
-      isTargetAvailable: false,
-    });
-  });
-  it("permits project inheritance on the current server but not an unavailable target", () => {
-    expect(getThreadAutoSettlementSearchAvailability(connected, { kind: "project" })).toEqual({
-      available: true,
-      isTargetAvailable: true,
-    });
-    expect(getThreadAutoSettlementSearchAvailability(connected, { kind: "unavailable" })).toEqual({
-      available: true,
-      isTargetAvailable: false,
-    });
   });
 });
 

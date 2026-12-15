@@ -1,3 +1,5 @@
+import { TitlePrompts } from "@paperkite/contracts/titlePrompts";
+import { titlePrompts } from "./TitlePrompts.ts";
 import { PackageRequest, PackageResult } from "@paperkite/contracts/packages";
 import * as Packages from "./Packages.ts";
 import { AttachmentRequest, AttachmentResult } from "@paperkite/contracts/attachments";
@@ -54,6 +56,9 @@ const api = HttpApi.make("paperkite").add(
       payload: ApplicationSave,
       success: Schema.NullOr(Application),
     }),
+    HttpApiEndpoint.get("titlePrompts", "/api/paperkite/prompts/thread-title", {
+      success: TitlePrompts,
+    }),
     HttpApiEndpoint.get("status", "/api/paperkite/runtime", {
       success: RuntimeStatus,
     }),
@@ -77,6 +82,7 @@ const handlers = HttpApiBuilder.group(
       workspaceRoot: path.join(config.cwd, applicationProject(row.id)),
     });
     return group
+      .handle("titlePrompts", () => Effect.succeed(titlePrompts))
       .handle("package", ({ payload }) => packages.execute(payload))
       .handle("attachment", ({ payload }) => attachments.execute(payload))
       .handle("document", ({ payload }) => documents.execute(payload))
