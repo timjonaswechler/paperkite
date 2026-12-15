@@ -1533,7 +1533,7 @@ it("creates an independent application chat and keeps its draft across tab close
   await editor.click();
   await insertText("Local draft");
   await expect.element(editor).toHaveTextContent("Local draft");
-  await page.getByRole("button", { name: "Close New chat", exact: true }).click();
+  await page.getByRole("button", { name: "Close Draft", exact: true }).click();
   await expect.element(pane).not.toBeInTheDocument();
   expect(dispatchedCommands().some((c) => c.type === "thread.delete")).toBe(false);
   await add.click();
@@ -1541,10 +1541,12 @@ it("creates an independent application chat and keeps its draft across tab close
   const chats = page.getByRole("region", { name: "Chats", exact: true });
   await expect.element(chats).toBeVisible();
   await expect.element(chats.getByText(b.thread.title, { exact: true })).not.toBeInTheDocument();
-  await chats.getByRole("button", { name: /^New chat Draft/ }).click();
+  const draft = chats.getByRole("button", { name: /^Draft.*Unsent draft.*Local draft/ });
+  await expect.element(draft.getByRole("img", { name: "Unsent draft" })).toBeVisible();
+  await draft.click();
   await expect.element(editor).toHaveTextContent("Local draft");
   await page.getByRole("button", { name: "Chats and agents", exact: true }).click();
-  const remove = chats.getByRole("button", { name: 'Delete chat "New chat"' });
+  const remove = chats.getByRole("button", { name: 'Delete chat "Draft"' });
   using confirmation = vi
     .spyOn(readLocalApi()!.dialogs, "confirm")
     .mockResolvedValueOnce(false)
@@ -1593,12 +1595,16 @@ it("finds the agent again from application details and keeps chats separate when
   const pane = page.getByTestId("side-thread-pane");
   await details.click();
   await dialog.getByRole("button", { name: "Chats and agents", exact: true }).click();
-  await expect.element(agents.getByRole("button", { name: /Inspector/ })).toBeVisible();
-  await agents.getByRole("button", { name: /Inspector/ }).click();
+  const inspector = agents.getByRole("button", { name: /^Thread Inspector/ });
+  await expect
+    .element(agents.getByRole("button", { name: "More actions for Thread Inspector" }))
+    .toBeVisible();
+  await expect.element(inspector).toBeVisible();
+  await inspector.click();
   await expect.element(pane.getByText("Runs on its own")).toBeVisible();
   await page.getByRole("button", { name: /Close .*Inspector/ }).click();
-  await expect.element(agents.getByRole("button", { name: /Inspector/ })).toBeVisible();
-  await agents.getByRole("button", { name: /Inspector/ }).click();
+  await expect.element(inspector).toBeVisible();
+  await inspector.click();
   await expect.element(pane.getByText("Runs on its own")).toBeVisible();
   await act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: b.thread.id } }));
   await expect.element(pane).not.toBeInTheDocument();
@@ -1742,10 +1748,112 @@ it("keeps an unsent first application draft separate when starting a chat from d
     dispatchedCommands().some((c) => c.type === "thread.fork" || c.type === "message.dispatch"),
   ).toBe(false);
   await details.click();
-  await dialog.getByRole("button", { name: "Draft", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: /^Draft.*Unsent draft.*Only in the original draft/ })
+    .click();
   await expect.element(pane).not.toBeInTheDocument();
   await expect
     .element(page.getByTestId("composer-editor"))
     .toHaveTextContent("Only in the original draft");
   expect(router.state.location.pathname).toBe("/draft/" + draftId);
+  await details.click();
+  const local = dialog.getByRole("button", {
+    name: /^Draft.*Unsent draft.*Only in the original draft.*Open/,
+  });
+  await expect.element(local).toHaveAttribute("aria-current", "true");
+  await local.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Close tab", exact: true }).click();
+  await expect
+    .element(
+      dialog.getByRole("button", { name: /^Draft.*Unsent draft.*Only in the original draft$/ }),
+    )
+    .toBeVisible();
+  await dialog
+    .getByRole("button", { name: /^Draft.*Unsent draft.*Only in the original draft$/ })
+    .click();
+  await expect
+    .element(page.getByTestId("composer-editor"))
+    .toHaveTextContent("Only in the original draft");
+});
+
+it("lists every open application tab in order and manages drafts from the row menu", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8161", "Delta");
+  const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8162", "Lake");
+  const root = threadRef(a.thread.id);
+  const others = ["Alpha", "Beta", "Gamma", "Older", "Empty"].map((id) => ({
+    ...threadWithHistory(id, id === "Empty" ? 0 : 1),
+    title: id === "Empty" ? "New thread" : id,
+    projectId: a.project.id,
+    ...(id === "Older" ? { olderSettled: true as const } : {}),
+  }));
+  const closed = { ...threadWithHistory("Closed", 1), projectId: a.project.id };
+  await using _server = installFakeServer([closed, a.thread, b.thread, ...others], {
+    acceptCommands: true,
+    extraProjects: [a.project, b.project],
+    applications: [a.application, b.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const panels = useRightPanelStore.getState();
+  panels.open(root, "assistant");
+  for (const chat of others) panels.openThread(root, chat.id);
+  const prompt = threadRef(ThreadId.make("Beta"));
+  useComposerDraftStore.getState().setPrompt(prompt, "My pending reply\nSecond line");
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] }));
+  await router.load();
+  // AppRoot owns the router for the application.
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  const details = screen.getByRole("button", { name: "Toggle thread details panel" });
+  await details.click();
+  const dialog = page.getByRole("dialog", { name: "Thread details" });
+  const chats = dialog.getByRole("region", { name: "Chats", exact: true });
+  await expect.element(chats.getByText("Older", { exact: true })).toBeVisible();
+  await expect.element(dialog.getByRole("region", { name: "Workspace" })).not.toBeInTheDocument();
+  await expect.element(dialog.getByText(b.thread.title, { exact: true })).not.toBeInTheDocument();
+  const order = Array.from(chats.element().querySelectorAll("button[title]")).map((node) =>
+    node.getAttribute("title"),
+  );
+  expect(order).toEqual([a.thread.title, "Alpha", "Beta", "Gamma", "Older", "Draft", closed.title]);
+  const empty = chats.getByRole("button", { name: "Draft Open", exact: true });
+  await expect.element(empty).toHaveAttribute("aria-current", "true");
+  await expect.element(empty.getByRole("img", { name: "Unsent draft" })).not.toBeInTheDocument();
+  const beta = chats.getByRole("button", { name: /^Beta.*Unsent draft.*My pending reply.*Open/ });
+  await expect.element(beta.getByRole("img", { name: "Unsent draft" })).toBeVisible();
+  await expect.element(chats.getByText("Second line")).not.toBeInTheDocument();
+  await beta.click({ button: "right" });
+  await expect.element(page.getByRole("menuitem", { name: "Switch to tab" })).toBeVisible();
+  await expect.element(page.getByText("Show in thread details")).not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: "Close tab", exact: true }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Close Beta", exact: true }))
+    .not.toBeInTheDocument();
+  expect(useComposerDraftStore.getState().getComposerDraft(prompt)?.prompt).toBe(
+    "My pending reply\nSecond line",
+  );
+  await expect
+    .element(chats.getByRole("button", { name: /^Beta.*Unsent draft.*My pending reply$/ }))
+    .toBeVisible();
+  await chats.getByRole("button", { name: "Chats and agents", exact: true }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  const list = page.getByRole("region", { name: "Chats", exact: true });
+  await expect
+    .element(list.getByRole("button", { name: /^Beta.*Unsent draft.*My pending reply/ }))
+    .toBeVisible();
+  await list.getByRole("button", { name: "More actions for Beta" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Close tab" })).not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: "Open chat", exact: true }).click();
+  await expect
+    .element(page.getByTestId("side-thread-pane").getByTestId("composer-editor"))
+    .toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Close Beta", exact: true })).toBeVisible();
+  expect(
+    dispatchedCommands().filter(
+      (c) =>
+        c.type === "thread.delete" || c.type === "thread.stop" || c.type === "message.dispatch",
+    ),
+  ).toEqual([]);
 });

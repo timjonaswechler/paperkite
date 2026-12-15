@@ -76,7 +76,11 @@ Die Unterschrift ist eine sichtbare Grafik. Gespeicherte Bewerbungen und Prüf-P
 
 ## Chats und Agenten einer Bewerbung
 
-Öffne über die drei Linien oben rechts die **Thread-Details** und wähle **Chats und Agenten**. Die Übersicht erreichst du auch über das Plus im rechten Seitenbereich. Sie zeigt die Chats dieser Bewerbung und die zugehörigen Agenten. Wähle einen Eintrag, um ihn als Tab zu öffnen. Über **Ältere Chats anzeigen** kannst du weitere Unterhaltungen laden.
+In den **Thread-Details** oben rechts siehst du alle offenen Chats in der Reihenfolge ihrer Tabs. Darunter stehen bis zu vier geschlossene Chats. Klicke auf eine Zeile, um den Chat aufzurufen. Mit Rechtsklick oder über die drei Punkte kannst du einen Tab öffnen, zu ihm wechseln oder ihn schließen. Die Anzeigeoptionen findest du unter **Einstellungen → Darstellung → Thread-Details**.
+
+Ein leerer Chat heißt **Entwurf**. Ein Stift markiert ungesendete Eingaben auch in bestehenden Chats. In der Liste erkennst du sie an der farbigen Hinterlegung und einer Vorschau der ersten Zeile.
+
+**Chats und Agenten** erreichst du über die Thread-Details oder das Plus im rechten Seitenbereich. Dort findest du auch ältere Unterhaltungen und die Agenten der Bewerbung.
 
 Mit **Neuer Chat** startest du ein eigenes Gespräch. Jeder Chat hat seinen eigenen Verlauf und seine eigene Einstellung für den Bewerbungskontext. Antworten bleiben im jeweiligen Chat. Bereits vorhandene Nebenchats behalten ihren bisherigen Verlauf.
 

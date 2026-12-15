@@ -784,6 +784,13 @@
   ],
   "overrides": [
     {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/ThreadDetailsItemsRow.tsx",
+      "target": "apps/web/src/components/settings/ThreadDetailsItemsRow.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "f64584a9c9458bfd141b06df8f77c7b335468f03907e084be6d32d976db003ca",
+      "reason": "Explain where to configure thread details and the application-specific editor exclusion. Right-clicking an application chat manages its tab."
+    },
+    {
       "source": "integration/t3/overrides/packages/provider-opencode/src/server/textGeneration.ts",
       "target": "packages/provider-opencode/src/server/textGeneration.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -5555,7 +5562,7 @@
       "target": "apps/web/src/components/sidebar/SidebarDraftBlock.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "f54f688a406c36a5010a0b68acd13798eda9cee6b92e1fd8195c642d674a8388",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior. Share the draft preview and highlight with application chats."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx",
@@ -9377,7 +9384,7 @@
       "target": "apps/web/src/components/chat/ThreadDetailsPanel.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "1d01adde3822ef48138fe47af290860bbe0481b2fa515314c2fef7cef283296e",
-      "reason": "Remove PR/Git controls and environment/worktree pickers from thread details while retaining ordinary project scripts, editors, relationships and usage. Include a compact application chat list and a shortcut to its agents."
+      "reason": "Remove PR/Git controls and environment/worktree pickers from thread details while retaining ordinary project scripts, editors, relationships and usage. Include a compact application chat list and a shortcut to its agents. Reserve the context menu for chat actions and hide the editor picker in applications."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/chat/UserMessageContextChips.tsx",
@@ -9482,7 +9489,7 @@
       "target": "apps/web/src/components/sidebar/SidebarThreadRow.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "3b7a409ee554c6df5f44f4551e401bf2fc367eae09d9c254ec3069e690f0108f",
-      "reason": "Remove PR entry points and direct PR runtime imports from components/sidebar/SidebarThreadRow.tsx while preserving its remaining native behavior."
+      "reason": "Remove PR entry points and direct PR runtime imports from components/sidebar/SidebarThreadRow.tsx while preserving its remaining native behavior. Share the unsent draft indicator with the application panel."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/workflows/WorkflowReferences.tsx",

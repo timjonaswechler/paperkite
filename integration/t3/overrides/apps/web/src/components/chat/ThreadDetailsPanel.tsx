@@ -81,6 +81,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         .map((item) => item.id)
         .join(",")}
       onContextMenu={(event) => {
+        if (props.applicationChats) return;
         // Popups the card opens bubble here through React; they, fields, links, and selected text
         // keep their own menus.
         const target = event.target;
@@ -106,7 +107,11 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         // Section flags follow the rows that will render, so no empty section steals the divider rule.
         const show = {
           environment: false,
-          openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
+          openIn:
+            !props.applicationChats &&
+            density !== "essential" &&
+            visible.openIn &&
+            props.showOpenInPicker,
         };
         return (
           <>

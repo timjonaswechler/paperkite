@@ -1,4 +1,4 @@
-import { EMPTY_APPLICATION_CHAT_TITLE } from "~/paperkite/applicationChatTitle";
+import { applicationChatTitle } from "~/paperkite/applicationChatTitle";
 import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
 import { ApplicationChats } from "~/paperkite/ApplicationChats";
 import { ChatContextBanner } from "~/paperkite/ChatContextBanner";
@@ -3390,13 +3390,8 @@ export default function ChatView(props: ChatViewProps) {
           }
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
           onAddAgents={applicationChats ? openAgentsStable : undefined}
-          applicationChatTitle={
-            workspace
-              ? isServerThread && activeThread.title !== EMPTY_APPLICATION_CHAT_TITLE
-                ? activeThread.title
-                : gt("New chat")
-              : undefined
-          }
+          applicationHostId={applicationChats?.hostId}
+          applicationChatTitle={workspace ? applicationChatTitle(serverThread, gt) : undefined}
           browserAvailable={canOperatePreview && browserAvailable}
           diffAvailable={isServerThread && diffAvailable}
           filesAvailable={activeProject !== null}

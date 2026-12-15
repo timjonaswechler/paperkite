@@ -1,3 +1,4 @@
+import { draftSurfaceClassName, DraftIndicator } from "~/paperkite/ChatDraft";
 import { type ThreadSearchMatch } from "@t3tools/client-runtime/single-server/state/thread-search";
 import { type ThreadRef } from "@t3tools/contracts/single-server";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -49,7 +50,6 @@ import {
   PinIcon,
   PinOffIcon,
   ShieldQuestionIcon,
-  SquarePenIcon,
   Undo2Icon,
   UserRoundIcon,
   XIcon,
@@ -364,9 +364,6 @@ type SortableThreadRowBag = Pick<
   ReturnType<typeof useSortable>,
   "listeners" | "setNodeRef" | "transform" | "transition" | "isDragging"
 >;
-export const draftSurfaceClassName = "bg-warning/4 hover:bg-warning/8";
-export const draftPenClassName = "size-3 shrink-0 text-warning-foreground";
-
 // useSortable memoizes on its `disabled` object, so a fresh one per render
 // re-renders every row and marker on each sidebar update.
 export const SIDEBAR_SORTABLE_DRAG_DISABLED = {
@@ -949,23 +946,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     </span>
   );
   const draftIndicator = hasUnsentDraft ? (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            role="img"
-            aria-label={gt("Unsent draft")}
-            data-testid={`sidebar-draft-indicator-${thread.id}`}
-            className="inline-flex shrink-0 items-center"
-          />
-        }
-      >
-        <SquarePenIcon aria-hidden className={draftPenClassName} />
-      </TooltipTrigger>
-      <TooltipPopup side="top">
-        <T>Unsent draft</T>
-      </TooltipPopup>
-    </Tooltip>
+    <DraftIndicator testId={`sidebar-draft-indicator-${thread.id}`} />
   ) : null;
   const showPin =
     props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));

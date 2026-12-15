@@ -1,5 +1,5 @@
 import { settlePromise } from "@t3tools/client-runtime/single-server/state/runtime";
-import { EMPTY_APPLICATION_CHAT_TITLE } from "./applicationChatTitle";
+import { applicationChatTitle } from "./applicationChatTitle";
 import { threadRef } from "@t3tools/client-runtime/single-server/references";
 import type { ThreadShell } from "@t3tools/client-runtime/single-server/state/models";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/single-server/state/shell";
@@ -9,7 +9,14 @@ import {
   type ThreadId,
 } from "@t3tools/contracts/single-server";
 import { useGT } from "gt-react";
-import { BotIcon, MessagesSquareIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  BotIcon,
+  EllipsisIcon,
+  MessagesSquareIcon,
+  PlusIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
 import { useContext, useState } from "react";
 import { ThreadDetailsControl } from "../components/chat/ThreadDetailsControl";
 import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
@@ -17,7 +24,11 @@ import { useOpenThreadFamily } from "../components/ThreadRouteView";
 import { Button } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
 import { toastManager } from "../components/ui/toast";
-import { useThreadHasUnsentDraft } from "../composerDraftStore";
+import { composerDraftHasUserContent, useComposerThreadDraft } from "../composerDraftStore";
+import { cn } from "../lib/utils";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
+import { DraftIndicator, draftSurfaceClassName, useDraftPreview } from "./ChatDraft";
+import { useClosedViewStore } from "../closedViewStore";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { readLocalApi } from "../localApi";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
@@ -38,61 +49,128 @@ function isWorking(chat: ThreadShell) {
   );
 }
 
+// Keep the family mounted once an older tab's missing shell has loaded.
+// The project and visibility filters below still decide which rows appear.
+function RestoreTab({ id, missing }: { id: ThreadId; missing: boolean }) {
+  useOpenThreadFamily(threadRef(id), missing);
+  return null;
+}
+
 function ConversationRow({
+  id,
   chat,
   loadFamily,
   parent,
-  opened,
+  active,
   onOpen,
+  onClose,
   onDelete,
 }: {
-  chat: ThreadShell;
+  id: ThreadId;
+  chat: ThreadShell | undefined;
   loadFamily: boolean;
   parent: string | undefined;
-  opened: boolean;
+  active: boolean;
   onOpen: () => void;
+  onClose: (() => void) | undefined;
   onDelete: (() => void) | undefined;
 }) {
   const gt = useGT();
-  // Settled agents can be absent from the shell. Load only the displayed roots.
-  useOpenThreadFamily(loadFamily ? threadRef(chat.id) : null, loadFamily);
-  const draft = useThreadHasUnsentDraft(threadRef(chat.id));
-  const title = chat.title === EMPTY_APPLICATION_CHAT_TITLE ? gt("New chat") : chat.title;
-  const agent = chat.lineage.relationshipToParent === "subagent";
-  const working = isWorking(chat);
+  const [menu, setMenu] = useState<{ x: number; y: number } | "trigger" | null>(null);
+  useOpenThreadFamily(loadFamily ? threadRef(id) : null, loadFamily);
+  const composer = useComposerThreadDraft(threadRef(id));
+  const unsent = composerDraftHasUserContent(composer);
+  const preview = useDraftPreview(unsent ? composer : null);
+  const title = applicationChatTitle(chat, gt);
+  const agent = chat?.lineage.relationshipToParent === "subagent";
+  const working = chat && isWorking(chat);
   const state =
-    chat.hasPendingApprovals || chat.pendingSubagentRequest === "approval"
+    chat?.hasPendingApprovals || chat?.pendingSubagentRequest === "approval"
       ? gt("Needs approval")
-      : chat.hasPendingUserInput || chat.pendingSubagentRequest === "user_input"
+      : chat?.hasPendingUserInput || chat?.pendingSubagentRequest === "user_input"
         ? gt("Needs input")
         : working
           ? gt("Running")
-          : chat.source.status === "failed"
+          : chat?.source.status === "failed"
             ? gt("Failed")
-            : draft
-              ? gt("Draft")
-              : opened
-                ? gt("Open", { $context: "application stage" })
-                : null;
+            : onClose
+              ? gt("Open", { $context: "application stage" })
+              : null;
+  const secondLine = unsent ? preview : parent;
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <div
+      className={cn(
+        "flex min-w-0 items-center rounded-md",
+        unsent ? draftSurfaceClassName : active && "bg-sidebar-row-active",
+      )}
+      onContextMenu={(event) => {
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setMenu({ x: event.clientX, y: event.clientY });
+      }}
+    >
       <ThreadDetailsControl
         part="primary"
         variant="ghost"
         size="sm"
         multiline
+        aria-current={active ? "true" : undefined}
         onClick={onOpen}
+        onKeyDown={(event) => {
+          if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+          event.preventDefault();
+          const rect = event.currentTarget.getBoundingClientRect();
+          setMenu({ x: rect.left, y: rect.bottom });
+        }}
         title={title}
       >
         {working ? <Spinner /> : agent ? <BotIcon /> : <MessagesSquareIcon />}
-        <span className="min-w-0 flex-1 truncate text-left">
-          {title}
-          {parent ? (
-            <span className="block truncate text-2xs text-muted-foreground">{parent}</span>
+        <span className="min-w-0 flex-1 text-left">
+          <span className="flex items-center gap-1.5">
+            <span className="truncate">{title}</span>
+            {unsent ? <DraftIndicator /> : null}
+          </span>
+          {secondLine ? (
+            <span className="block truncate text-2xs text-muted-foreground">{secondLine}</span>
           ) : null}
         </span>
-        {state ? <span className="text-2xs text-muted-foreground">{state}</span> : null}
+        {state ? <span className="shrink-0 text-2xs text-muted-foreground">{state}</span> : null}
       </ThreadDetailsControl>
+      <Menu open={menu !== null} onOpenChange={(open) => setMenu(open ? "trigger" : null)}>
+        <MenuTrigger
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={gt("More actions for {name}", { name: title })}
+            />
+          }
+        >
+          <EllipsisIcon />
+        </MenuTrigger>
+        <MenuPopup
+          align="end"
+          anchor={
+            menu && menu !== "trigger"
+              ? { getBoundingClientRect: () => new DOMRect(menu.x, menu.y, 0, 0) }
+              : undefined
+          }
+        >
+          {!active && (
+            <MenuItem onClick={onOpen}>
+              {agent ? <BotIcon /> : <MessagesSquareIcon />}
+              {onClose ? gt("Switch to tab") : agent ? gt("Open agent") : gt("Open chat")}
+            </MenuItem>
+          )}
+          {onClose && (
+            <MenuItem onClick={onClose}>
+              <XIcon />
+              {gt("Close tab")}
+            </MenuItem>
+          )}
+        </MenuPopup>
+      </Menu>
       {onDelete && !working ? (
         <Button
           variant="ghost-muted"
@@ -133,14 +211,12 @@ export function ApplicationChats({
   const [limit, setLimit] = useState(CHAT_PAGE_SIZE);
   const [deleting, setDeleting] = useState(false);
   const host = threadRef(hostId);
-  const surfaces = useRightPanelStore(
-    (state) => selectThreadRightPanelState(state.byThreadKey, host).surfaces,
-  );
-  const opened = new Set(
-    surfaces.flatMap((s) =>
-      s.kind === "thread" ? [s.threadId] : s.kind === "assistant" ? [hostId] : [],
-    ),
-  );
+  const panel = useRightPanelStore((state) => selectThreadRightPanelState(state.byThreadKey, host));
+  const opened = new Map<ThreadId, string>();
+  for (const surface of panel.surfaces) {
+    if (surface.kind === "assistant") opened.set(hostId, surface.id);
+    if (surface.kind === "thread") opened.set(surface.threadId, surface.id);
+  }
   const threads = useVisibleThreadShells()
     .filter((t) => t.projectId === projectId && !t.archivedAt && !t.deletedAt)
     .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -149,15 +225,37 @@ export function ApplicationChats({
     expanded: !compact,
     visibleCount: threads.length,
   });
-  const titles = new Map(
-    threads.map((thread) => [
-      thread.id,
-      thread.title === EMPTY_APPLICATION_CHAT_TITLE ? gt("New chat") : thread.title,
-    ]),
-  );
+  const titles = new Map(threads.map((thread) => [thread.id, applicationChatTitle(thread, gt)]));
   const parents = new Set(threads.map((thread) => thread.lineage.parentThreadId));
-  const agents = threads.filter((t) => t.lineage.relationshipToParent === "subagent");
-  const chats = threads.filter((t) => t.lineage.relationshipToParent !== "subagent");
+  const byId = new Map(threads.map((t) => [t.id, t]));
+  // The local first draft has a panel tab before a shell exists. It can also
+  // be reopened from this list after the user closes its tab.
+  if (draft) byId.delete(hostId);
+  const tabIds = [...opened.keys()].filter((id) => byId.has(id) || (draft && id === hostId));
+  const isAgent = (id: ThreadId) => byId.get(id)?.lineage.relationshipToParent === "subagent";
+  const recent = [...byId.keys()].filter((id) => !opened.has(id));
+  const closedViews = useClosedViewStore((state) => state.entries);
+  const closedChats = new Set<ThreadId>();
+  // The sidebar's recent tab history keeps a just-closed row in reach even
+  // if another conversation has received a newer reply.
+  for (const entry of closedViews) {
+    if (entry.kind !== "panel-tab" || entry.threadRef.threadId !== hostId) continue;
+    const id =
+      entry.surface.kind === "thread"
+        ? entry.surface.threadId
+        : entry.surface.kind === "assistant"
+          ? hostId
+          : null;
+    if (id && !opened.has(id) && !isAgent(id) && (byId.has(id) || (draft && id === hostId)))
+      closedChats.add(id);
+  }
+  if (draft && !opened.has(hostId)) closedChats.add(hostId);
+  for (const id of recent) if (!isAgent(id)) closedChats.add(id);
+  const openChats = compact ? tabIds : tabIds.filter((id) => !isAgent(id));
+  const agents = [...tabIds, ...recent].filter(isAgent);
+  // Only older, closed conversations are paginated. Every tab stays reachable.
+  const closedLimit = compact ? 4 : limit;
+  const chats = [...openChats, ...[...closedChats].slice(0, closedLimit)];
   const show = (id: ThreadId) => {
     const store = useRightPanelStore.getState();
     store.setThreadPanelOpen(host, "popover", false);
@@ -173,7 +271,7 @@ export function ApplicationChats({
       api.dialogs.confirm(
         [
           gt('Delete thread "{title}"?', {
-            title: chat.title === EMPTY_APPLICATION_CHAT_TITLE ? gt("New chat") : chat.title,
+            title: applicationChatTitle(chat, gt),
           }),
           gt("This permanently clears conversation history for this thread."),
         ].join("\n"),
@@ -204,11 +302,14 @@ export function ApplicationChats({
     }
     setDeleting(false);
   };
-  const row = (chat: ThreadShell) => {
-    const parent = chat.lineage.parentThreadId;
+  const row = (id: ThreadId) => {
+    const chat = byId.get(id);
+    const surfaceId = opened.get(id);
+    const parent = chat?.lineage.parentThreadId;
     // The native service deletes legacy side chats along with their parent.
-    const hasChildren = parents.has(chat.id);
+    const hasChildren = parents.has(id);
     const canDelete =
+      chat &&
       !compact &&
       canOperate &&
       !deleting &&
@@ -216,12 +317,16 @@ export function ApplicationChats({
       chat.lineage.relationshipToParent !== "subagent";
     return (
       <ConversationRow
-        key={chat.id}
+        key={id}
+        id={id}
         chat={chat}
-        loadFamily={!compact && !parent}
+        loadFamily={!compact && !!chat && !parent}
         parent={parent ? titles.get(parent) : undefined}
-        opened={opened.has(chat.id)}
-        onOpen={() => show(chat.id)}
+        active={panel.isOpen && panel.activeSurfaceId === surfaceId}
+        onOpen={() => show(id)}
+        onClose={
+          surfaceId ? () => useRightPanelStore.getState().closeSurface(host, surfaceId) : undefined
+        }
         onDelete={
           canDelete
             ? () => {
@@ -236,6 +341,15 @@ export function ApplicationChats({
   const prefix = compact ? "details" : "panel";
   return (
     <>
+      {panel.surfaces.map((surface) =>
+        surface.kind === "thread" ? (
+          <RestoreTab
+            key={surface.id}
+            id={surface.threadId}
+            missing={!byId.has(surface.threadId)}
+          />
+        ) : null,
+      )}
       <ThreadDetailsSection
         title={gt("Chats")}
         headingId={prefix + "-application-chats"}
@@ -250,13 +364,7 @@ export function ApplicationChats({
         }
       >
         <div className="flex flex-col">
-          {draft ? (
-            <ThreadDetailsControl size="sm" variant="ghost" onClick={() => show(hostId)}>
-              <MessagesSquareIcon />
-              {gt("Draft")}
-            </ThreadDetailsControl>
-          ) : null}
-          {chats.slice(0, compact ? 4 : limit).map(row)}
+          {chats.map(row)}
           {compact ? (
             <ThreadDetailsControl size="sm" variant="ghost" tone="muted" onClick={onShowAll}>
               <BotIcon />
@@ -266,13 +374,13 @@ export function ApplicationChats({
             <Button size="sm" variant="ghost" onClick={shelf.retry}>
               {gt("Try again")}
             </Button>
-          ) : chats.length > limit || shelf.unloadedCount(threads) > 0 ? (
+          ) : closedChats.size > closedLimit || shelf.unloadedCount(threads) > 0 ? (
             <Button
               size="sm"
               variant="ghost"
               disabled={shelf.loading}
               onClick={() => {
-                if (chats.length <= limit) shelf.grow(shelf.pages + 1);
+                if (closedChats.size <= closedLimit) shelf.grow(shelf.pages + 1);
                 setLimit(limit + CHAT_PAGE_SIZE);
               }}
             >

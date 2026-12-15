@@ -3,9 +3,7 @@ import type { ContextMenuSource } from "@t3tools/contracts/single-server";
 import type { Project } from "@t3tools/client-runtime/single-server/state/models";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { contextMenuSourceOf } from "../../contextMenuSource";
-import { assistantCitationsToPlainText } from "@t3tools/shared/single-server/assistantCitations";
-import { replaceComposerContextReferences } from "@t3tools/shared/single-server/composerContextReferences";
-import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
+import { draftPenClassName, draftSurfaceClassName, useDraftPreview } from "~/paperkite/ChatDraft";
 import { T, useGT } from "gt-react";
 import { SquarePenIcon, XIcon } from "lucide-react";
 import {
@@ -26,22 +24,7 @@ import {
   type ComposerThreadDraftState,
   type DraftSessionState,
 } from "../../composerDraftStore";
-import {
-  draftPenClassName,
-  draftSurfaceClassName,
-  JUMP_HINT_SLOT_CLASS_NAME,
-  JumpHintBadge,
-} from "./SidebarThreadRow";
-const EMPTY_COMPOSER_PARTS = {
-  prompt: "",
-  images: [],
-  persistedAttachments: [],
-  files: [],
-  terminalContexts: [],
-  previewAnnotations: [],
-  reviewComments: [],
-} as const;
-
+import { JUMP_HINT_SLOT_CLASS_NAME, JumpHintBadge } from "./SidebarThreadRow";
 const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   draftId: DraftId;
   composer: ComposerThreadDraftState | null;
@@ -61,30 +44,8 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   ) => void;
 }) {
   const { draftId, onContextMenu, onDiscard, onNavigate } = props;
-  const composer = props.composer ?? EMPTY_COMPOSER_PARTS;
   const gt = useGT();
-  const promptPreview =
-    assistantCitationsToPlainText(
-      composerFileLinksToPlainText(
-        replaceComposerContextReferences(composer.prompt, (occurrence) => occurrence.label),
-      ),
-    )
-      .trim()
-      .split("\n", 1)[0] ?? "";
-  // images mirrors persistedAttachments once rehydration finishes; before
-  // that only the persisted list is populated, hence max not sum.
-  const attachmentCount =
-    Math.max(composer.images.length, composer.persistedAttachments.length) +
-    composer.files.length +
-    composer.terminalContexts.length +
-    composer.previewAnnotations.length +
-    composer.reviewComments.length;
-  const preview =
-    promptPreview.length > 0
-      ? promptPreview
-      : gt("{count, plural, one {{count} attachment} other {{count} attachments}}", {
-          count: attachmentCount,
-        });
+  const preview = useDraftPreview(props.composer);
   const accessibility = resolveSidebarRowAccessibility({
     title: preview,
     statusLabel: gt("Unsent draft"),

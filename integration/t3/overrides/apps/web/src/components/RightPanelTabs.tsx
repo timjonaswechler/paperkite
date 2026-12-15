@@ -1,5 +1,7 @@
+import { DraftIndicator } from "~/paperkite/ChatDraft";
+import { useThreadHasUnsentDraft } from "~/composerDraftStore";
 import { ApplicationPanel } from "~/paperkite/ApplicationPanel";
-import { EMPTY_APPLICATION_CHAT_TITLE } from "~/paperkite/applicationChatTitle";
+import { applicationChatTitle } from "~/paperkite/applicationChatTitle";
 import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
 import { type ThreadShell } from "@t3tools/client-runtime/single-server/state/models";
 import type { ContextMenuItem } from "@t3tools/contracts/single-server";
@@ -126,6 +128,7 @@ export interface RightPanelTabsProps {
   onAddSideChat?: (() => void) | undefined;
   onAddAgents?: (() => void) | undefined;
   applicationChatTitle?: string | undefined;
+  applicationHostId?: ThreadId | undefined;
   browserAvailable: boolean;
   diffAvailable: boolean;
   filesAvailable: boolean;
@@ -700,6 +703,11 @@ function preventTabMiddleButtonDefault(event: ReactMouseEvent) {
   event.preventDefault();
 }
 
+function TabDraftIndicator({ id }: { id: ThreadId }) {
+  const unsent = useThreadHasUnsentDraft(makeThreadRef(id));
+  return unsent ? <DraftIndicator /> : null;
+}
+
 // Stable handlers and per-tab values let the compiler reuse tabs across parent renders.
 function RightPanelTab(
   props: RightPanelTabHandlers & {
@@ -708,6 +716,7 @@ function RightPanelTab(
     active: boolean;
     pending: boolean;
     title: string;
+    applicationHostId?: ThreadId | undefined;
     audio: TabAudioState;
     audioRuntimeTabId: string | null;
     previewUrl: string | null;
@@ -729,12 +738,19 @@ function RightPanelTab(
     sideChatShell === null
       ? props.title
       : sideChatShell.lineage.relationshipToParent !== "subagent"
-        ? sideChatShell.title === EMPTY_APPLICATION_CHAT_TITLE &&
-          isApplicationProject(sideChatShell.projectId)
-          ? gt("New chat")
+        ? isApplicationProject(sideChatShell.projectId)
+          ? applicationChatTitle(sideChatShell, gt)
           : sideChatShell.title
         : formatSubagentDisplayTitle(sideChatShell.title);
   const sideChatState = sideChatTabState(sideChatShell);
+  const draftThreadId =
+    surface.kind === "assistant"
+      ? props.applicationHostId
+      : sideChatShell &&
+          isApplicationProject(sideChatShell.projectId) &&
+          sideChatShell.lineage.relationshipToParent !== "subagent"
+        ? sideChatShell.id
+        : null;
   const content = (
     <>
       <PanelTabCloseButton
@@ -756,6 +772,7 @@ function RightPanelTab(
           />
         ) : null}
       </PanelTabCloseButton>
+      {draftThreadId ? <TabDraftIndicator id={draftThreadId} /> : null}
       {audio === "none" || !audioRuntimeTabId ? null : (
         <Tooltip>
           <TooltipTrigger
@@ -1232,6 +1249,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                   <RightPanelTab
                     key={surface.id}
                     surface={surface}
+                    applicationHostId={props.applicationHostId}
                     dragDisabled={!props.onMoveSurface}
                     active={surface.id === props.activeSurfaceId}
                     pending={props.pendingSurfaceIds.has(surface.id)}
