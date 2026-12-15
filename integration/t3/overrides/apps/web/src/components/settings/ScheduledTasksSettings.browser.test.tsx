@@ -95,7 +95,7 @@ function environment(): ServerPresentation {
       label: "Laptop",
       platform: { os: "linux", arch: "x64" },
       serverVersion: "1.0.0",
-      capabilities: { oneTimeSchedules: true },
+      capabilities: { oneTimeSchedules: true, scheduledTaskThreadModes: true },
     },
     auth: {
       policy: "unsafe-no-auth",
@@ -188,7 +188,7 @@ vi.mock(import("../../state/query"), async (original) => ({
     data:
       request === null || request === threadFamilyRead
         ? request
-        : { tasks: state.tasksLoaded ? state.tasks : [] },
+        : { timeZone: "Europe/Berlin", tasks: state.tasksLoaded ? state.tasks : [] },
     error: null,
     isPending: false,
     refresh: vi.fn(),
@@ -201,6 +201,12 @@ vi.mock(import("../../state/environments"), async (original) => ({
 vi.mock(import("../../state/entities"), async (original) => ({
   ...(await original()),
   useProjects: (() => [
+    {
+      id: ProjectId.make("application-123"),
+      title: "Application",
+      workspaceRoot: "/workspace/application",
+      pinnedAt: "2026-01-01T00:00:00.000Z",
+    },
     {
       id: projectId,
       title: "Project",
@@ -270,7 +276,97 @@ async function fillTitleAndPrompt() {
   await userEvent.fill(page.getByRole("textbox", { name: "Prompt", exact: true }), "Review issues");
 }
 
+// Each scenario reads its own provider snapshot, including the empty one.
+function renderSearch(taskId?: ScheduledTaskId) {
+  const registry = AtomRegistry.make();
+  return {
+    view: (
+      <RegistryContext.Provider value={registry}>
+        <ScheduledTasksSettings taskId={taskId} />
+      </RegistryContext.Provider>
+    ),
+    [Symbol.dispose]: () => registry.dispose(),
+  };
+}
+
 describe("ScheduledTasksSettings", () => {
+  it("creates a paused job search in its own continuing thread only after configuration", async () => {
+    setupEffortTask();
+    using search = renderSearch();
+    await using screen = await render(search.view);
+    await screen.getByRole("button", { name: "Job search" }).click();
+    const create = page.getByRole("button", { name: "Create task" });
+    await expect.element(create).toBeDisabled();
+    const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+    const text = (prompt.element() as HTMLTextAreaElement).value;
+    expect(text).toContain("Never apply");
+    expect(text).toContain("source status");
+    expect(text).toContain("previous runs");
+    await userEvent.fill(
+      prompt,
+      text
+        .replace("[profile]", "Junior Python")
+        .replace("[region]", "Hamburg")
+        .replace("[sources]", "public employer pages"),
+    );
+    expect(state.upsert).not.toHaveBeenCalled();
+    await create.click();
+    await vi.waitFor(() =>
+      expect(state.upsert).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.objectContaining({
+          projectId,
+          enabled: false,
+          threadId: null,
+          threadMode: "continue",
+          runtimeMode: "approval-required",
+          prompt: expect.stringContaining("Junior Python"),
+          schedule: expect.objectContaining({ timeOfDay: "09:00", weekdays: [1, 2, 3, 4, 5] }),
+        }),
+      ),
+    );
+  });
+
+  it("keeps a linked search separate from application projects and bound to its results", async () => {
+    setupEffortTask();
+    state.tasks = [
+      {
+        ...task,
+        title: "Hamburg",
+        prompt: "# Paperkite Job Search\nPython in Hamburg",
+        threadMode: "continue",
+        schedule: { type: "fixed_time", timeOfDay: "09:00", weekdays: [1] },
+        runtimeMode: "approval-required",
+      },
+    ];
+    using search = renderSearch(task.id);
+    await using screen = await render(search.view);
+    const dialog = screen.getByRole("dialog");
+    await expect
+      .element(dialog.getByRole("textbox", { name: "Prompt", exact: true }))
+      .toHaveValue("Python in Hamburg");
+    await expect
+      .element(dialog.getByRole("link"))
+      .toHaveAttribute("href", expect.stringContaining("older-thread"));
+    await expect.element(dialog.getByRole("combobox", { name: "Project" })).toBeDisabled();
+  });
+
+  it("shows a missing provider before creating a job search", async () => {
+    setup();
+    using search = renderSearch();
+    await using screen = await render(search.view);
+    await screen.getByRole("button", { name: "Job search" }).click();
+    await userEvent.fill(
+      page.getByRole("textbox", { name: "Prompt", exact: true }),
+      "Junior Python, Hamburg, public employer pages",
+    );
+    await expect.element(page.getByRole("button", { name: "Create task" })).toBeDisabled();
+    await expect
+      .element(page.getByRole("dialog").getByText("No providers available"))
+      .toBeVisible();
+    expect(state.upsert).not.toHaveBeenCalled();
+  });
+
   it("only deletes a scheduled task after confirmation, including after cancelling", async () => {
     setup();
     await using screen = await render(
