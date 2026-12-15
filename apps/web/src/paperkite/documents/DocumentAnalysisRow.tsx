@@ -1,6 +1,4 @@
-import { PromptLink } from "../PromptLink";
 import { coverInstructionsLimit, type AnalysisSettings } from "@paperkite/contracts/documents";
-import { previewCoverLetterPrompt } from "@paperkite/core/CoverPrompt";
 import { ProviderInstanceId, type ModelSelection } from "@t3tools/contracts/single-server";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { useGT } from "gt-react";
@@ -14,7 +12,6 @@ import {
   SETTINGS_PICKER_TRIGGER_CLASSNAME,
   SettingResetButton,
   SettingsRow,
-  useSettingsSearchTargetId,
 } from "../../components/settings/settingsLayout";
 import { useSearchableSetting } from "../../components/settings/settingsSearch";
 import { useScopedSettings } from "../../components/settings/useScopedSettings";
@@ -29,7 +26,7 @@ import {
 } from "../../modelSelection";
 import { useServerProviders } from "../../state/environments";
 import { useTextGenerationTargets } from "../../textGenerators";
-import { PromptText } from "../PromptText";
+import { CoverPromptPreview } from "./CoverPromptPreview";
 import { requestDocument } from "./documentApi";
 import { useDocumentActions } from "./Controls";
 import { useSettingsLeave } from "./useSettingsLeave";
@@ -107,7 +104,7 @@ function ModelControls({
   );
 }
 
-export function useAnalysisSettings(purpose?: "cover") {
+function useAnalysisSettings(purpose?: "cover") {
   const [value, setValue] = useState<AnalysisSettings | null>();
   const { busy, run, error, setError } = useDocumentActions();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- read the server preference on entry and after an explicit retry
@@ -152,8 +149,8 @@ function ModelRow({
   const scope = useOptionalSettingsScope();
   const { purpose, value, busy, error, save, reload } = state;
   const title = purpose
-    ? gt("Draft cover letters for new applications")
-    : gt("Document analysis model");
+    ? gt("Draft automatically for new applications")
+    : gt("AI suggestions for template fields");
   return (
     <SettingsRow
       id={id}
@@ -161,12 +158,12 @@ function ModelRow({
       serverScoped
       description={
         purpose
-          ? gt(
-              "After you create an application, the model uses the job posting, professional profile and saved CV to draft a letter for review. Charges may apply.",
-            )
+          ? gt("Each draft may incur charges.")
           : value?.enabled === false
-            ? gt("Assign fields manually when importing a template.")
-            : gt("On request, the model suggests profile fields for both CVs and cover letters.")
+            ? gt("You can assign the fields yourself during import.")
+            : gt(
+                "The AI reads the template text only when you start field detection during import.",
+              )
       }
       status={
         error && (
@@ -224,10 +221,6 @@ export function CoverLetterSettings() {
   const searchableSetting = useSearchableSetting();
   const setting = searchableSetting("cover-letter-instructions");
   const state = useAnalysisSettings("cover");
-  // A direct link lets users edit preferences without enabling paid drafting.
-  const target = useSettingsSearchTargetId();
-  const [requested, setRequested] = useState(false);
-  if (target === setting.id && !requested) setRequested(true);
   const { value, save, busy } = state;
   const [draft, setDraft] = useState<string | null>(null);
   const saved = value?.instructions ?? "";
@@ -248,26 +241,20 @@ export function CoverLetterSettings() {
     <>
       <ModelRow
         state={state}
-        id={value === null ? setting.id : undefined}
+        id={value === null || value?.enabled === false ? setting.id : undefined}
         onToggle={(enabled) =>
           requestLeave(() => {
-            if (value)
-              void save({ ...value, enabled }).then((ok) => {
-                if (ok) setRequested(false);
-              });
+            if (value) void save({ ...value, enabled });
           })
         }
       />
-      {value && (value.enabled || requested) && (
+      {value?.enabled && (
         <AdvancedSettings targetIds={[setting.id]}>
           <SettingsRow
-            {...setting}
-            control={<PromptLink target="prompt-cover" />}
+            id={setting.id}
+            title={gt("Your instructions")}
             className="rounded-none"
             serverScoped
-            description={gt(
-              "Set the tone, length and focus for new cover letters and retries on this server.",
-            )}
             resetAction={
               saved && !dirty ? (
                 <SettingResetButton
@@ -278,14 +265,14 @@ export function CoverLetterSettings() {
               ) : null
             }
           >
-            <div className="mt-2 space-y-2 pb-3">
+            <div className="mt-2 mb-2 space-y-2">
               <Textarea
                 aria-label={setting.title}
-                rows={3}
+                rows={2}
                 maxLength={coverInstructionsLimit}
                 value={text}
                 disabled={busy}
-                placeholder={gt("Write in a direct, personal style. Keep it under 250 words.")}
+                placeholder={gt("How should the cover letter sound?")}
                 onChange={(event) => setDraft(event.target.value)}
               />
               {dirty && (
@@ -293,7 +280,7 @@ export function CoverLetterSettings() {
                   <span role="status" className="me-auto text-xs text-muted-foreground">
                     {gt("Unsaved changes")}
                   </span>
-                  <Button size="sm" variant="outline" disabled={busy} onClick={discard}>
+                  <Button size="sm" variant="ghost-muted" disabled={busy} onClick={discard}>
                     {gt("Discard")}
                   </Button>
                   <Button size="sm" disabled={busy} onClick={() => void saveText(text)}>
@@ -301,11 +288,7 @@ export function CoverLetterSettings() {
                   </Button>
                 </div>
               )}
-            </div>
-          </SettingsRow>
-          <SettingsRow className="rounded-none" title={gt("Prompt preview")}>
-            <div className="mt-1 space-y-2 pb-3">
-              <PromptText label={gt("Prompt preview")} text={previewCoverLetterPrompt(text)} />
+              <CoverPromptPreview instructions={text} />
             </div>
           </SettingsRow>
         </AdvancedSettings>

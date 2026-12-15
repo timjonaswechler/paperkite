@@ -33,6 +33,7 @@ import {
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../../components/ui/menu";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { normalizeSearchText } from "../../lib/utils";
 import { Pdf, PdfDownload, useDocumentActions } from "./Controls";
 import {
@@ -70,6 +71,7 @@ export function TemplateCatalog({
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const narrow = useMediaQuery("max-sm");
   const label = useVersionLabel();
   const [query, search] = useState("");
   const [filter, setFilter] = useState<"all" | "DOCX" | "ODT" | "LaTeX">("all");
@@ -81,7 +83,7 @@ export function TemplateCatalog({
   const { busy, run, error, setError } = useDocumentActions();
   const title = kind === "cv" ? gt("CV") : gt("Cover letter");
   const formats = { all: gt("All formats"), DOCX: "DOCX", ODT: "ODT", LaTeX: "LaTeX" };
-  const sorts = { recent: gt("Last modified"), name: gt("Name"), selected: gt("Selected first") };
+  const sorts = { recent: gt("Last modified"), name: gt("Name"), selected: gt("Default first") };
   const needle = normalizeSearchText(query);
   const selected = catalog.selectedId ?? null;
   const all = [...catalog.templates, ...catalog.items];
@@ -140,7 +142,7 @@ export function TemplateCatalog({
           </Button>
           <Button
             size="icon-sm"
-            variant="ghost-destructive"
+            variant="outline"
             aria-label={gt("Delete draft") + " · " + item.name}
             onClick={remove}
           >
@@ -161,16 +163,7 @@ export function TemplateCatalog({
           onClick={() => choose(item.id)}
         >
           {selectedHere && <Check />}
-          {selectedHere ? gt("Selected") : gt("Select")}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label={gt("Download") + " · " + item.name}
-          onClick={() => show({ type: "download", item })}
-        >
-          <Download />
-          <span className="hidden @min-[41rem]/documents:inline">{gt("Download")}</span>
+          {selectedHere ? gt("Default") : gt("Set as default")}
         </Button>
         <Menu>
           <MenuTrigger
@@ -193,6 +186,10 @@ export function TemplateCatalog({
               <Pencil />
               {gt("Rename")}
             </MenuItem>
+            <MenuItem onClick={() => show({ type: "download", item })}>
+              <Download />
+              {gt("Download")}
+            </MenuItem>
             {selectedHere && (
               <MenuItem onClick={() => choose(null)}>{gt("Clear default")}</MenuItem>
             )}
@@ -212,7 +209,7 @@ export function TemplateCatalog({
         <div className="flex min-w-0 gap-2">
           <DocumentSearch
             label={gt("Search templates") + " · " + title}
-            placeholder={gt("Search templates")}
+            placeholder={narrow ? gt("Search") : gt("Search templates")}
             value={query}
             onChange={search}
           />
@@ -258,15 +255,13 @@ export function TemplateCatalog({
         <DocumentList
           label={title}
           empty={!matches.length}
-          message={
-            all.length ? gt("No matching entries") : gt("No templates yet. Import a file below.")
-          }
+          message={all.length ? gt("No matching entries") : gt("No templates yet")}
         >
           {matches.map((item) => (
             <DocumentListRow
               key={item.id}
               summary={
-                <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-medium wrap-anywhere">
                       {item.name || gt("Draft")}
@@ -274,20 +269,22 @@ export function TemplateCatalog({
                     <Badge variant="outline">{formatName(item)}</Badge>
                     {"revision" in item && <Badge variant="outline">{gt("Draft")}</Badge>}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {[
-                      "pageCount" in item &&
-                        item.pageCount &&
-                        gt("{count, plural, one {# page} other {# pages}}", {
+                  <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                    {"pageCount" in item && !!item.pageCount && (
+                      <span>
+                        {gt("{count, plural, one {# page} other {# pages}}", {
                           count: item.pageCount,
-                        }),
-                      "version" in item
+                        })}
+                      </span>
+                    )}
+                    <span>
+                      {"version" in item
                         ? gt("Version {version}", { version: item.version })
-                        : gt("Import in progress"),
-                      item.bytes && Math.ceil(item.bytes / 1024).toLocaleString(locale) + " KiB",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                        : gt("Import in progress")}
+                    </span>
+                    {!!item.bytes && (
+                      <span>{Math.ceil(item.bytes / 1024).toLocaleString(locale)} KiB</span>
+                    )}
                   </p>
                 </div>
               }
@@ -382,7 +379,7 @@ export function TemplateCatalog({
               </Button>
               {action.type === "preview" && action.item.id !== selected && (
                 <Button disabled={busy} onClick={() => choose(action.item.id)}>
-                  {gt("Select")}
+                  {gt("Set as default")}
                 </Button>
               )}
               {action.type === "rename" && (

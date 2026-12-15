@@ -8,12 +8,7 @@ import {
 } from "../components/settings/settingsSearch";
 
 it("keeps the application pages together and resolves search results and old profile links", () => {
-  const pages = [
-    "/settings/profile",
-    "/settings/document-templates",
-    "/settings/attachments",
-    "/settings/prompts",
-  ];
+  const pages = ["/settings/profile", "/settings/document-templates", "/settings/attachments"];
   for (const enabled of [false, true]) {
     const groups = settingsNavGroups(enabled);
     expect(groups.find((group) => group.heading === "Application")?.paths).toEqual(pages);
@@ -22,9 +17,7 @@ it("keeps the application pages together and resolves search results and old pro
     );
   }
   for (const [query, id, to] of [
-    ["Import CV", "document-templates", "/settings/document-templates"],
-    ["Import cover letter", "document-templates", "/settings/document-templates"],
-    ["Draft cover letters", "document-templates", "/settings/document-templates"],
+    ["Document templates", "document-templates", "/settings/document-templates"],
     ["Employment references", "attachment-library", "/settings/attachments"],
     ["Certificates", "attachment-library", "/settings/attachments"],
     ["Attachment library", "attachment-library", "/settings/attachments"],
@@ -50,7 +43,7 @@ it("keeps assistant search results and old bookmarks on their owning settings pa
     ["Send shortcut", "send-shortcut", "/settings/threads"],
     ["Open side chats", "side-thread-open-target", "/settings/threads"],
     ["Fallback model", "fallback-model", "/settings/threads"],
-    ["Built-in prompt", "thread-title-instructions", "/settings/threads"],
+    ["Thread title instructions", "thread-title-instructions", "/settings/threads"],
     ["Response streaming", "response-streaming", "/settings/threads"],
     ["Add project starts in", "add-project-starts-in", "/settings/projects"],
     ["MCP", "connections-environment", "/settings/maintenance"],
@@ -152,25 +145,33 @@ it("omits Git routes and composer shortcuts even when every native capability is
   expect(items.some((item) => String(item.to) === "/settings/worktrees")).toBe(false);
 });
 
-it("finds the individual prompt, import model and both template lists from settings", () => {
-  expect(searchSettings("Adapt a document")).toEqual([]);
+it("finds each document setting once and keeps internal prompts out of navigation", () => {
+  for (const query of [
+    "Adapt a document",
+    "Analyze a job posting",
+    "Application context in chat",
+    "Generate a chat title",
+  ]) {
+    expect(searchSettings(query), query).toEqual([]);
+  }
   for (const [query, id] of [
-    ["Draft a cover letter", "prompt-cover"],
-    ["Analyze a job posting", "prompt-job"],
-    ["Import templates", "prompt-import"],
-
-    ["Application context in chat", "prompt-context"],
-    ["Generate a chat title", "prompt-title"],
+    ["Draft cover letters", "automatic-cover-letters"],
+    ["Prompt preview", "cover-letter-instructions"],
+    ["Show prompt", "cover-letter-instructions"],
     ["Document analysis model", "template-analysis-model"],
+    ["AI suggestions for template fields", "template-analysis-model"],
     ["Import CV", "template-cv"],
     ["Import cover letter", "template-cover"],
     ["Default template CV", "template-cv"],
     ["ZIP cover letter", "template-cover"],
   ] as const) {
-    const [match] = searchSettings(query);
-    expect(match?.id, query).toBe(id);
-    expect(match?.to).toBe(
-      id.startsWith("prompt-") ? "/settings/prompts" : "/settings/document-templates",
-    );
+    const matches = searchSettings(query);
+    expect(
+      matches.map((item) => item.id),
+      query,
+    ).toEqual([id]);
+    expect(matches[0]?.to).toBe("/settings/document-templates");
+    if (id === "automatic-cover-letters") expect(matches[0]?.targetId).toBe("template-cover");
+    expect(movedSettingsPath("/settings/profile", id)).toBe("/settings/document-templates");
   }
 });

@@ -444,7 +444,7 @@ it("keeps CV and letter searches independent and previews and saves cover instru
   );
   const cv = page.getByRole("group", { name: "CV", exact: true });
   const letter = page.getByRole("group", { name: "Cover letter", exact: true });
-  const toggle = page.getByRole("switch", { name: "Document analysis model" });
+  const toggle = page.getByRole("switch", { name: "AI suggestions for template fields" });
   await expect.element(toggle).toBeChecked();
   await page.getByText("Codex (default)").click();
   await page.getByRole("option", { name: /GPT-5[.]5/ }).click();
@@ -467,7 +467,7 @@ it("keeps CV and letter searches independent and previews and saves cover instru
   await toggle.click();
   await expect.element(toggle).toBeChecked();
   await expect.element(page.getByRole("button", { name: /GPT-5[.]5/ })).toBeVisible();
-  const auto = page.getByRole("switch", { name: "Draft cover letters for new applications" });
+  const auto = page.getByRole("switch", { name: "Draft automatically for new applications" });
   const advanced = page.getByRole("button", { name: "Advanced", exact: true });
   await expect.element(auto).not.toBeChecked();
   await expect.element(advanced).not.toBeInTheDocument();
@@ -478,6 +478,8 @@ it("keeps CV and letter searches independent and previews and saves cover instru
   await advanced.click();
   const field = page.getByRole("textbox", { name: "Cover letter instructions" });
   const preview = page.getByRole("region", { name: "Prompt preview" });
+  await expect.element(preview).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Show prompt", exact: true }).click();
   await expect.element(preview).toBeVisible();
   expect(preview.element().textContent).toContain("{{posting}}");
   expect(preview.element().textContent).toContain("{{qualifications}}");
@@ -506,6 +508,9 @@ it("keeps CV and letter searches independent and previews and saves cover instru
   await advanced.click();
   await expect.element(field).toHaveValue(preference);
   await page.viewport(375, 820);
+  await expect.element(cv.getByRole("searchbox")).toHaveAttribute("placeholder", "Search");
+  await expect.element(preview).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Show prompt", exact: true }).click();
   await expect.element(preview).toBeVisible();
   expect(preview.element().scrollWidth).toBeLessThanOrEqual(preview.element().clientWidth);
   expect(preview.element().scrollHeight).toBeLessThanOrEqual(preview.element().clientHeight);
@@ -524,15 +529,16 @@ it("keeps CV and letter searches independent and previews and saves cover instru
   await cv.getByRole("searchbox").fill("projects");
   await expect.element(cv.getByText("Compact")).not.toBeInTheDocument();
   await expect.element(letter.getByText("Classic")).toBeVisible();
-  await cv.getByRole("button", { name: "Select", exact: true }).click();
-  await expect.element(cv.getByRole("button", { name: "Selected", exact: true })).toBeDisabled();
-  await expect
-    .element(letter.getByRole("button", { name: "Selected", exact: true }))
-    .toBeDisabled();
+  await cv.getByRole("button", { name: "Set as default", exact: true }).click();
+  await expect.element(cv.getByRole("button", { name: "Default", exact: true })).toBeDisabled();
+  await expect.element(letter.getByRole("button", { name: "Default", exact: true })).toBeDisabled();
   expect(defaults).toEqual({ cv: "project", cover: "classic" });
   await cv.getByRole("button", { name: "More actions · Projects" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Download", exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "Clear default" }).click();
-  await expect.element(cv.getByRole("button", { name: "Select", exact: true })).toBeEnabled();
+  await expect
+    .element(cv.getByRole("button", { name: "Set as default", exact: true }))
+    .toBeEnabled();
   expect(defaults).toEqual({ cv: null, cover: "classic" });
   expect(network.mock.calls.some(([r]) => r.action === "analyze")).toBe(false);
 });

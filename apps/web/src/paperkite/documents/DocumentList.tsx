@@ -30,7 +30,7 @@ export function DocumentSearch({
   const gt = useGT();
   return (
     <InputGroup className="min-w-0 flex-1">
-      <InputGroupAddon>
+      <InputGroupAddon className="@max-[14rem]/documents:hidden">
         <Search aria-hidden="true" />
       </InputGroupAddon>
       <InputGroupInput

@@ -169,11 +169,11 @@ it.effect(
       yield* store.saveAnalysisSettings({ ...settings, instructions: "" }, "cover");
       yield* Deferred.succeed(gate, undefined);
       yield* service.drain;
-      const preview = previewCoverLetterPrompt(instructions);
+      const preview = previewCoverLetterPrompt(instructions).text;
       expect(preview).not.toMatch(/Studio a|React|private note/);
       expect(preview).toContain(instructions);
-      const base = previewCoverLetterPrompt("");
-      expect(previewCoverLetterPrompt("  \n ")).toBe(base);
+      const base = previewCoverLetterPrompt("").text;
+      expect(previewCoverLetterPrompt("  \n ").text).toBe(base);
       for (const prompt of [base, preview]) {
         expect(prompt).not.toMatch(/short paragraphs|salutation|invitation to talk|and closing/i);
         expect(prompt).not.toContain("additionalProperties");
@@ -190,7 +190,7 @@ it.effect(
         );
       }
       expect((yield* store.analysisSettings("cover")).instructions).toBeUndefined();
-      expect(previewCoverLetterPrompt("")).not.toContain("User preferences");
+      expect(previewCoverLetterPrompt("").text).not.toContain("User preferences");
       expect(yield* service.list).toMatchObject([
         { state: "review" },
         { state: "review" },

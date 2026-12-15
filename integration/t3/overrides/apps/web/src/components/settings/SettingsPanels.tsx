@@ -61,6 +61,7 @@ import {
 } from "./SettingsPanels.logic";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { StorageCleanupSections } from "./StorageSettings";
+import { AdvancedSettings } from "./AdvancedSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
 import { scopedIdleCompaction } from "./scopedSettings";
 import {
@@ -1189,7 +1190,7 @@ export function ThreadsSettingsPanel() {
       <ChatSettingsPanel />
       <ProjectDefaultsSettings category="general" />
 
-      <SettingsSection id="text-generation" title={gt("Advanced")}>
+      <SettingsSection id="text-generation" title={gt("Text generation")}>
         <SettingsRow
           serverScoped
           settingKeys={["textGenerationModelSelection"]}
@@ -1292,59 +1293,64 @@ export function ThreadsSettingsPanel() {
             )
           }
         />
-        <ThreadTitleInstructionsSettings />
-        <SettingsRow
-          serverScoped
-          settingKeys={["responseStreamingMode"]}
-          {...setting("response-streaming")}
-          description={
-            mixedResponseStreamingMode
-              ? gt("The selected targets use different streaming modes.")
-              : messages(RESPONSE_STREAMING_MODE_DESCRIPTIONS[settings.responseStreamingMode])
-          }
-          resetAction={
-            settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode ? (
-              <SettingResetButton
-                ariaLabel={gt("Reset response streaming to default")}
-                onClick={() =>
-                  updateSettings({
-                    responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Select
-              value={mixedResponseStreamingMode ? null : settings.responseStreamingMode}
-              onValueChange={(value) => {
-                if (value === "turn" || value === "paragraph") {
-                  updateSettings({ responseStreamingMode: value });
-                }
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                className="w-full sm:w-56"
-                aria-label={gt("Response streaming")}
-              >
-                <SelectValue>
-                  {(value: ResponseStreamingMode | null) =>
-                    value === null ? gt("Mixed") : messages(RESPONSE_STREAMING_MODE_LABELS[value])
+        <AdvancedSettings
+          targetIds={[setting("thread-title-instructions").id, setting("response-streaming").id]}
+        >
+          <ThreadTitleInstructionsSettings />
+          <SettingsRow
+            className="rounded-none"
+            serverScoped
+            settingKeys={["responseStreamingMode"]}
+            {...setting("response-streaming")}
+            description={
+              mixedResponseStreamingMode
+                ? gt("The selected targets use different streaming modes.")
+                : messages(RESPONSE_STREAMING_MODE_DESCRIPTIONS[settings.responseStreamingMode])
+            }
+            resetAction={
+              settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode ? (
+                <SettingResetButton
+                  ariaLabel={gt("Reset response streaming to default")}
+                  onClick={() =>
+                    updateSettings({
+                      responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
+                    })
                   }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                <SelectItem hideIndicator value="turn">
-                  {messages(RESPONSE_STREAMING_MODE_LABELS.turn)}
-                </SelectItem>
-                <SelectItem hideIndicator value="paragraph">
-                  {messages(RESPONSE_STREAMING_MODE_LABELS.paragraph)}
-                </SelectItem>
-              </SelectPopup>
-            </Select>
-          }
-        />
+                />
+              ) : null
+            }
+            control={
+              <Select
+                value={mixedResponseStreamingMode ? null : settings.responseStreamingMode}
+                onValueChange={(value) => {
+                  if (value === "turn" || value === "paragraph") {
+                    updateSettings({ responseStreamingMode: value });
+                  }
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="w-full sm:w-56"
+                  aria-label={gt("Response streaming")}
+                >
+                  <SelectValue>
+                    {(value: ResponseStreamingMode | null) =>
+                      value === null ? gt("Mixed") : messages(RESPONSE_STREAMING_MODE_LABELS[value])
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  <SelectItem hideIndicator value="turn">
+                    {messages(RESPONSE_STREAMING_MODE_LABELS.turn)}
+                  </SelectItem>
+                  <SelectItem hideIndicator value="paragraph">
+                    {messages(RESPONSE_STREAMING_MODE_LABELS.paragraph)}
+                  </SelectItem>
+                </SelectPopup>
+              </Select>
+            }
+          />
+        </AdvancedSettings>
       </SettingsSection>
     </SettingsPageContainer>
   );

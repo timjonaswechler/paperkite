@@ -16,19 +16,11 @@ Bei geschlossener Seitenleiste siehst du das Statussymbol direkt am Schalter. Ze
 
 Prüfe die Angaben in beiden Schritten. Erst mit **Bewerbung anlegen** wird die Stelle mit den gewählten Vorlagen als Bewerbung gespeichert und verschwindet aus **In Vorbereitung**. Über den Papierkorb kannst du eine gestoppte oder abgeschlossene Vorbereitung verwerfen.
 
-## Prompts nachlesen
-
-Unter **Einstellungen → Bewerbung → Prompts** findest du die Anweisungen für Anschreiben, Stellenanalyse, Vorlagenimport, Bewerbungskontext im Chat und Chat-Titel. Suche nach einer Aufgabe und klappe sie auf. Das Schloss kennzeichnet die festen Vorgaben von Paperkite. **Übermittelte Daten** erklärt, welche Angaben der jeweilige Auftrag enthält.
-
-Mit **Einblenden** siehst du unter **Prompt im Original** den genauen Wortlaut. Für die Inhalte deiner Bewerbung stehen dort Platzhalter. Du kannst Varianten vergleichen, ohne Einstellungen zu ändern oder eine KI-Anfrage auszulösen.
-
-Bei Anschreiben und Chat-Titeln führt **Bearbeiten** zu deinen eigenen Anweisungen. Du kannst deine Vorgaben für Anschreiben auch bei ausgeschalteter Automatik speichern. Über **Zu den Prompts** kommst du zur jeweiligen Vorschau zurück.
-
 ## Ein Anschreiben vorbereiten
 
-Unter **Einstellungen → Bewerbung → Dokumentvorlagen** kannst du **Anschreiben bei neuen Bewerbungen vorbereiten** einschalten. Die Einstellung gilt für den ganzen Server und ist anfangs ausgeschaltet. Du kannst für Anschreiben ein eigenes Modell wählen. Ohne eigene Auswahl verwendet Paperkite Codex. Jeder Auftrag kann Kosten verursachen.
+Unter **Einstellungen → Bewerbung → Dokumentvorlagen** kannst du im Abschnitt **Anschreiben** die Option **Für neue Bewerbungen automatisch entwerfen** einschalten. Die Einstellung gilt für den ganzen Server und ist anfangs ausgeschaltet. Du kannst für Anschreiben ein eigenes Modell wählen. Ohne eigene Auswahl verwendet Paperkite Codex. Jeder Auftrag kann Kosten verursachen.
 
-Wenn die Automatik aktiv ist, öffne direkt darunter **Erweitert**. Unter **Vorgaben für Anschreiben** kannst du etwa „Schreibe persönlich und bleibe unter 250 Wörtern“ eintragen. Die **Prompt-Vorschau** zeigt sofort, wie Paperkite deine Eingabe in den Auftrag einfügt. Für die Daten der jeweiligen Bewerbung stehen dort Platzhalter. Das Öffnen der Vorschau und das Bearbeiten der Vorgaben lösen keinen Modellaufruf aus.
+Wenn die Automatik aktiv ist, öffne direkt darunter **Erweitert**. Unter **Eigene Anweisungen** kannst du etwa „Schreibe persönlich und bleibe unter 250 Wörtern“ eintragen. Über **Prompt anzeigen** siehst du sofort, wie Paperkite deine Eingabe in den Auftrag einfügt. Die farbigen Platzhalter stehen für die Daten der jeweiligen Bewerbung. Mit dem Kopiersymbol erhältst du den Originalwortlaut mit Platzhaltern. Die Einrückung dient nur der Lesbarkeit. Das Öffnen der Vorschau und das Bearbeiten der Vorgaben lösen keinen Modellaufruf aus.
 
 Du bestimmst Anrede, Ton, Aufbau, Länge und Abschluss. Ohne eigene Vorgaben wählt das Modell den Stil und orientiert sich an der Sprache der Anzeige. Du kannst auch eine andere Sprache vorgeben. Trage berufliche Fakten im Profil oder Lebenslauf ein. Das Modell soll Aussagen über deine Erfahrung ausschließlich auf diese Angaben stützen. Briefkopf, Betreff, Absendername und Unterschrift gehören zur Vorlage.
 
@@ -46,7 +38,7 @@ Prüfe die Aussagen im Entwurf und wähle **Text speichern**. Der Text bleibt be
 
 Unter **Einstellungen → Bewerbung → Dokumentvorlagen** gibt es je eine Liste für **Lebenslauf** und **Anschreiben**. Beide lassen sich unabhängig durchsuchen, nach Format filtern und sortieren. Unter **Sortieren und filtern** kannst du dir auch nur die Entwürfe anzeigen lassen.
 
-Mit **Vorschau** siehst du die geprüfte Fassung. Über **Herunterladen** bekommst du die Originaldatei oder die Prüf-PDF. **Auswählen** legt die angezeigte Version als Standard für neue Bewerbungen fest. Paperkite merkt sich die Auswahl beim Anlegen einer Bewerbung. Ein späterer Wechsel ändert auch dann nichts an dieser Bewerbung, wenn du ihren Lebenslauf oder ihr Anschreiben noch nie geöffnet hast. In jeder Bewerbung kannst du eine andere Vorlage wählen.
+Mit **Vorschau** siehst du die geprüfte Fassung. Über **Weitere Aktionen → Herunterladen** bekommst du die Originaldatei oder die Prüf-PDF. **Als Standard** legt die angezeigte Version als Standard für neue Bewerbungen fest. Paperkite merkt sich die Auswahl beim Anlegen einer Bewerbung. Ein späterer Wechsel ändert auch dann nichts an dieser Bewerbung, wenn du ihren Lebenslauf oder ihr Anschreiben noch nie geöffnet hast. In jeder Bewerbung kannst du eine andere Vorlage wählen.
 
 Im zweiten Schritt von **Neue Bewerbung** siehst du die beiden vorausgewählten Vorlagen. Das gilt für Stellen aus einem Link und für die manuelle Eingabe. Wähle je Dokument eine andere freigegebene Version oder **Keine Vorlage**. Auch mit leerer Bibliothek kannst du die Bewerbung anlegen und später eine Datei importieren. Wenn du zum ersten Schritt zurückgehst, bleibt deine Auswahl erhalten.
 
@@ -54,9 +46,9 @@ Im zweiten Schritt von **Neue Bewerbung** siehst du die beiden vorausgewählten 
 
 ## Vorlage und Profil anlegen
 
-Unter **Modell für die Dokumentanalyse** wählst du ein gemeinsames Modell für Lebenslauf und Anschreiben. Voreingestellt ist **Codex (Standard)**. Die Einstellung gilt für die Felderkennung beim Import. Die Auswahl hat keinen Einfluss auf den Bewerbungschat. Wenn du die Dokumentanalyse ausschaltest, ordnest du die Felder selbst zu.
+Unter **Für beide Dokumentarten → KI-Vorschläge für Vorlagenfelder** wählst du ein gemeinsames Modell für Lebenslauf und Anschreiben. Voreingestellt ist **Codex (Standard)**. Die Einstellung gilt für die Felderkennung beim Import. Die Auswahl hat keinen Einfluss auf den Bewerbungschat. Wenn du die Dokumentanalyse ausschaltest, ordnest du die Felder selbst zu.
 
-1. Ziehe unter **Dokumentvorlagen** eine einzelne Datei auf die Zeile **Lebenslauf** oder **Anschreiben**. Über die Schaltfläche in derselben Zeile kannst du die Datei auch auswählen. Unterstützt werden Word (`.docx`), LibreOffice Writer (`.odt`) und LaTeX-Projekte (`.zip`) bis 5 MiB sowie einzelne LaTeX-Dateien (`.tex`, UTF-8) bis 300 kB. Prüfe die Vorschau und gib der Vorlage einen Namen.
+1. Ziehe unter **Dokumentvorlagen** eine einzelne Datei in den Abschnitt **Lebenslauf** oder **Anschreiben**. Über **Datei auswählen** unter der jeweiligen Liste kannst du die Datei auch auswählen. Unterstützt werden Word (`.docx`), LibreOffice Writer (`.odt`) und LaTeX-Projekte (`.zip`) bis 5 MiB sowie einzelne LaTeX-Dateien (`.tex`, UTF-8) bis 300 kB. Prüfe die Vorschau und gib der Vorlage einen Namen.
 2. Erst wenn du die Felderkennung startest, sendet Paperkite den ausgelesenen Text an das angezeigte Modell und ersetzt die bisherigen Feldvorschläge. Dabei können Kosten entstehen. Wenn du das vermeiden möchtest, nutze **Alle Textstellen anzeigen** und das Plus neben einer Textstelle. Paperkite erkennt auch einfache Platzhalter wie `{{Firma}}` lokal.
 3. Bestimme für jedes Feld, welchen Text Paperkite ersetzen soll. Bei „Bewerbung bei Nordlicht GmbH“ kannst du beispielsweise nur „Nordlicht GmbH“ auswählen und dem Feld **Unternehmen** zuordnen. Der Wortlaut muss in dieser Textstelle genau einmal vorkommen. Für unabhängige Freitexte vergib unterschiedliche Feldnamen.
 4. Ordne jeder beruflichen Station die Quelle **Berufserfahrung** zu. So entsteht eine Liste. **Ausbildung** und **Kenntnisse** funktionieren genauso. Bei mehrteiligen Tabellen oder komplexen LaTeX-Befehlen prüfe die Zuordnung besonders sorgfältig.

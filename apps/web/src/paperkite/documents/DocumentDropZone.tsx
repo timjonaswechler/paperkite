@@ -1,7 +1,7 @@
 import { useGT } from "gt-react";
 import { UploadCloud } from "lucide-react";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
-import { SettingsRow } from "../../components/settings/settingsLayout";
+import { SettingsRow, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
@@ -148,6 +148,8 @@ export function DocumentUploadRow({
   id,
   title,
   description,
+  section,
+  footer,
   status,
   loading,
   children,
@@ -155,7 +157,9 @@ export function DocumentUploadRow({
 }: FilePicker & {
   id?: string;
   title: string;
-  description: string;
+  section?: boolean;
+  footer?: ReactNode;
+  description?: string;
   status?: ReactNode;
   loading?: boolean;
   children: ReactNode;
@@ -165,6 +169,55 @@ export function DocumentUploadRow({
   const limit = picker.multiple
     ? gt("PDF, PNG or JPEG · 10 MiB per file · Up to 100 pages")
     : gt("DOCX, ODT or LaTeX ZIP up to 5 MiB · TEX up to 300 KB");
+  const highlight = dragging && "bg-primary/5 outline-2 -outline-offset-2 outline-primary";
+  const content = (
+    <div className={cn("min-w-0 space-y-2", !section && "mt-3 mb-2")}>
+      {children}
+      <div className="flex flex-col gap-2 @min-[23rem]/documents:flex-row @min-[23rem]/documents:items-center">
+        <DocumentFileButton
+          {...picker}
+          title={limit}
+          size="multiline"
+          dropTarget={
+            <span
+              className={cn(
+                "flex w-full min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs @min-[36rem]/documents:justify-between",
+                dragging && "text-primary",
+              )}
+            >
+              <span className="flex items-center gap-1.5">
+                <UploadCloud className="size-4 shrink-0" aria-hidden="true" />
+                {picker.multiple ? gt("Drop files here") : gt("Drop a file here")}
+              </span>
+              <span className="text-center text-2xs">
+                {picker.multiple
+                  ? gt("PDF, PNG or JPEG · 10 MiB per file")
+                  : gt("DOCX, ODT, TEX or ZIP")}
+              </span>
+            </span>
+          }
+        >
+          {loading && <Spinner />}
+          {picker.multiple ? gt("Choose files") : gt("Choose file")}
+        </DocumentFileButton>
+      </div>
+    </div>
+  );
+  if (section) {
+    return (
+      <SettingsSection {...handlers} id={id} title={title} className={cn("rounded-xl", highlight)}>
+        <div
+          role="group"
+          aria-label={title}
+          className="@container/documents min-w-0 px-3 py-3 sm:px-4"
+        >
+          {status}
+          {content}
+        </div>
+        {footer}
+      </SettingsSection>
+    );
+  }
   return (
     <SettingsRow
       id={id}
@@ -174,42 +227,9 @@ export function DocumentUploadRow({
       title={title}
       description={description}
       status={status}
-      className={cn(
-        "@container/documents",
-        dragging && "bg-primary/5 outline-2 -outline-offset-2 outline-primary",
-      )}
+      className={cn("@container/documents", highlight)}
     >
-      <div className="mt-3 mb-2 min-w-0 space-y-2">
-        {children}
-        <div className="flex flex-col gap-2 @min-[23rem]/documents:flex-row @min-[23rem]/documents:items-center">
-          <DocumentFileButton
-            {...picker}
-            title={limit}
-            size="multiline"
-            dropTarget={
-              <span
-                className={cn(
-                  "flex w-full min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs @min-[36rem]/documents:justify-between",
-                  dragging && "text-primary",
-                )}
-              >
-                <span className="flex items-center gap-1.5">
-                  <UploadCloud className="size-4 shrink-0" aria-hidden="true" />
-                  {picker.multiple ? gt("Drop files here") : gt("Drop a file here")}
-                </span>
-                <span className="text-center text-2xs">
-                  {picker.multiple
-                    ? gt("PDF, PNG or JPEG · 10 MiB per file")
-                    : gt("DOCX, ODT, TEX or ZIP")}
-                </span>
-              </span>
-            }
-          >
-            {loading && <Spinner />}
-            {picker.multiple ? gt("Choose files") : gt("Choose file")}
-          </DocumentFileButton>
-        </div>
-      </div>
+      {content}
     </SettingsRow>
   );
 }

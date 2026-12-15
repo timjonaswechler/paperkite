@@ -14,7 +14,6 @@ import { Base64 } from "effect/encoding";
 import { useGT } from "gt-react";
 import { FileUp, PenLine, History, Plus, ScanText, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { useSearchableSetting } from "../../components/settings/settingsSearch";
 import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import {
@@ -869,11 +868,8 @@ export function TemplateImport({
         <DocumentUploadRow
           id={kind === "cv" ? "template-cv" : "template-cover"}
           title={kind === "cv" ? gt("CV") : gt("Cover letter")}
-          description={
-            kind === "cv"
-              ? gt("Your selection applies to new applications. Saved CVs stay unchanged.")
-              : gt("You can choose a different template in each application.")
-          }
+          section
+          footer={kind === "cover" && <CoverLetterSettings />}
           disabled={disabled}
           loading={busy || reading}
           accept={templateAccept}
@@ -1022,14 +1018,13 @@ export function DocumentSetup() {
 }
 
 export function TemplateSettingsPanel() {
-  const setting = useSearchableSetting();
+  const gt = useGT();
   return (
-    <SettingsPageContainer>
-      <SettingsSection {...setting("document-templates")}>
+    <SettingsPageContainer searchTargetFallbacks={{ "document-templates": "template-cv" }}>
+      <TemplateImport kind="cv" inSettings />
+      <TemplateImport kind="cover" inSettings />
+      <SettingsSection title={gt("For both document types")}>
         <DocumentAnalysisRow />
-        <CoverLetterSettings />
-        <TemplateImport kind="cv" inSettings />
-        <TemplateImport kind="cover" inSettings />
       </SettingsSection>
     </SettingsPageContainer>
   );
