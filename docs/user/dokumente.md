@@ -74,9 +74,13 @@ Ordne die Adresse des Unternehmens **Empfängeranschrift** zu und bearbeite sie 
 
 Die Unterschrift ist eine sichtbare Grafik. Gespeicherte Bewerbungen und Prüf-PDFs behalten ihre eigene Kopie, auch wenn du die Unterschrift im Profil entfernst. Beim Vorlagenvergleich bleibt die bisherige Beispielgrafik erhalten. Fügst du erstmals ein Unterschriftsfeld hinzu, kannst du dafür eine Beispielunterschrift auswählen.
 
+## Thread-Details und Nebenchats
+
+Über das Symbol mit den drei Linien oben rechts in der Bewerbung öffnest du die Thread-Details. Mit dem Plus im Seitenbereich startest du einen Nebenchat. Dieser kann den bisherigen Gesprächsverlauf übernehmen. Neue Nachrichten im Nebenchat bleiben dort.
+
 ## Was erhält die KI?
 
-Über **Bewerbungskontext** oben im Chat kannst du vor der ersten Nachricht prüfen, welche gespeicherten Angaben Paperkite mitsendet. Bei einem neuen Bewerbungschat ist der Kontext zunächst eingeschaltet. Schalte ihn vor dem Senden aus, wenn du nur deine Nachricht senden möchtest. Bereits übermittelte Inhalte können im bisherigen Gespräch weiter verfügbar sein. Für ein Gespräch ohne diese Vorgeschichte öffne einen neuen Chat und schalte den Kontext vor der ersten Nachricht aus.
+Über **Bewerbungskontext** oben im Chat kannst du vor der ersten Nachricht prüfen, welche gespeicherten Angaben Paperkite mitsendet. Bei einem neuen Bewerbungschat ist der Kontext zunächst eingeschaltet. Schalte ihn vor dem Senden aus, wenn du nur deine Nachricht senden möchtest. Bereits übermittelte Inhalte können im bisherigen Gespräch weiter verfügbar sein. Für ein Gespräch ohne diese Vorgeschichte öffne einen unabhängigen Chat und schalte den Kontext vor der ersten Nachricht aus.
 
 Beim ersten Senden erhält das Modell die Angaben zur Bewerbung einschließlich Ausschreibung, Kontakt und Bewerbungsnotizen, deinen beruflichen Hintergrund sowie die gespeicherten beruflichen Felder und Freitexte aus Lebenslauf und Anschreiben. Ausgeblendete Stationen und Hintergrundnotizen gehören dazu. Persönliche Kontaktfelder des Profils, zugeordnete Anschriften und die Unterschriftsgrafik bleiben außen vor. Ein Strich steht für fehlende oder leere Inhalte. Dateien und Anlagen musst du selbst anhängen.
 
