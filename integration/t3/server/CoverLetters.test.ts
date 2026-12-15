@@ -141,7 +141,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const store = yield* setup;
-      const instructions = "Schreibe knapp.\nNutze einen persönlichen Einstieg.";
+      const instructions = "Schreibe auf Englisch in einem Absatz.\nKeine Anrede oder Grußformel.";
       const settings = yield* store.saveAnalysisSettings(
         { ...enable, instructions: "  " + instructions + " " },
         "cover",
@@ -164,6 +164,12 @@ it.effect(
       const preview = previewCoverLetterPrompt(instructions);
       expect(preview).not.toMatch(/Studio a|React|private note/);
       expect(preview).toContain(instructions);
+      const base = previewCoverLetterPrompt("");
+      expect(previewCoverLetterPrompt("  \n ")).toBe(base);
+      for (const prompt of [base, preview]) {
+        expect(prompt).not.toMatch(/short paragraphs|salutation|invitation to talk|and closing/i);
+        expect(prompt).not.toContain("additionalProperties");
+      }
       expect(prompts).toHaveLength(3);
       for (const id of [a, b, c]) {
         const job = application(id);

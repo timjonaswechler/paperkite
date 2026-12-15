@@ -20,6 +20,8 @@ Unter **Einstellungen → Bewerbung → Dokumentvorlagen** kannst du **Anschreib
 
 Wenn die Automatik aktiv ist, öffne direkt darunter **Erweitert**. Unter **Vorgaben für Anschreiben** kannst du etwa „Schreibe persönlich und bleibe unter 250 Wörtern“ eintragen. Die **Prompt-Vorschau** zeigt sofort, wie Paperkite deine Eingabe in den Auftrag einfügt. Für die Daten der jeweiligen Bewerbung stehen dort Platzhalter. Das Öffnen der Vorschau und das Bearbeiten der Vorgaben lösen keinen Modellaufruf aus.
 
+Du bestimmst Anrede, Ton, Aufbau, Länge und Abschluss. Ohne eigene Vorgaben wählt das Modell den Stil und orientiert sich an der Sprache der Anzeige. Du kannst auch eine andere Sprache vorgeben. Trage berufliche Fakten im Profil oder Lebenslauf ein. Das Modell soll Aussagen über deine Erfahrung ausschließlich auf diese Angaben stützen. Briefkopf, Betreff, Absendername und Unterschrift gehören zur Vorlage.
+
 Mit **Speichern** gelten deine Vorgaben für alle künftigen Anschreiben und bewusst neu gestarteten Versuche auf diesem Server. Bereits wartende oder laufende Aufträge behalten ihre ursprünglichen Vorgaben. Über das Zurücksetzen-Symbol entfernst du deine Ergänzung. Wenn du die Automatik ausschaltest, bleiben gespeicherte Vorgaben für später erhalten.
 
 Der Auftrag startet nach **Bewerbung anlegen**, unabhängig davon, ob du die Stelle selbst eingetragen oder über einen Link vorbereitet hast. Bereits angelegte Bewerbungen bleiben unverändert. Ohne Automatik kannst du unter **Anschreiben → Anschreiben verfassen** selbst einen Text schreiben.
