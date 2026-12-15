@@ -153,11 +153,12 @@ it("omits Git routes and composer shortcuts even when every native capability is
 });
 
 it("finds the individual prompt, import model and both template lists from settings", () => {
+  expect(searchSettings("Adapt a document")).toEqual([]);
   for (const [query, id] of [
     ["Draft a cover letter", "prompt-cover"],
     ["Analyze a job posting", "prompt-job"],
     ["Import templates", "prompt-import"],
-    ["Adapt a document", "prompt-tailor"],
+
     ["Application context in chat", "prompt-context"],
     ["Generate a chat title", "prompt-title"],
     ["Document analysis model", "template-analysis-model"],

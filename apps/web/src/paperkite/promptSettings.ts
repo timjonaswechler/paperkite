@@ -34,17 +34,6 @@ export const promptSettings = [
     ),
   },
   {
-    id: "prompt-tailor",
-    title: msg("Adapt a document"),
-    summary: msg("CV or cover letter"),
-    rule: msg(
-      "Improve the wording for this role. Preserve facts, language, order and number of entries.",
-    ),
-    data: msg(
-      "Editable fields, company, position and job posting. Saved professional background is included when available.",
-    ),
-  },
-  {
     id: "prompt-context",
     title: msg("Application context in chat"),
     summary: msg("Shared information"),

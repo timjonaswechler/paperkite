@@ -1,3 +1,4 @@
+import { ChatDocumentReview } from "./documents/ChatDocumentReview";
 import type { DocumentRequest, DocumentResult } from "@paperkite/contracts/documents";
 import { useGT, useLocale } from "gt-react";
 import { BriefcaseBusinessIcon, ChevronDownIcon } from "lucide-react";
@@ -29,7 +30,9 @@ export function ChatContextBanner({
   const [busy, setBusy] = useState(false);
   const [refresh, reload] = useState(0);
   const key = [threadId, applicationId, open, running, messageCount, refresh].join("/");
-  const data = loaded?.data;
+  const data = loaded?.key.startsWith([threadId, applicationId, ""].join("/"))
+    ? loaded.data
+    : undefined;
   const serial = useRef(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- read the durable provider receipt after a turn and when inspecting the saved versions
   useEffect(() => {
@@ -99,6 +102,7 @@ export function ChatContextBanner({
           </span>
           <span className="block">
             {status}
+            {!off && data?.reviews?.some((r) => r.proposal) ? " · " + gt("Review suggestion") : ""}
             {changed && !off && !pending ? " · " + gt("Changes available") : ""}
             <ChevronDownIcon
               className="ml-1 inline-block size-3 align-middle"
@@ -183,9 +187,19 @@ export function ChatContextBanner({
                         "No new application data will be sent. Previous messages remain in the chat.",
                       )
                     : gt(
-                        "Only saved text, including hidden entries and notes. Attach files manually.",
+                        "Automatic context includes saved text, hidden entries and notes. Attach files manually.",
                       )}
                 </p>
+                {!off && (
+                  <ChatDocumentReview
+                    key={threadId}
+                    applicationId={applicationId}
+                    threadId={threadId}
+                    reviews={data.reviews ?? []}
+                    disabled={busy || running}
+                    refresh={() => reload((v) => v + 1)}
+                  />
+                )}
                 {!off && pending && <p>{gt("With next message")}</p>}
                 {!off && (!pending || receipt) && (
                   <Button

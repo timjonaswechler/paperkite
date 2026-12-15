@@ -1,3 +1,5 @@
+import { ChatContextBanner } from "../ChatContextBanner";
+import { ChatDocumentProvider } from "./ChatDocumentReview";
 import "~/index.css";
 import type { DocumentKind } from "@paperkite/contracts/documents";
 import { expect, it, vi } from "vite-plus/test";
@@ -133,9 +135,9 @@ it.each([375, 960])(
     expect(network.mock.calls.map(([r]) => r).find((r) => r.action === "save")).toMatchObject({
       document: { templateId: "cv1", revision: 3, fields: fields.slice(0, 2) },
     });
-    expect(network.mock.calls.some(([r]) => r.action === "analyze" || r.action === "tailor")).toBe(
-      false,
-    );
+    expect(
+      network.mock.calls.some(([r]) => r.action === "analyze" || r.action === "shareDraft"),
+    ).toBe(false);
   },
 );
 
@@ -204,3 +206,107 @@ it("reviews letter text independently of a missing signature and previews a fiel
   ).toBe(true);
   expect(documents.mock.calls.some(([r]) => r.action === "save")).toBe(false);
 });
+
+it.each([false, true])(
+  "shares only on click and protects newer editor text (concurrent edit: %s)",
+  async (stale) => {
+    await page.viewport(565, 860);
+    const fields = [
+      { key: "text:Headline", label: "Headline", entries: ["Saved title"] },
+      { key: "phone", label: "Phone", entries: ["Private"] },
+    ];
+    const templates = choices("cv");
+    const current = { job: 1, profile: 0, cv: 3, cover: 0, posting: true };
+    let shared = false;
+    using network = vi.mocked(requestDocument).mockImplementation(async (r) => {
+      if (r.action === "library")
+        return {
+          type: "library",
+          library: {
+            profile: { revision: 0, fields: [] },
+            templates,
+            document: { templateId: "cv0", revision: 3, fields },
+          },
+        };
+      if (r.action === "imports") return { type: "imports", templates, items: [] };
+      if (r.action === "chatContext")
+        return {
+          type: "chatContext",
+          current,
+          mode: "sent",
+          receipt: { sentAt: 1000, sources: current },
+          reviews: shared
+            ? [
+                {
+                  kind: "cv",
+                  shared: true,
+                  proposal: {
+                    id: "example",
+                    templateId: "cv0",
+                    revision: 3,
+                    changes: [
+                      {
+                        key: "text:Headline",
+                        index: 0,
+                        label: "Headline",
+                        original: "My title",
+                        text: "Proposed title",
+                      },
+                    ],
+                  },
+                },
+              ]
+            : [],
+        };
+      if (r.action === "shareDraft") {
+        shared = true;
+        return { type: "saved" };
+      }
+      if (r.action === "reviewProposal") {
+        shared = false;
+        return { type: "saved" };
+      }
+      return { type: "error", reason: "invalid" };
+    });
+    await using _screen = await render(
+      <ChatDocumentProvider>
+        <ChatContextBanner applicationId="app" threadId="chat" messageCount={1} running={false} />
+        <ApplicationDocuments applicationId="app" kind="cv" />
+      </ChatDocumentProvider>,
+    );
+    const editor = page.getByRole("textbox", { name: "Headline" });
+    await expect.element(editor).toHaveValue("Saved title");
+    await editor.fill("My title");
+    await page.getByRole("button", { name: "Application context" }).click();
+    expect(shared).toBe(false);
+    await page.getByRole("button", { name: /Share draft in this chat/ }).click();
+    expect(network.mock.calls.find(([r]) => r.action === "shareDraft")?.[0]).toEqual({
+      action: "shareDraft",
+      applicationId: "app",
+      threadId: "chat",
+      kind: "cv",
+      document: {
+        templateId: "cv0",
+        revision: 3,
+        fields: [{ key: "text:Headline", label: "Headline", entries: ["My title"] }],
+      },
+    });
+    if (stale) await editor.fill("Newer title");
+    await page.getByRole("button", { name: "Review suggestion" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByText("My title")).toBeVisible();
+    await expect.element(dialog.getByText("Proposed title")).toBeVisible();
+    const accept = dialog.getByRole("button", { name: "Apply suggestion" });
+    if (stale) {
+      await expect.element(accept).toBeDisabled();
+      await dialog.getByRole("button", { name: "Discard suggestion" }).click();
+      await expect.element(editor).toHaveValue("Newer title");
+    } else {
+      await accept.click();
+      await expect.element(editor).toHaveValue("Proposed title");
+      await page.getByRole("button", { name: "Undo suggestion" }).click();
+      await expect.element(editor).toHaveValue("My title");
+    }
+    expect(network.mock.calls.some(([r]) => r.action === "save")).toBe(false);
+  },
+);

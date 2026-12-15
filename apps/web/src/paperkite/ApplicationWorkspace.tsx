@@ -1,3 +1,4 @@
+import { ChatDocumentProvider } from "./documents/ChatDocumentReview";
 import { useDiscardGuard } from "./documents/useDiscardGuard";
 import {
   NewApplicationTemplates,
@@ -852,26 +853,28 @@ export function ApplicationWorkspace({
       {!creating && editingGuard.confirmation}
       {createDialog}
       {mounted && target && active ? (
-        <ApplicationPanel
-          value={{
-            projectId: applicationProject(active.id),
-            guardNavigation: (action) =>
-              guard(!!dirtyRef.current, () => {
-                // A direct link need not match the last sidebar selection. Keep the
-                // current application when deleting its last chat returns to the index.
-                rememberApplication(active.id);
-                action();
-              }),
-            overview,
-            takeRequest: () => {
-              const request = panelRequest.current;
-              panelRequest.current = null;
-              return request;
-            },
-          }}
-        >
-          <ThreadRouteView target={target} background={background} />
-        </ApplicationPanel>
+        <ChatDocumentProvider key={active.id}>
+          <ApplicationPanel
+            value={{
+              projectId: applicationProject(active.id),
+              guardNavigation: (action) =>
+                guard(!!dirtyRef.current, () => {
+                  // A direct link need not match the last sidebar selection. Keep the
+                  // current application when deleting its last chat returns to the index.
+                  rememberApplication(active.id);
+                  action();
+                }),
+              overview,
+              takeRequest: () => {
+                const request = panelRequest.current;
+                panelRequest.current = null;
+                return request;
+              },
+            }}
+          >
+            <ThreadRouteView target={target} background={background} />
+          </ApplicationPanel>
+        </ChatDocumentProvider>
       ) : (
         overview(null)
       )}

@@ -208,11 +208,45 @@ const contextSources = Schema.Struct({
   cover: revision,
 });
 export const ContextReceipt = Schema.Struct({ sources: contextSources, sentAt: revision });
+const chatTarget = {
+  applicationId: id,
+  threadId: text(256).check(Schema.isPattern(/\S/)),
+};
+const replacement = {
+  key: text(130),
+  index: revision.check(Schema.isLessThan(60)),
+  text: text(8000).check(Schema.isPattern(/\S/)),
+};
+export const DocumentReplacements = Schema.Array(Schema.Struct(replacement)).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(60),
+);
+const proposal = Schema.Struct({
+  id,
+  templateId: id,
+  revision,
+  changes: Schema.Array(Schema.Struct({ ...replacement, label, original: text(8000) })),
+});
+export type DocumentProposal = typeof proposal.Type;
+const review = Schema.Struct({
+  kind,
+  shared: Schema.Boolean,
+  proposal: Schema.NullOr(proposal),
+});
+export type DocumentReview = typeof review.Type;
 export const DocumentRequest = Schema.Union([
+  Schema.Struct({ action: Schema.Literal("shareDraft"), ...chatTarget, kind, document: snapshot }),
+  Schema.Struct({ action: Schema.Literal("withdrawDraft"), ...chatTarget, kind }),
+  Schema.Struct({
+    action: Schema.Literal("reviewProposal"),
+    ...chatTarget,
+    kind,
+    id,
+    accept: Schema.Boolean,
+  }),
   Schema.Struct({
     action: Schema.Literal("chatContext"),
-    applicationId: id,
-    threadId: text(256).check(Schema.isPattern(/\S/)),
+    ...chatTarget,
     mode: Schema.Literals(["read", "off", "next", "cancel"]),
   }),
   Schema.Struct({ action: Schema.Literal("library"), kind, applicationId: Schema.NullOr(id) }),
@@ -273,7 +307,6 @@ export const DocumentRequest = Schema.Union([
   Schema.Struct({ action: Schema.Literal("save"), ...target, document: snapshot }),
   Schema.Struct({ action: Schema.Literal("preview"), templateId: id, fields: Fields }),
   Schema.Struct({ action: Schema.Literal("pdf"), ...target, revision }),
-  Schema.Struct({ action: Schema.Literal("tailor"), ...target, fields: Fields }),
   Schema.Struct({ action: Schema.Literal("open"), ...target, templateId: id }),
 ]);
 export type DocumentRequest = typeof DocumentRequest.Type;
@@ -283,6 +316,7 @@ export const DocumentResult = Schema.Union([
     mode: Schema.Literals(["off", "next", "sent", "initial"]),
     current: contextSources,
     receipt: Schema.NullOr(ContextReceipt),
+    reviews: Schema.optionalKey(Schema.Array(review)),
   }),
   importSession,
   templateDetails,
@@ -323,7 +357,6 @@ export const DocumentResult = Schema.Union([
       "buildChanged",
       "agent",
       "storage",
-      "contextLimit",
       "inUse",
       "signature",
     ]),

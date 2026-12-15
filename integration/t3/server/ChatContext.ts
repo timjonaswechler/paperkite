@@ -20,8 +20,11 @@ type Target = Pick<Request, "applicationId" | "threadId">;
 type State = { mode: "off" | "next" | "sent"; receipt: string | null; generation: number };
 const encodeFacts = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const encodeReceipt = Schema.encodeEffect(Schema.fromJsonString(ContextReceipt));
-const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(ContextReceipt));
-const policy = Effect.fn("ChatContext.policy")(function* ({ applicationId, threadId }: Target) {
+export const decodeReceipt = Schema.decodeUnknownEffect(Schema.fromJsonString(ContextReceipt));
+export const contextPolicy = Effect.fn("ChatContext.policy")(function* ({
+  applicationId,
+  threadId,
+}: Target) {
   const sql = yield* SqlClient.SqlClient;
   const [row] =
     yield* sql<State>`SELECT mode,receipt,generation FROM paperkite_chat_context WHERE applicationId=${applicationId} AND threadId=${threadId}`;
@@ -76,8 +79,8 @@ export const manageContext = Effect.fn("ChatContext.manage")(function* (request:
         else
           yield* sql`INSERT INTO paperkite_chat_context VALUES(${applicationId},${threadId},${mode},NULL,1) ON CONFLICT(applicationId,threadId) DO UPDATE SET mode=excluded.mode,generation=generation+1`;
       }
-      const state = yield* policy(request);
-      const receipt = state?.receipt ? yield* decode(state.receipt) : null;
+      const state = yield* contextPolicy(request);
+      const receipt = state?.receipt ? yield* decodeReceipt(state.receipt) : null;
       const { current } = yield* sources(applicationId);
       return { type: "chatContext", mode: state?.mode ?? "initial", receipt, current } as const;
     }),
@@ -91,7 +94,7 @@ export const prepareContext = Effect.fn("ChatContext.prepare")(function* (
   const sql = yield* SqlClient.SqlClient;
   return yield* sql.withTransaction(
     Effect.gen(function* () {
-      const state = yield* policy(target);
+      const state = yield* contextPolicy(target);
       if (state ? state.mode !== "next" : !first) return null;
       const { record, current, facts, savedCV, savedCover } = yield* sources(target.applicationId);
       const text = chatPrompt(
@@ -108,7 +111,7 @@ export const prepareContext = Effect.fn("ChatContext.prepare")(function* (
 });
 type Delivery = NonNullable<Effect.Success<ReturnType<typeof prepareContext>>>;
 export const stillEnabled = Effect.fn("ChatContext.stillEnabled")(function* (delivery: Delivery) {
-  const state = yield* policy(delivery.target);
+  const state = yield* contextPolicy(delivery.target);
   return state
     ? state.mode === "next" && state.generation === delivery.generation
     : delivery.generation === 0;

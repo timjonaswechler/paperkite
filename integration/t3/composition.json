@@ -1838,7 +1838,7 @@
       "target": "apps/server/src/provider/agentContextBudget.json",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "558da7a33fc4e95fbf2b281086e2e256d9ec0cb9c4e0e793e091f2b2c07f4216",
-      "reason": "Record the independently measured final single-server MCP advertised-tool JSON size (41665 bytes) from the full native AgentContextBudget test. Exact equality and unchanged 5625/7019-byte prompt budgets remain; no text cuts, tolerance or tool restoration."
+      "reason": "Record the independently measured final single-server MCP advertised-tool JSON size (41589 bytes) with application document tools from the full native AgentContextBudget test. Exact equality and unchanged 5625/7019-byte prompt budgets remain; no text cuts, tolerance or tool restoration."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/orchestration-v2/OpenCode2OrchestratorV2.integration.test.ts",
@@ -9531,7 +9531,7 @@
       "target": "apps/server/src/mcp/McpHttpServer.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "ff19b3370597beeb025ab268725fd75848990261d15686bb8c0f8f00ce4db09d",
-      "reason": "Admit explicit credential-free public operators without OAuth or user sessions, retain registry-bound thread credentials, origin refusal and managed runtime ceilings. Explicit Native authentication87 successor: Share the one original MCP protocol engine, Origin/notification/response handling, atomic setting snapshot and mode/Managed ceilings between an unchanged public Product authentication default and an explicitly constructed genuine Native credential/sender/session policy. Product still ignores Native authenticator, refuses supplied bad credentials and linked callers and has no Native identity dependency; preserve protocol registrations and all unrelated service bodies. C08: Remove unused Native authenticator injection/response strategy and stale forge lookup; preserve the one public MCP engine, strict supplied-credential/Origin refusal, notification normalization and Managed mode limits."
+      "reason": "Admit explicit credential-free public operators without OAuth or user sessions, retain registry-bound thread credentials, origin refusal and managed runtime ceilings. Explicit Native authentication87 successor: Share the one original MCP protocol engine, Origin/notification/response handling, atomic setting snapshot and mode/Managed ceilings between an unchanged public Product authentication default and an explicitly constructed genuine Native credential/sender/session policy. Product still ignores Native authenticator, refuses supplied bad credentials and linked callers and has no Native identity dependency; preserve protocol registrations and all unrelated service bodies. C08: Remove unused Native authenticator injection/response strategy and stale forge lookup; preserve the one public MCP engine, strict supplied-credential/Origin refusal, notification normalization and Managed mode limits. Register Paperkite application document tools scoped to live application chats."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/mcp/McpHttpServer.test.ts",

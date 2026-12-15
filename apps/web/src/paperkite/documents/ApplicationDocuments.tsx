@@ -1,9 +1,9 @@
 import { CoverDraft, type LetterProps } from "./CoverDraft";
 import { useDiscardGuard } from "./useDiscardGuard";
 import type { DocumentKind, Library, Snapshot, Template } from "@paperkite/contracts/documents";
-import { canTailor } from "@paperkite/core/Documents";
+import { useChatEditor, DocumentChanges } from "./ChatDocumentReview";
 import { useGT } from "gt-react";
-import { FileText, RefreshCw, Bot, UserRound } from "lucide-react";
+import { FileText, RefreshCw, UserRound } from "lucide-react";
 import { useEffect, useImperativeHandle, type Ref, useState } from "react";
 import {
   AlertDialog,
@@ -125,7 +125,6 @@ function Editor({
   const template = templates.find((t) => t.id === draft?.templateId);
   const dirty = draft !== stored;
   const [letterEdit, setLetterEdit] = useState<string | null>(null);
-  const [fromLetter, setFromLetter] = useState(false);
   const changed =
     letterEdit !== null || (dirty && draft !== (stored ?? initial.initialDraft ?? null));
   useImperativeHandle(dirtyRef, () => changed, [changed]);
@@ -133,7 +132,8 @@ function Editor({
   const signature = draft?.fields.find((f) => f.key === "signature");
   const missingSignature = !!signature && !signature.signature;
   const title = target.kind === "cv" ? gt("CV") : gt("Cover letter");
-  const change = (next: Snapshot) => {
+  const change = (next: Snapshot, previous: Snapshot | null = null) => {
+    setBeforeAgent(previous);
     setSuggestion(null);
     setPdf(null);
     setDraft(next);
@@ -146,7 +146,6 @@ function Editor({
   const applyTemplate = (next: Snapshot, latestSignature?: string) => {
     if (next.fields.some((f) => f.key === "signature")) setCurrentSignature(latestSignature);
     setPending(null);
-    setBeforeAgent(null);
     change(next);
   };
   const open = async (templateId: string, reset = false) => {
@@ -194,29 +193,24 @@ function Editor({
     const saved = { ...draft, revision: draft.revision + 1 };
     setStored(saved);
     change(saved);
-    setBeforeAgent(null);
   };
   const generate = async () => {
     if (!stored || dirty) return;
     const result = await run({ action: "pdf", ...target, revision: stored.revision });
     if (result.type === "pdf") setPdf(result.data);
   };
-  const tailor = async () => {
-    setFromLetter(false);
-    if (!draft) return;
-    const result = await run({
-      action: "tailor",
-      ...target,
-      fields: draft.fields.filter(canTailor),
-    });
-    if (result.type === "fields")
-      setSuggestion({
-        ...draft,
-        fields: draft.fields.map(
-          (field) => result.fields.find((next) => next.key === field.key) ?? field,
-        ),
-      });
-  };
+  useChatEditor(
+    draft && !busy && !suggestion && !pending && !editingProfile
+      ? {
+          ...target,
+          draft,
+          dirty,
+          apply: (next) => {
+            change(next, draft);
+          },
+        }
+      : null,
+  );
   const edits =
     suggestion?.fields.flatMap((field, index) =>
       field.entries.flatMap((text, i) => {
@@ -327,7 +321,7 @@ function Editor({
           onEdit={setLetterEdit}
           onApply={(key, text) => {
             if (!draft) return;
-            setFromLetter(true);
+
             setSuggestion({
               ...draft,
               fields: draft.fields.map((f) => (f.key === key ? { ...f, entries: [text] } : f)),
@@ -344,26 +338,13 @@ function Editor({
         >
           <DialogPopup>
             <DialogHeader>
-              <DialogTitle>
-                {fromLetter ? gt("Apply to template") : gt("Tailor with Codex")}
-              </DialogTitle>
+              <DialogTitle>{gt("Apply to template")}</DialogTitle>
             </DialogHeader>
             <DialogPanel>
               {edits.length === 0 ? (
                 <p>{gt("No changes suggested.")}</p>
               ) : (
-                <div className="space-y-5">
-                  {edits.map((edit) => (
-                    <section
-                      key={edit.key}
-                      className="space-y-2 text-sm whitespace-pre-wrap wrap-anywhere"
-                    >
-                      <h3 className="font-medium">{edit.label}</h3>
-                      <del className="block text-muted-foreground">{edit.original}</del>
-                      <ins className="block no-underline">{edit.text}</ins>
-                    </section>
-                  ))}
-                </div>
+                <DocumentChanges edits={edits} />
               )}
             </DialogPanel>
             <DialogFooter>
@@ -373,8 +354,7 @@ function Editor({
               {edits.length > 0 && (
                 <Button
                   onClick={() => {
-                    setBeforeAgent(draft);
-                    change(suggestion);
+                    change(suggestion, draft);
                   }}
                 >
                   {gt("Apply suggestion")}
@@ -426,7 +406,6 @@ function Editor({
                     variant="ghost"
                     onClick={() => {
                       change(stored);
-                      setBeforeAgent(null);
                     }}
                   >
                     {gt("Discard")}
@@ -456,7 +435,6 @@ function Editor({
                       size="sm"
                       variant="outline"
                       onClick={() => {
-                        setBeforeAgent(null);
                         change({
                           ...draft,
                           fields: draft.fields.map((f) =>
@@ -494,31 +472,15 @@ function Editor({
                 )}
               </p>
             </div>
-            {draft.fields.some(canTailor) && (
-              <div className="space-y-2">
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" onClick={() => void tailor()}>
-                    <Bot />
-                    {gt("Tailor with Codex")}
-                  </Button>
-                  {beforeAgent && (
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        change(beforeAgent);
-                        setBeforeAgent(null);
-                      }}
-                    >
-                      {gt("Undo suggestion")}
-                    </Button>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {gt(
-                    "Codex receives the job posting, company, position, draft text, saved CV and professional background, including hidden entries and notes. Usage may incur charges. Review the suggestion before saving.",
-                  )}
-                </p>
-              </div>
+            {beforeAgent && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  change(beforeAgent);
+                }}
+              >
+                {gt("Undo suggestion")}
+              </Button>
             )}
           </fieldset>
           <div className="min-w-0 @min-[54rem]/application:sticky @min-[54rem]/application:top-4">

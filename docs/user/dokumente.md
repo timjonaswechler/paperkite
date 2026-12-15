@@ -18,7 +18,7 @@ Prüfe die Angaben in beiden Schritten. Erst mit **Bewerbung anlegen** wird die 
 
 ## Prompts nachlesen
 
-Unter **Einstellungen → Bewerbung → Prompts** findest du die Anweisungen für Anschreiben, Stellenanalyse, Vorlagenimport, Dokumentanpassung, Bewerbungskontext im Chat und Chat-Titel. Suche nach einer Aufgabe und klappe sie auf. Das Schloss kennzeichnet die festen Vorgaben von Paperkite. **Übermittelte Daten** erklärt, welche Angaben der jeweilige Auftrag enthält.
+Unter **Einstellungen → Bewerbung → Prompts** findest du die Anweisungen für Anschreiben, Stellenanalyse, Vorlagenimport, Bewerbungskontext im Chat und Chat-Titel. Suche nach einer Aufgabe und klappe sie auf. Das Schloss kennzeichnet die festen Vorgaben von Paperkite. **Übermittelte Daten** erklärt, welche Angaben der jeweilige Auftrag enthält.
 
 Mit **Einblenden** siehst du unter **Prompt im Original** den genauen Wortlaut. Für die Inhalte deiner Bewerbung stehen dort Platzhalter. Du kannst Varianten vergleichen, ohne Einstellungen zu ändern oder eine KI-Anfrage auszulösen.
 
@@ -54,7 +54,7 @@ Im zweiten Schritt von **Neue Bewerbung** siehst du die beiden vorausgewählten 
 
 ## Vorlage und Profil anlegen
 
-Unter **Modell für die Dokumentanalyse** wählst du ein gemeinsames Modell für Lebenslauf und Anschreiben. Voreingestellt ist **Codex (Standard)**. Die Einstellung gilt für die Felderkennung beim Import. Die Auswahl hat keinen Einfluss auf **Mit Codex anpassen** oder den Bewerbungschat. Wenn du die Dokumentanalyse ausschaltest, ordnest du die Felder selbst zu.
+Unter **Modell für die Dokumentanalyse** wählst du ein gemeinsames Modell für Lebenslauf und Anschreiben. Voreingestellt ist **Codex (Standard)**. Die Einstellung gilt für die Felderkennung beim Import. Die Auswahl hat keinen Einfluss auf den Bewerbungschat. Wenn du die Dokumentanalyse ausschaltest, ordnest du die Felder selbst zu.
 
 1. Ziehe unter **Dokumentvorlagen** eine einzelne Datei auf die Zeile **Lebenslauf** oder **Anschreiben**. Über die Schaltfläche in derselben Zeile kannst du die Datei auch auswählen. Unterstützt werden Word (`.docx`), LibreOffice Writer (`.odt`) und LaTeX-Projekte (`.zip`) bis 5 MiB sowie einzelne LaTeX-Dateien (`.tex`, UTF-8) bis 300 kB. Prüfe die Vorschau und gib der Vorlage einen Namen.
 2. Erst wenn du die Felderkennung startest, sendet Paperkite den ausgelesenen Text an das angezeigte Modell und ersetzt die bisherigen Feldvorschläge. Dabei können Kosten entstehen. Wenn du das vermeiden möchtest, nutze **Alle Textstellen anzeigen** und das Plus neben einer Textstelle. Paperkite erkennt auch einfache Platzhalter wie `{{Firma}}` lokal.
@@ -134,7 +134,9 @@ Beim ersten Senden erhält das Modell die Angaben zur Bewerbung einschließlich 
 
 Nach der Übergabe zeigt **Gesendet** den zuletzt übermittelten Stand. Unter **Gespeichert** siehst du die verfügbaren Fassungen. Speichere Änderungen zuerst und wähle **Mit nächster Nachricht aktualisieren**, um sie beim nächsten Senden zu übernehmen. Du kannst die Vormerkung bis dahin abbrechen. Auch das Wiedereinschalten merkt den gespeicherten Stand für die nächste Nachricht vor.
 
-**Mit Codex anpassen** ist eine eigene Aktion. Sie erhält die Stellenangaben, den bearbeiteten Entwurf und den gespeicherten beruflichen Hintergrund einschließlich Lebenslauf. Die ausdrücklich gestartete Feldanalyse erhält den ausgelesenen Vorlagentext, einschließlich darin enthaltener Adressen. Achte deshalb auch bei Freitexten darauf, was du teilen möchtest.
+Bei eingeschaltetem Bewerbungskontext kann der Agent über die Chatwerkzeuge die bereits übermittelten Stellenangaben und die sichtbaren, bearbeitbaren Texte der übermittelten Dokumentfassungen erneut abrufen. Ist eine gespeicherte Fassung inzwischen geändert, musst du den Kontext erst aktualisieren. Externe MCP-Clients, Subagenten und geplante Aufgaben haben keinen Zugriff auf diese Werkzeuge.
+
+Die ausdrücklich gestartete Feldanalyse erhält den ausgelesenen Vorlagentext, einschließlich darin enthaltener Adressen. Achte deshalb auch bei Freitexten darauf, was du teilen möchtest.
 
 Allgemeine Chats erhalten diese Angaben nicht automatisch. Das Speichern allein startet keine KI-Anfrage. Kann Paperkite den Hintergrund nicht laden oder überschreitet der Auftrag die Eingabegrenze, erscheint eine Fehlermeldung. Die Notizen werden nicht in die Vorlage oder das PDF eingefügt.
 
@@ -177,7 +179,14 @@ Wähle die Vorlage im passenden Reiter. Paperkite setzt die Profildaten und die 
 
 Bei einem Vorlagenwechsel übernimmt Paperkite die Texte und ausgeblendeten Stationen aus Feldern mit derselben Datenquelle oder demselben Freitextnamen. Fehlt für Inhalte ein passendes Feld, zeigt Paperkite die betroffenen Felder vor dem Wechsel an. Mit **Abbrechen** behältst du den Entwurf vollständig. **Vorlage wechseln** entfernt diese Inhalte aus dem Entwurf. Die gespeicherte Fassung ändert sich erst mit **Änderungen speichern**.
 
-**Mit Codex anpassen** verwendet zusätzlich die sichtbaren Texte des aktuellen Entwurfs, die bearbeitet werden dürfen. Prüfe den Vorschlag. Erst wenn du ihn annimmst, ändert sich dein Entwurf. Das Profil bleibt unverändert.
+### Änderungen im Chat vorschlagen lassen
+
+1. Öffne den Lebenslauf oder das Anschreiben. Für ungespeicherte Änderungen öffne **Bewerbungskontext** und wähle **Entwurf für diesen Chat freigeben**. Das teilt eine Momentaufnahme der sichtbaren, bearbeitbaren Textfelder. Weitere Eingaben bleiben privat. Über **Freigabe beenden** kannst du den Zugriff auf diese Momentaufnahme beenden.
+2. Bitte den Agenten etwa „Formuliere den ersten Absatz meines Anschreibens kürzer und schlage die Änderung im Dokument vor.“ Dafür braucht der Agent Zugriff auf die Paperkite-Chatwerkzeuge.
+3. Öffne **Bewerbungskontext → Vorschlag prüfen** und vergleiche die Texte. Wähle **Vorschlag verwerfen** oder übernimm den Vorschlag in den geöffneten Entwurf. Hat sich der betroffene Text inzwischen geändert, fordere einen neuen Vorschlag an.
+4. Prüfe die Änderung im Dokument. Erst **Änderungen speichern** aktualisiert diese Bewerbung. Das zentrale Profil und die Vorlage bleiben unverändert.
+
+Paperkite hält die Freigabe und den zugehörigen Vorschlag höchstens 30 Minuten im Arbeitsspeicher. Eine Entscheidung, ein Kontextwechsel oder ein Serverneustart beendet die Freigabe. Bereits an das Modell übermittelte Inhalte können im Verlauf bleiben.
 
 Wähle vor dem Wechsel der Bewerbung oder des Reiters **Änderungen speichern**. Die gespeicherte Fassung bleibt auch nach Änderungen unter **Mein Profil** eigenständig. Mit **Aus Profil und Bewerbung neu befüllen** ersetzt du den Entwurf durch aktuelle Angaben und die Ausgangstexte der Vorlage.
 

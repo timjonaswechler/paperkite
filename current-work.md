@@ -64,7 +64,7 @@ Der erste freigegebene Bewerbungsablauf umfasst eine Bewerbung pro Stelle, die A
 
 - Die Produktdatenbank führt Bewerbungen unabhängig von Projekten und Threads. Eine Revision verhindert das Überschreiben neuerer Änderungen aus einem zweiten Fenster. Dies ist keine Dokumenthistorie.
 - Beim Öffnen des Assistenten wird ein technischer Arbeitsordner als Projekt registriert. Die Bewerbung bleibt die Hauptansicht. Der erste Chat kann als lokaler Entwurf beginnen. Weitere Chats werden als eigenständige Threads im selben Projekt angelegt. Das Schließen eines Tabs lässt gespeicherte Verläufe, Entwürfe und laufende Aufgaben bestehen.
-- Die Kontextübergabe gilt je Chat. Nach der ersten Übergabe erfordert eine Aktualisierung eine ausdrückliche Auswahl. Die Regeln zu gespeicherten Feldern, Notizen und „Mit Codex anpassen“ stehen unter [Dokumente](docs/user/dokumente.md). Die Auswahl des Kontexts beschränkt keine Betriebssystemrechte oder anderen Agentenwerkzeuge.
+- Die Kontextübergabe gilt je Chat. Nach der ersten Übergabe erfordert eine Aktualisierung eine ausdrückliche Auswahl. Die Regeln zu gespeicherten Feldern, Notizen, freigegebenen Entwürfen und Änderungsvorschlägen im Chat stehen unter [Dokumente](docs/user/dokumente.md). Die Auswahl des Kontexts beschränkt keine Betriebssystemrechte oder anderen Agentenwerkzeuge.
 - Dokumentversionen, eine Ereigniszeitleiste und eigene Bewerbungswerkzeuge sind noch offen. Es wurden keine vorhandenen Projekte oder Unterhaltungen in Bewerbungen überführt.
 
 ## Aktueller Stand und unmittelbarer Arbeitsauftrag

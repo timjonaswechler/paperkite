@@ -83,9 +83,6 @@ export function useDocumentActions() {
                   "Check the file and field assignments. Use a self-contained DOCX, ODT or UTF-8 TEX file without macros or embedded objects.",
                 ),
           signature: gt("A valid signature is required. Add it and try again."),
-          contextLimit: gt(
-            "The full application and profile exceed the input limit. Shorten the text and try again.",
-          ),
           inUse: gt("This version is still in use by an application, a draft or another version."),
           conflict: gt("This document or profile changed in another window. Reload before saving."),
           download: gt(

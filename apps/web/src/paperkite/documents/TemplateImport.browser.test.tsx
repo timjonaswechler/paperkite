@@ -194,7 +194,7 @@ it("resumes a project, saves field edits and retries the check without any model
   expect(actions.filter((a) => a === "checkImport")).toHaveLength(2);
   expect(actions).not.toContain("approveImport");
   expect(actions).not.toContain("analyze");
-  expect(actions).not.toContain("tailor");
+  expect(actions).not.toContain("shareDraft");
 });
 
 // Serve the PDF worker as a raw blob to avoid Vite's inline worker source map.

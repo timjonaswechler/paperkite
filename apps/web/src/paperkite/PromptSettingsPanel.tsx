@@ -2,7 +2,6 @@ import {
   jobPostingPrompt,
   previewChatPrompt,
   previewImportPrompt,
-  previewTailorPrompt,
 } from "@paperkite/core/ApplicationPrompts";
 import { previewCoverLetterPrompt } from "@paperkite/core/CoverPrompt";
 import { Link } from "@tanstack/react-router";
@@ -58,16 +57,10 @@ function Original({ children }: { children: ReactNode }) {
   );
 }
 
-function DocumentPrompt({
-  importing,
-  selectedModel = false,
-}: {
-  importing: boolean;
-  selectedModel?: boolean;
-}) {
+function DocumentPrompt({ selectedModel }: { selectedModel: boolean }) {
   const gt = useGT();
   const [kind, setKind] = useState<"cv" | "cover">("cv");
-  const [extra, setExtra] = useState(importing ? selectedModel : true);
+  const [extra, setExtra] = useState(selectedModel);
   const variants = [
     { value: "cv", label: gt("CV") },
     { value: "cover", label: gt("Cover letter") },
@@ -75,11 +68,11 @@ function DocumentPrompt({
   const options = [
     {
       value: "default",
-      label: importing ? gt("Codex (default)") : gt("Without professional background"),
+      label: gt("Codex (default)"),
     },
     {
       value: "extra",
-      label: importing ? gt("Selected model") : gt("With professional background"),
+      label: gt("Selected model"),
     },
   ] as const;
   return (
@@ -122,10 +115,7 @@ function DocumentPrompt({
           </SelectPopup>
         </Select>
       </div>
-      <PromptText
-        label={gt("Original prompt")}
-        text={importing ? previewImportPrompt(kind, extra) : previewTailorPrompt(kind, extra)}
-      />
+      <PromptText label={gt("Original prompt")} text={previewImportPrompt(kind, extra)} />
     </>
   );
 }
@@ -215,7 +205,7 @@ function AnalysisRows({
         {cover ? (
           <PromptText label={gt("Original prompt")} text={previewCoverLetterPrompt(instructions)} />
         ) : (
-          <DocumentPrompt importing selectedModel={value.selection !== null} />
+          <DocumentPrompt selectedModel={value.selection !== null} />
         )}
       </Original>
     </>
@@ -236,7 +226,6 @@ const originals = {
   "prompt-import": documentKinds
     .flatMap((kind) => [previewImportPrompt(kind, false), previewImportPrompt(kind, true)])
     .join(" "),
-  "prompt-tailor": documentKinds.map((kind) => previewTailorPrompt(kind, true)).join(" "),
 };
 function searchableText(id: Task["id"], { cover, titles, instructions }: PromptSources) {
   switch (id) {
@@ -268,8 +257,6 @@ function PromptRows({ task, sources }: { task: Task; sources: PromptSources }) {
       <Original>
         {task.id === "prompt-title" ? (
           <TitlePromptContent source={titles} custom={!!instructions} instructions={instructions} />
-        ) : task.id === "prompt-tailor" ? (
-          <DocumentPrompt importing={false} />
         ) : (
           <PromptText label={gt("Original prompt")} text={originals[task.id]} />
         )}

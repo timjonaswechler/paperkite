@@ -78,6 +78,8 @@ import {
 import * as ToolSearchHandlers from "./toolkits/toolSearch/handlers.ts";
 import { ToolSearchToolkit } from "./toolkits/toolSearch/tools.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
+import * as DocumentChatTools from "../paperkite/integration/DocumentChatTools.ts";
+import * as DocumentReviews from "../paperkite/integration/DocumentReviews.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
@@ -1338,6 +1340,9 @@ export const layerTools = Layer.mergeAll(
   layerPreviewControlsRegistration,
   layerHtmlToolkit,
   layerMessageToolkit,
+  toolkitRegistration(DocumentChatTools.toolkit, DocumentChatTools.layer).pipe(
+    Layer.provide(DocumentReviews.layer),
+  ),
 );
 
 const layerToolExposure = Layer.effect(

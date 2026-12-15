@@ -25,7 +25,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
-import { manageContext } from "./ChatContext.ts";
+import * as Reviews from "./DocumentReviews.ts";
 import * as DocumentAnalysis from "./DocumentAnalysis.ts";
 import { installPackages } from "./TexPackages.ts";
 import {
@@ -85,6 +85,7 @@ type Renderer = (
 const make = (renderer: Renderer) =>
   Effect.gen(function* () {
     const store = yield* makeStore;
+    const reviews = yield* Reviews.DocumentReviews;
     const sql = yield* SqlClient.SqlClient;
     const env = yield* HostProcess.Environment;
     const path = yield* Path.Path;
@@ -121,7 +122,7 @@ const make = (renderer: Renderer) =>
       return row ?? (yield* invalid);
     });
     const process = Effect.fn("Documents.process")(function* (request: DocumentRequest) {
-      if (request.action === "chatContext") return yield* manageContext(request);
+      if ("threadId" in request) return yield* reviews.handle(request);
       if (request.action === "library") {
         const { applicationId, kind } = request;
         const library = yield* store.library(applicationId, kind);
@@ -441,33 +442,18 @@ const make = (renderer: Renderer) =>
           pdf,
         } as const;
       }
-      if (request.action === "analyze" || request.action === "tailor") {
+      if (request.action === "analyze") {
         if (profile?.profile !== "native") return yield* Effect.fail("agent" as const);
-        if (request.action === "analyze") {
-          const settings = yield* store.analysisSettings();
-          if (!settings.enabled || settings.revision !== request.settingsRevision)
-            return yield* Effect.fail("conflict" as const);
-          const mappings = yield* DocumentAnalysis.analyzeDocument(
-            request,
-            settings.selection,
-          ).pipe(
-            Effect.scoped,
-            Effect.timeout("90 seconds"),
-            Effect.mapError(() => "agent" as const),
-          );
-          return { type: "analysis", mappings } as const;
-        }
-        const fields = yield* DocumentAnalysis.tailorDocument(
-          request,
-          yield* application(request.applicationId),
-        ).pipe(
+
+        const settings = yield* store.analysisSettings();
+        if (!settings.enabled || settings.revision !== request.settingsRevision)
+          return yield* Effect.fail("conflict" as const);
+        const mappings = yield* DocumentAnalysis.analyzeDocument(request, settings.selection).pipe(
           Effect.scoped,
           Effect.timeout("90 seconds"),
-          Effect.mapError((error) =>
-            error === "contextLimit" || error === "storage" ? error : ("agent" as const),
-          ),
+          Effect.mapError(() => "agent" as const),
         );
-        return { type: "fields", fields } as const;
+        return { type: "analysis", mappings } as const;
       }
       if (request.action === "profile") {
         yield* checkSignature(request.profile.fields);
@@ -526,7 +512,7 @@ const make = (renderer: Renderer) =>
         const limit =
           request.action === "installTex"
             ? downloadGate
-            : request.action === "analyze" || request.action === "tailor"
+            : request.action === "analyze"
               ? agentGate
               : gate;
         return process(request).pipe(
@@ -545,6 +531,7 @@ const make = (renderer: Renderer) =>
   });
 export const layerWithRenderer = (renderer: Renderer) =>
   Layer.effect(Documents, make(renderer)).pipe(
+    Layer.provide(Reviews.layer),
     Layer.provide(
       Layer.succeed(DocumentAnalysis.DocumentModel, {
         generate: () => Effect.fail("agent" as const),
@@ -552,5 +539,6 @@ export const layerWithRenderer = (renderer: Renderer) =>
     ),
   );
 export const layer = Layer.effect(Documents, make(renderDocument)).pipe(
+  Layer.provide(Reviews.layer),
   Layer.provide(DocumentAnalysis.layer),
 );
