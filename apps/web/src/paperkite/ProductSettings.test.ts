@@ -34,6 +34,36 @@ it("keeps the application pages together and resolves search results and old pro
   expect(movedSettingsPath("/settings/profile", "profile-cv")).toBeNull();
 });
 
+it("keeps assistant search results and old bookmarks on their owning settings pages", () => {
+  for (const [query, id, to] of [
+    ["Send shortcut", "send-shortcut", "/settings/threads"],
+    ["Open side chats", "side-thread-open-target", "/settings/threads"],
+    ["Fallback model", "fallback-model", "/settings/threads"],
+    ["Snooze options", "snooze-options", "/settings/threads"],
+    ["Response streaming", "response-streaming", "/settings/threads"],
+    ["Add project starts in", "add-project-starts-in", "/settings/projects"],
+    ["MCP", "connections-environment", "/settings/maintenance"],
+  ] as const) {
+    expect(searchSettings(query).find((item) => item.id === id)?.to).toBe(to);
+    expect(movedSettingsPath(to, id)).toBeNull();
+  }
+  for (const hash of ["", "send-shortcut", "side-threads"]) {
+    expect(movedSettingsPath("/settings/chat", hash)).toBe("/settings/threads");
+  }
+  for (const hash of ["new-projects", "add-project-starts-in"]) {
+    expect(movedSettingsPath("/settings/threads", hash)).toBe("/settings/projects");
+  }
+  for (const enabled of [false, true]) {
+    const groups = settingsNavGroups(enabled);
+    expect(groups.every((group) => group.paths.length > 0)).toBe(true);
+    const paths = groups.flatMap((group) => group.paths);
+    expect(paths.filter((path) => path === "/settings/threads")).toHaveLength(1);
+    expect(paths).not.toContain("/settings/chat");
+    expect(paths).not.toContain("/settings/connections");
+    expect(paths.includes("/settings/secrets")).toBe(enabled);
+  }
+});
+
 it("omits Git routes and composer shortcuts even when every native capability is available", () => {
   const items = filterAvailableSettingsSearchItems({
     hasCloudPublicConfig: true,
