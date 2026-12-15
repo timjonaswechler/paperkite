@@ -98,7 +98,7 @@ it("omits Git routes and composer shortcuts even when every native capability is
   expect(ids.has("issue-trackers")).toBe(false);
   expect(items.some((item) => item.to === "/settings/source-control")).toBe(false);
   expect(items.find((item) => item.id === "connections-environment")?.to).toBe(
-    "/settings/connections",
+    "/settings/maintenance",
   );
   expect(items.some((item) => item.to === "/settings/access")).toBe(false);
   expect(items.some((item) => String(item.to) === "/settings/worktrees")).toBe(false);

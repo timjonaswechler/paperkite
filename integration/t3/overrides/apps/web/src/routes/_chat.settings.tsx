@@ -147,6 +147,12 @@ export const Route = createFileRoute("/_chat/settings")({
   beforeLoad: async ({ location }) => {
     if (location.pathname === "/settings")
       throw redirect({ to: "/settings/general", replace: true });
+    if (location.pathname === "/settings/connections")
+      throw redirect({
+        to: "/settings/maintenance",
+        hash: "connections-environment",
+        replace: true,
+      });
     const moved = movedSettingsPath(location.pathname, location.hash);
     if (moved) throw redirect({ to: moved, search: true, hash: true, replace: true });
   },

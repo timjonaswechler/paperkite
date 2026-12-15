@@ -100,7 +100,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/chat": msg("Chat"),
   "/settings/keybindings": msg("Keybindings"),
   "/settings/providers": msg("Providers"),
-  "/settings/threads": msg("Threads"),
+  "/settings/threads": msg("Assistant"),
   "/settings/browser": msg("Browser"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/source-control": msg("Unavailable"),
@@ -135,7 +135,6 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     paths: [
       "/settings/general",
       "/settings/appearance",
-      "/settings/chat",
       "/settings/keybindings",
       "/settings/voice",
     ],
@@ -156,7 +155,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
   {
     heading: msg("Connections"),
-    paths: ["/settings/connections", "/settings/secrets"],
+    paths: ["/settings/secrets"],
   },
   {
     heading: msg("More"),
@@ -164,10 +163,9 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
   },
 ];
-const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.map((group) => ({
-  ...group,
-  paths: group.paths.filter((path) => path !== "/settings/secrets"),
-}));
+const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.filter(
+  (group) => !group.paths.includes("/settings/secrets"),
+);
 /** Sidebar groups; Secrets shows only when some environment's server enables secret providers. */
 export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
   return hasSecretProvidersEnvironment
@@ -520,7 +518,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "tool-call-visibility",
     title: msg("Tool calls in chat"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [
       msg(
         "hide tool calls commands edits searches work log activity quiet chat zen final answers only",
@@ -530,7 +528,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "screen-reader-announcements",
     title: msg("Screen reader announcements"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [
       msg(
         "accessibility a11y screen reader nvda jaws voiceover orca narrator speech announce read aloud messages activity steps",
@@ -540,7 +538,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "screen-reader-window-title",
     title: msg("Screen reader window title"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [
       msg(
         "accessibility a11y screen reader nvda jaws voiceover orca narrator window title tab title alt tab taskbar thread status order working approval",
@@ -755,31 +753,31 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "skills-in-slash-menu",
     title: msg("Show skills in slash menu"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [msg("command menu dollar $ slash /")],
   },
   {
     id: "composer-rich-text",
     title: msg("Rich text composer"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [msg("composer rich text tiptap bold italic markdown styled wysiwyg")],
   },
   {
     id: "send-shortcut",
     title: msg("Send shortcut"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [msg("enter return command ctrl multiline prompt new line composer")],
   },
   {
     id: "follow-up-behavior",
     title: msg("Follow-up behavior"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [msg("queue steer running turn send default behavior composer")],
   },
   {
     id: "side-thread-open-target",
-    title: msg("Open subagents and side chats in"),
-    to: "/settings/chat",
+    title: msg("Open side chats in"),
+    to: "/settings/threads",
     searchTerms: [
       msg(
         "subagent side chat linked thread click right panel side panel main view command ctrl middle click",
@@ -826,15 +824,16 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "new-threads",
-    title: msg("New threads"),
+    title: msg("New conversations"),
     to: "/settings/threads",
+    targetId: "project-defaults",
     scope: "project-defaults",
-    searchTerms: [msg("default workspace mode draft local worktree")],
+    searchTerms: [msg("Chat"), msg("Threads"), msg("Assistant")],
   },
   {
     id: "add-project-starts-in",
     title: msg("Add project starts in"),
-    to: "/settings/threads",
+    to: "/settings/projects",
     scope: "environment-defaults",
     searchTerms: [msg("base directory folder browser path home")],
   },
@@ -1168,9 +1167,13 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "connections-environment",
-    title: msg("This machine"),
-    to: "/settings/connections",
-    searchTerms: [msg("server backend local device")],
+    title: msg("External apps"),
+    to: "/settings/maintenance",
+    searchTerms: [
+      msg("Use Paperkite in another app (MCP)"),
+      msg("This device"),
+      msg("Connections"),
+    ],
   },
   {
     id: "linked-environments",
@@ -1272,6 +1275,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/archived": "project-defaults",
 };
 const RENAMED_SETTINGS_PATHS: Readonly<Record<string, SettingsPath>> = {
+  "/settings/chat": "/settings/threads",
   "/settings/integrations": "/settings/browser",
   "/settings/diffs": "/settings/appearance",
   "/settings/storage": "/settings/maintenance",
@@ -1280,6 +1284,7 @@ const RENAMED_SETTINGS_PATHS: Readonly<Record<string, SettingsPath>> = {
 const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/general",
   "/settings/profile",
+  "/settings/threads",
   "/settings/appearance",
   "/settings/source-control",
   "/settings/connections",
@@ -1287,6 +1292,7 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
 ]);
 // Section anchors that moved but are not search results themselves.
 const MOVED_SECTION_ANCHORS: Readonly<Record<string, SettingsPath>> = {
+  "new-projects": "/settings/projects",
   "text-generation": "/settings/threads",
   about: "/settings/about",
 };
@@ -1367,7 +1373,7 @@ export function filterAvailableSettingsSearchItems(
   const items: ReadonlyArray<SettingsSearchItem> = SETTINGS_SEARCH_ITEMS;
   return items.filter(
     (item) =>
-      (item.to !== "/settings/connections" || item.id === "connections-environment") &&
+      item.to !== "/settings/connections" &&
       item.to !== "/settings/access" &&
       item.id !== "guest-links" &&
       ![

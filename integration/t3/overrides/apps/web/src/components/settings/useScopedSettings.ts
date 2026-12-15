@@ -2,6 +2,7 @@ import {
   AuthSettingsWriteScope,
   DEFAULT_SERVER_SETTINGS,
   requiredScopesForServerSettingsPatch,
+  type ClientSettingsPatch,
   type ProjectScopedServerSettingKey,
   type ServerSettings,
   type UnifiedSettings,
@@ -95,6 +96,12 @@ function useRunScopedPlan() {
         });
       });
   };
+}
+export function useUpdateBrowserPreferences() {
+  const { scope } = useSettingsScope();
+  const run = useRunScopedPlan();
+  return (patch: ClientSettingsPatch) =>
+    run((settings) => planScopedSettingsPatch(scope, settings, patch, { deviceOnly: true }));
 }
 export function useUpdateScopedSettings() {
   const { scope, deviceOnly } = useSettingsScope();

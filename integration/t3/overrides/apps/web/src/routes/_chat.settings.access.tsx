@@ -2,6 +2,6 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_chat/settings/access")({
   beforeLoad: () => {
-    throw redirect({ to: "/settings/connections", replace: true });
+    throw redirect({ to: "/settings/maintenance", hash: "connections-environment", replace: true });
   },
 });
