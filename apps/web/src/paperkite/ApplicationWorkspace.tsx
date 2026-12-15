@@ -151,7 +151,8 @@ export function ApplicationWorkspace({
         !thread.lineage.sideChat &&
         !thread.lineage.parentThreadId,
     )
-    .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    // A native panel layout belongs to one route. Sending in another tab must not change its host.
+    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const statuses = {
     draft: gt("Open", { $context: "application stage" }),
     saved: gt("Saved", { $context: "application stage" }),
@@ -176,11 +177,14 @@ export function ApplicationWorkspace({
     return () => controller.abort();
   }, [request]);
 
+  function rememberApplication(id: string) {
+    setSelection(id);
+    setLocalStorageItem(selectionKey, id, Schema.String);
+  }
   function select(id: string) {
     setArea("overview");
     panelRequest.current = null;
-    setSelection(id);
-    setLocalStorageItem(selectionKey, id, Schema.String);
+    rememberApplication(id);
     setError("");
     if (target) void navigate({ to: "/" });
   }
@@ -276,11 +280,16 @@ export function ApplicationWorkspace({
     try {
       panelRequest.current = panel;
 
-      if (conversations[0]) {
+      const ref = projectRef(ProjectId.make(applicationProject(row.id)));
+      const draft = useComposerDraftStore.getState().getDraftThreadByProjectRef(ref);
+      if (draft && !draft.promotedTo && draft.projectId === ref.projectId) {
+        await navigate({ to: "/draft/$draftId", params: { draftId: draft.draftId } });
+      } else if (conversations[0]) {
         await navigate({ to: "/threads/$threadId", params: { threadId: conversations[0].id } });
       } else {
-        const ref = await ensureWorkspace(row);
-        if (!ref || !(await openDraft(ref))) setError(gt("Could not open the assistant."));
+        const workspace = await ensureWorkspace(row);
+        if (!workspace || !(await openDraft(workspace)))
+          setError(gt("Could not open the assistant."));
       }
     } catch {
       setError(gt("Could not open the assistant."));
@@ -719,9 +728,17 @@ export function ApplicationWorkspace({
       {confirmation}
       {!creating && editingGuard.confirmation}
       {createDialog}
-      {mounted && target ? (
+      {mounted && target && active ? (
         <ApplicationPanel
           value={{
+            projectId: applicationProject(active.id),
+            guardNavigation: (action) =>
+              guard(!!dirtyRef.current, () => {
+                // A direct link need not match the last sidebar selection. Keep the
+                // current application when deleting its last chat returns to the index.
+                rememberApplication(active.id);
+                action();
+              }),
             overview,
             takeRequest: () => {
               const request = panelRequest.current;

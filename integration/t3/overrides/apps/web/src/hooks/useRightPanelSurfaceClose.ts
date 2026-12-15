@@ -1,3 +1,4 @@
+import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
 import { type ThreadRef } from "@t3tools/contracts/single-server";
 import {
   AuthOrchestrationOperateScope,
@@ -44,11 +45,14 @@ export function useRightPanelSurfaceClose(input: { readonly threadRef: ThreadRef
         threadRef: ref,
       });
     }
+    const target =
+      surface.kind === "thread" ? readThreadShell(makeThreadRef(surface.threadId)) : null;
     if (
       surface.kind === "thread" &&
       // Only a side chat the shell still lists is thrown away with its tab; a subagent belongs to
       // its parent's work, and an unlisted side chat is already deleted.
-      readThreadShell(makeThreadRef(surface.threadId))?.lineage.sideChat === true &&
+      target?.lineage.sideChat === true &&
+      !isApplicationProject(target.projectId) &&
       readServerScope(AuthOrchestrationOperateScope)
     ) {
       // The server keeps a side chat with a run or message. Reopen skips one it deleted.

@@ -7,7 +7,7 @@ import type { DraftId } from "../../composerDraftStore";
 import type { EnvMode } from "../../paperkite/WorkspacePresentation";
 
 import { T, useGT } from "gt-react";
-import { useState, type ComponentProps } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
@@ -34,6 +34,7 @@ interface ThreadDetailsPanelProps extends Pick<
   ComponentProps<typeof ThreadDetailsCard>,
   "anchor" | "handle"
 > {
+  applicationChats?: ReactNode;
   forceNewWorktree?: boolean;
   threadId: ThreadId;
   projectId: ProjectId;
@@ -110,6 +111,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         return (
           <>
             <div className="group/details-items">
+              {props.applicationChats}
               {show.environment || show.openIn ? (
                 <ThreadDetailsSection
                   headingId="thread-details-workspace-heading"

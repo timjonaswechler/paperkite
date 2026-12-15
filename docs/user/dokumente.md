@@ -74,9 +74,13 @@ Ordne die Adresse des Unternehmens **Empfängeranschrift** zu und bearbeite sie 
 
 Die Unterschrift ist eine sichtbare Grafik. Gespeicherte Bewerbungen und Prüf-PDFs behalten ihre eigene Kopie, auch wenn du die Unterschrift im Profil entfernst. Beim Vorlagenvergleich bleibt die bisherige Beispielgrafik erhalten. Fügst du erstmals ein Unterschriftsfeld hinzu, kannst du dafür eine Beispielunterschrift auswählen.
 
-## Thread-Details und Nebenchats
+## Chats und Agenten einer Bewerbung
 
-Über das Symbol mit den drei Linien oben rechts in der Bewerbung öffnest du die Thread-Details. Mit dem Plus im Seitenbereich startest du einen Nebenchat. Dieser kann den bisherigen Gesprächsverlauf übernehmen. Neue Nachrichten im Nebenchat bleiben dort.
+Öffne über die drei Linien oben rechts die **Thread-Details** und wähle **Chats und Agenten**. Die Übersicht erreichst du auch über das Plus im rechten Seitenbereich. Sie zeigt die Chats dieser Bewerbung und die zugehörigen Agenten. Wähle einen Eintrag, um ihn als Tab zu öffnen. Über **Ältere Chats anzeigen** kannst du weitere Unterhaltungen laden.
+
+Mit **Neuer Chat** startest du ein eigenes Gespräch. Jeder Chat hat seinen eigenen Verlauf und seine eigene Einstellung für den Bewerbungskontext. Antworten bleiben im jeweiligen Chat. Bereits vorhandene Nebenchats behalten ihren bisherigen Verlauf.
+
+Wenn du einen Tab schließt, bleibt dein Entwurf erhalten und laufende Aufgaben arbeiten weiter. Zum Löschen eines Chats wählst du in der Übersicht den Papierkorb und bestätigst die Rückfrage. Bei laufenden Chats und Chats mit zugehörigen Agenten oder Nebenchats ist diese Aktion ausgeblendet.
 
 ## Was erhält die KI?
 

@@ -54,6 +54,19 @@ describe("rightPanelStore", () => {
       selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)?.kind,
     ).toBe("files");
   });
+  it("restores one application chat overview per host", async () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "application-chats");
+    store.open(refA, "assistant");
+    store.open(refA, "application-chats");
+    await reloadRightPanelStore();
+    const panels = useRightPanelStore.getState().byThreadKey;
+    expect(selectThreadRightPanelState(panels, refA).surfaces.map((surface) => surface.id)).toEqual(
+      ["application-chats", "assistant"],
+    );
+    expect(selectActiveRightPanelSurface(panels, refA)?.kind).toBe("application-chats");
+    expect(selectThreadRightPanelState(panels, refB).surfaces).toEqual([]);
+  });
   it("opens a hosted side chat's panel actions in its parent's panel until unhosted", () => {
     const store = useRightPanelStore.getState();
     const unhost = hostRightPanel(refB, refA);

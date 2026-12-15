@@ -1,3 +1,4 @@
+import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { Project } from "@t3tools/client-runtime/single-server/state/models";
 import type { ThreadPreviewState } from "../../previewStateStore";
@@ -170,10 +171,15 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       focusTerminal(activeThreadRef, surface.activeTerminalId);
     }
     if (surface.kind === "thread") {
-      const kind = sideThreadKindOf(readThreadShell(makeThreadRef(surface.threadId)));
+      const shell = readThreadShell(makeThreadRef(surface.threadId));
+      const kind = sideThreadKindOf(shell);
       // A thread with no composer, or one not known yet, takes focus as any other tab does.
       requestWorkspaceFocus(
-        kind !== null && sideThreadComposer(kind) === "composer"
+        (
+          kind !== null
+            ? sideThreadComposer(kind) === "composer"
+            : shell !== null && isApplicationProject(shell.projectId)
+        )
           ? {
               area: "panel",
               selector: `[data-side-chat-pane="${CSS.escape(surface.threadId)}"] [data-workspace-area="composer"] [contenteditable="true"]`,

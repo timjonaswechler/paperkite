@@ -84,7 +84,7 @@
     {
       "source": "integration/t3/overrides/apps/web/test/fakeServer.ts",
       "target": "apps/web/test/fakeServer.ts",
-      "reason": "Test-only typed product descriptor/fetch/RpcSessionFactory fixture, with genuine generated protocol client for unanswered calls, actual product DTOs, captured stream ownership, explicit disconnection/interruption and asynchronous cleanup; Native SDK fakeEnvironment remains unchanged."
+      "reason": "Test-only typed product descriptor/fetch/RpcSessionFactory fixture, with genuine generated protocol client for unanswered calls, actual product DTOs, captured stream ownership, explicit disconnection/interruption and asynchronous cleanup; Native SDK fakeEnvironment remains unchanged. Simulate independent application chat creation, running turns and deletion through native shell events."
     },
     {
       "source": "integration/t3/overrides/apps/web/test/singleServerOrchestrationFixtures.ts",
@@ -2909,7 +2909,7 @@
       "target": "apps/web/src/components/ChatView.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "44cf606c45dffb24d9d16dcf441c44a3092300dc44ebb64c2b9d5f836751577e",
-      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees. Retry the selected-model fanout through the actual visible Submit message control, preserving the initial keyboard send, both explicit duplicate-send confirmations, exact root-folder/model/message ordering, distinct threads and restored draft. This avoids an extra editor-focus action before retry while retaining the composer's real disabled/busy/authorization guards."
+      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees. Retry the selected-model fanout through the actual visible Submit message control, preserving the initial keyboard send, both explicit duplicate-send confirmations, exact root-folder/model/message ordering, distinct threads and restored draft. This avoids an extra editor-focus action before retry while retaining the composer's real disabled/busy/authorization guards. Verify application chat isolation, agent discovery, draft retention and explicit deletion."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/settingsScopeNavigation.test.ts",
@@ -5331,7 +5331,7 @@
       "target": "apps/web/src/hooks/useRightPanelSurfaceClose.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "fa99a933c6beafcd18dd62e0c46c47b9932a2e1e8566bb2e0fc4e11250cdd059",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior. Keep application drafts and legacy conversations when closing a tab."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/hooks/useShownThreadRouteTarget.ts",
@@ -6255,7 +6255,7 @@
       "target": "apps/web/src/components/chat/useSideChat.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "ccba76292ea0c720fda47631bf416837b5de0eea84643d349ca55064165b70dd",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior. Start independent threads for applications and retain native forks elsewhere."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/chat/useThreadFind.ts",
@@ -6367,7 +6367,7 @@
       "target": "apps/web/src/components/chat/SideThreadPane.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "851f1877ab441a7e5b4785a29f0ff3fac70b756cf4607505f1e01d6582501d5e",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior. Check the application before displaying restored tabs and keep its document workspace in place."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/chat/SkillInlineText.tsx",
@@ -8593,7 +8593,7 @@
       "target": "apps/web/src/rightPanelStore.test.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "963df755f21c9bc544e4ca6875ecdc094ce997ff16891d52fe22f9c47d9451f0",
-      "reason": "Verify saved PR tabs are dropped and a surviving ordinary file tab takes focus."
+      "reason": "Verify saved PR tabs are dropped and a surviving ordinary file tab takes focus. Verify the application chat overview survives reload and stays scoped to its host."
     },
     {
       "source": "integration/t3/overrides/packages/client-runtime/src/operations/index.ts",
@@ -8824,7 +8824,7 @@
       "target": "apps/web/src/rightPanelStore.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "90789d2e595db6e3a779cf703b6dabb92b6ba3c9117ff994e729254af6924459",
-      "reason": "Prevent opening or restoring removed issue panels without altering ordinary document/file panels."
+      "reason": "Prevent opening or restoring removed issue panels without altering ordinary document/file panels. Persist the application chat overview separately from retired agent tabs."
     },
     {
       "source": "integration/t3/overrides/packages/client-runtime/package.json",
@@ -9125,7 +9125,7 @@
       "target": "apps/web/src/hooks/useThreadActions.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "e0cd0123747ad6220ecc3393085b2ad200e92d3f9dff2562df18c95759496b0b",
-      "reason": "Remove worktree deletion and VCS refresh side effects from ordinary thread deletion."
+      "reason": "Remove worktree deletion and VCS refresh side effects from ordinary thread deletion. Limit fallback navigation after deletion to independent chats in the same application."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/routes/__root.tsx",
@@ -9300,7 +9300,7 @@
       "target": "apps/web/src/components/ChatView.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "daddcee4e93c47386fd0b00fd1845216d24d79fec104d393ac2d089340049439",
-      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions."
+      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Host independent application chats and the project-wide chat and agent list in the native right panel."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/CommandPalette.tsx",
@@ -9328,7 +9328,7 @@
       "target": "apps/web/src/components/RightPanelTabs.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "e91cbeef51f77526d04708975574c1b066eb2f22edfb8aea0870f5455323cc77",
-      "reason": "Remove PR entry points and direct PR runtime imports from components/RightPanelTabs.tsx while preserving its remaining native behavior."
+      "reason": "Remove PR entry points and direct PR runtime imports from components/RightPanelTabs.tsx while preserving its remaining native behavior. Expose new chats and the agent overview in the application launcher and plus menu."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/ThreadChipHoverCard.tsx",
@@ -9377,7 +9377,7 @@
       "target": "apps/web/src/components/chat/ThreadDetailsPanel.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "1d01adde3822ef48138fe47af290860bbe0481b2fa515314c2fef7cef283296e",
-      "reason": "Remove PR/Git controls and environment/worktree pickers from thread details while retaining ordinary project scripts, editors, relationships and usage."
+      "reason": "Remove PR/Git controls and environment/worktree pickers from thread details while retaining ordinary project scripts, editors, relationships and usage. Include a compact application chat list and a shortcut to its agents."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/chat/UserMessageContextChips.tsx",

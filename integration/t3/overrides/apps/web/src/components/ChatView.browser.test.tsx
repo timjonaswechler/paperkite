@@ -1,3 +1,4 @@
+import { readLocalApi } from "~/localApi";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { projectRef, threadRef } from "@t3tools/client-runtime/single-server/references";
 import type { CDPSession } from "vite-plus/test/browser-playwright";
@@ -57,6 +58,7 @@ import {
   emitThreadEvent,
   hasPendingAssetUrl,
   installFakeServer,
+  projectionOf,
   shellOf,
   type FakeThread,
   type RpcHandler,
@@ -1473,4 +1475,277 @@ it("keeps the first application send in its tab through draft promotion", async 
   await expect.element(context).not.toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
   expect(document.querySelector('[data-sidebar-row="application-send"]')).toBeNull();
+});
+
+function applicationFixture(id: string, company: string) {
+  const projectId = ProjectId.make("application-" + id);
+  const thread = { ...threadWithHistory(company, 1), projectId };
+  return {
+    project: { id: projectId, title: company },
+    thread,
+    application: {
+      id,
+      company,
+      position: "Design",
+      revision: 1,
+      posting: "Test",
+      status: "draft" as const,
+      deadline: "",
+      notes: "",
+      contact: "",
+      workspaceRoot: "/workspace/" + id,
+    },
+  };
+}
+
+it("creates an independent application chat and keeps its draft across tab close, reopen and confirmed deletion", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8111", "Designers");
+  const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8112", "Writers");
+  await using server = installFakeServer([a.thread, b.thread], {
+    acceptCommands: true,
+    extraProjects: [a.project, b.project],
+    applications: [a.application, b.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  useRightPanelStore.getState().open(threadRef(a.thread.id), "assistant");
+  const path = "/threads/" + a.thread.id;
+  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await router.load();
+  // AppRoot owns the router for the application.
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  const add = screen.getByRole("button", { name: "Add panel surface" });
+  await expect.element(add).toBeVisible();
+  await add.click();
+  await page.getByRole("menuitem", { name: /New chat/ }).click();
+  const pane = page.getByTestId("side-thread-pane");
+  await expect.element(pane.getByRole("button", { name: "Application context" })).toBeVisible();
+  const create = dispatchedCommands().find((c) => c.type === "thread.create");
+  expect(create).toMatchObject({ projectId: a.project.id, title: "New thread" });
+  expect(
+    dispatchedCommands().some((c) => c.type === "thread.fork" || c.type === "message.dispatch"),
+  ).toBe(false);
+  const editor = pane.getByTestId("composer-editor");
+  await editor.click();
+  await insertText("Local draft");
+  await expect.element(editor).toHaveTextContent("Local draft");
+  await page.getByRole("button", { name: "Close New chat", exact: true }).click();
+  await expect.element(pane).not.toBeInTheDocument();
+  expect(dispatchedCommands().some((c) => c.type === "thread.delete")).toBe(false);
+  await add.click();
+  await page.getByRole("menuitem", { name: /Chats and agents/ }).click();
+  const chats = page.getByRole("region", { name: "Chats", exact: true });
+  await expect.element(chats).toBeVisible();
+  await expect.element(chats.getByText(b.thread.title, { exact: true })).not.toBeInTheDocument();
+  await chats.getByRole("button", { name: /^New chat Draft/ }).click();
+  await expect.element(editor).toHaveTextContent("Local draft");
+  await page.getByRole("button", { name: "Chats and agents", exact: true }).click();
+  const remove = chats.getByRole("button", { name: 'Delete chat "New chat"' });
+  using confirmation = vi
+    .spyOn(readLocalApi()!.dialogs, "confirm")
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true);
+  await remove.click();
+  expect(confirmation).toHaveBeenCalledOnce();
+  expect(server.threads.some((t) => t.id === create?.threadId)).toBe(true);
+  await remove.click();
+  await expect.element(remove).not.toBeInTheDocument();
+  await vi.waitFor(() =>
+    expect(server.threads.map((t) => t.id)).toEqual([a.thread.id, b.thread.id]),
+  );
+  expect(router.state.location.pathname).toBe(path);
+});
+
+it("finds the agent again from application details and keeps chats separate when switching applications", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8121", "Nordsee");
+  const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8122", "Ostsee");
+  const second = { ...threadWithHistory("Second", 1), projectId: a.project.id };
+  const agent = {
+    ...threadWithHistory("Inspector", 1),
+    projectId: a.project.id,
+    providerSubagentOf: second.id,
+    olderSettled: true as const,
+  };
+  const other = { ...threadWithHistory("Private", 1), projectId: b.project.id };
+  await using _server = installFakeServer([a.thread, b.thread, second, agent, other], {
+    acceptCommands: true,
+    extraProjects: [a.project, b.project],
+    applications: [a.application, b.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] }));
+  await router.load();
+  // AppRoot owns the router for application switching.
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  const details = screen.getByRole("button", { name: "Toggle thread details panel" });
+  await expect.element(details).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Thread details" });
+  const agents = page.getByRole("region", { name: "Agents", exact: true });
+  const pane = page.getByTestId("side-thread-pane");
+  await details.click();
+  await dialog.getByRole("button", { name: "Chats and agents", exact: true }).click();
+  await expect.element(agents.getByRole("button", { name: /Inspector/ })).toBeVisible();
+  await agents.getByRole("button", { name: /Inspector/ }).click();
+  await expect.element(pane.getByText("Runs on its own")).toBeVisible();
+  await page.getByRole("button", { name: /Close .*Inspector/ }).click();
+  await expect.element(agents.getByRole("button", { name: /Inspector/ })).toBeVisible();
+  await agents.getByRole("button", { name: /Inspector/ }).click();
+  await expect.element(pane.getByText("Runs on its own")).toBeVisible();
+  await act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: b.thread.id } }));
+  await expect.element(pane).not.toBeInTheDocument();
+  await details.click();
+  await expect.element(dialog.getByText(other.title, { exact: true })).toBeVisible();
+  await expect.element(dialog.getByText(a.thread.title, { exact: true })).not.toBeInTheDocument();
+  await expect.element(dialog.getByText(agent.title, { exact: true })).not.toBeInTheDocument();
+  expect(
+    dispatchedCommands().filter(
+      (c) =>
+        c.type === "thread.delete" || c.type === "message.dispatch" || c.type === "thread.fork",
+    ),
+  ).toEqual([]);
+});
+
+it("leaves a running application chat active when its tab closes and reopens", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8131", "Harbor");
+  const history = threadWithHistory("Research", 1);
+  const running = {
+    ...history,
+    projectId: a.project.id,
+    runs: history.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null })),
+  };
+  await using _server = installFakeServer([a.thread, running], {
+    acceptCommands: true,
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const host = threadRef(a.thread.id);
+  useRightPanelStore.getState().open(host, "application-chats");
+  useRightPanelStore.getState().openThread(host, running.id);
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] }));
+  await router.load();
+  // AppRoot owns the router for the application.
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  const pane = page.getByTestId("side-thread-pane");
+  await expect.element(pane).toBeVisible();
+  await screen.getByRole("button", { name: "Close Thread Research", exact: true }).click();
+  await expect.element(pane).not.toBeInTheDocument();
+  const chats = page.getByRole("region", { name: "Chats", exact: true });
+  await expect.element(chats.getByRole("button", { name: /Research.*Running/ })).toBeVisible();
+  await expect
+    .element(chats.getByRole("button", { name: 'Delete chat "Thread Research"' }))
+    .not.toBeInTheDocument();
+  await chats.getByRole("button", { name: /Research.*Running/ }).click();
+  await expect.element(pane).toBeVisible();
+  expect(
+    dispatchedCommands().filter(
+      (c) =>
+        c.type === "thread.delete" ||
+        c.type === "run.interrupt" ||
+        c.type === "thread.stop" ||
+        c.type === "provider-session.detach" ||
+        c.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+});
+
+it("keeps the application selected when deleting its original chat and then its last chat", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8141", "Coast");
+  const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8142", "Ocean");
+  const second = { ...threadWithHistory("SecondCoast", 1), projectId: a.project.id };
+  await using server = installFakeServer([b.thread, a.thread, second], {
+    acceptCommands: true,
+    extraProjects: [b.project, a.project],
+    applications: [b.application, a.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  // Deleting an existing conversation checks for provider sessions to detach.
+  using _projection = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, ({ threadId }) => {
+    const thread = server.threads.find((entry) => entry.id === threadId);
+    if (!thread) throw new Error("Missing test thread");
+    return Effect.succeed(projectionOf(thread));
+  });
+  useRightPanelStore.getState().open(threadRef(a.thread.id), "application-chats");
+  useRightPanelStore.getState().open(threadRef(second.id), "application-chats");
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] }));
+  await router.load();
+  // AppRoot owns the router for both deletions.
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  const firstDelete = screen.getByRole("button", { name: 'Delete chat "Thread Coast"' });
+  await expect.element(firstDelete).toBeVisible();
+  using confirmation = vi.spyOn(readLocalApi()!.dialogs, "confirm").mockResolvedValue(true);
+  await firstDelete.click();
+  expect(confirmation).toHaveBeenCalledOnce();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands().map((c) => c.type)).toContain("thread.delete"),
+  );
+  expect(server.threads.map((t) => t.id)).toEqual([b.thread.id, second.id]);
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/threads/" + second.id), {
+    timeout: 4000,
+  });
+  await screen.getByRole("button", { name: 'Delete chat "Thread SecondCoast"' }).click();
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  await expect
+    .element(page.getByRole("main").getByText("Coast", { exact: true }).first())
+    .toBeVisible();
+  expect(server.threads.map((t) => t.id)).toEqual([b.thread.id]);
+});
+
+it("keeps an unsent first application draft separate when starting a chat from details", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8151", "Pier");
+  await using _server = installFakeServer([], {
+    acceptCommands: true,
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make("application-local-draft");
+  const drafts = useComposerDraftStore.getState();
+  drafts.setProjectDraftThreadId(projectRef(a.project.id), draftId, { threadId: a.thread.id });
+  drafts.setPrompt(draftId, "Only in the original draft");
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/draft/" + draftId] }));
+  await router.load();
+  // AppRoot owns the router for the draft.
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  const details = screen.getByRole("button", { name: "Toggle thread details panel" });
+  const dialog = page.getByRole("dialog", { name: "Thread details" });
+  await details.click();
+  await dialog.getByRole("button", { name: "New chat", exact: true }).click();
+  const pane = page.getByTestId("side-thread-pane");
+  await expect.element(pane.getByTestId("composer-editor")).toHaveTextContent("");
+  expect(dispatchedCommands().filter((c) => c.type === "thread.create")).toHaveLength(1);
+  expect(
+    dispatchedCommands().some((c) => c.type === "thread.fork" || c.type === "message.dispatch"),
+  ).toBe(false);
+  await details.click();
+  await dialog.getByRole("button", { name: "Draft", exact: true }).click();
+  await expect.element(pane).not.toBeInTheDocument();
+  await expect
+    .element(page.getByTestId("composer-editor"))
+    .toHaveTextContent("Only in the original draft");
+  expect(router.state.location.pathname).toBe("/draft/" + draftId);
 });

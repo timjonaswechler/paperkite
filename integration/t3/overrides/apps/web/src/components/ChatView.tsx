@@ -1,4 +1,6 @@
+import { EMPTY_APPLICATION_CHAT_TITLE } from "~/paperkite/applicationChatTitle";
 import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
+import { ApplicationChats } from "~/paperkite/ApplicationChats";
 import { ChatContextBanner } from "~/paperkite/ChatContextBanner";
 import { useContext } from "react";
 import { ApplicationPanel, ApplicationHeaderRef } from "~/paperkite/ApplicationPanel";
@@ -2354,13 +2356,21 @@ export default function ChatView(props: ChatViewProps) {
     !isSubagentThread &&
     serverConfig?.environment.capabilities.sideChats === true;
   const sideChat = useSideChat({
-    threadRef: sideChatsOffered && isServerThread ? activeThreadRef : null,
+    threadRef: sideChatsOffered && (isServerThread || workspace !== null) ? activeThreadRef : null,
+    application:
+      workspace && activeThread && applicationChat
+        ? {
+            projectId: activeThread.projectId,
+            modelSelection: activeThread.modelSelection,
+          }
+        : undefined,
     readSettings: () => ({
       runtimeMode,
       modelSelection: composerRef.current?.getSendContext().selectedModelSelection,
     }),
     onError: (message) => {
-      if (activeThread) setThreadError(activeThread.id, message);
+      if (workspace && !chatVisible) toastManager.add({ type: "error", title: message });
+      else if (activeThread) setThreadError(activeThread.id, message);
     },
   });
   // Main-thread surfaces show this reason; `/side` sent anyway gets it as a toast.
@@ -2373,10 +2383,32 @@ export default function ChatView(props: ChatViewProps) {
           ? gt("Side chats are not ready yet. Try again in a moment.")
           : serverConfig.environment.capabilities.sideChats !== true
             ? gt("Update this environment's Paperkite server to use side chats.")
-            : sideChatsOffered && !isServerThread
+            : sideChatsOffered && !isServerThread && !workspace
               ? gt("Side chats start after the first message.")
               : null;
-  const openSideChatStable = useStableCallback(() => void sideChat.open());
+  const openSideChatStable = useStableCallback(() => {
+    if (workspace && activeThreadRef) {
+      const store = useRightPanelStore.getState();
+      store.setThreadPanelOpen(activeThreadRef, "popover", false);
+      if (
+        !isServerThread &&
+        !rightPanelState.surfaces.some((surface) => surface.kind === "assistant") &&
+        !composerDraftHasUserContent(
+          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget),
+        )
+      ) {
+        store.open(activeThreadRef, "assistant");
+        return;
+      }
+    }
+    void sideChat.open();
+  });
+  const openAgentsStable = useStableCallback(() => {
+    if (!activeThreadRef) return;
+    const store = useRightPanelStore.getState();
+    store.setThreadPanelOpen(activeThreadRef, "popover", false);
+    store.open(activeThreadRef, "application-chats");
+  });
   const openSurfaceInMainView = useOpenSurfaceInMainView(activeThreadRef);
   const sendSideChatStable = useStableCallback(sideChat.open);
   const { onForkFromRunStable, onRevertTimelineTurnStable, onConfirmRevertStable } =
@@ -2722,8 +2754,22 @@ export default function ChatView(props: ChatViewProps) {
     addFiles: addDroppedFilesToComposer,
     addFolders: addDroppedFoldersToComposer,
   });
+  const applicationChats =
+    workspace && applicationChat
+      ? {
+          projectId: activeThread.projectId,
+          hostId: activeThread.id,
+          draft: !isServerThread,
+          onNewChat: sideChat.available ? openSideChatStable : undefined,
+        }
+      : null;
   const detailsPanel = embedded ? null : (
     <ThreadDetailsPanel
+      applicationChats={
+        applicationChats ? (
+          <ApplicationChats {...applicationChats} compact onShowAll={openAgentsStable} />
+        ) : null
+      }
       anchor={workspace ? applicationHeaderRef : threadPanelPopoverAnchorRef}
       handle={threadPanelPopoverHandle}
       forceNewWorktree={false}
@@ -3342,24 +3388,30 @@ export default function ChatView(props: ChatViewProps) {
               ? () => useRightPanelStore.getState().open(activeThreadRef, "diff")
               : undefined
           }
-          onAddSideChat={
-            workspace &&
-            (!sideChat.available ||
-              !rightPanelState.surfaces.some((surface) => surface.kind === "assistant"))
-              ? () => useRightPanelStore.getState().open(activeThreadRef, "assistant")
-              : sideChatsOffered
-                ? openSideChatStable
-                : undefined
+          onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
+          onAddAgents={applicationChats ? openAgentsStable : undefined}
+          applicationChatTitle={
+            workspace
+              ? isServerThread && activeThread.title !== EMPTY_APPLICATION_CHAT_TITLE
+                ? activeThread.title
+                : gt("New chat")
+              : undefined
           }
           browserAvailable={canOperatePreview && browserAvailable}
           diffAvailable={isServerThread && diffAvailable}
           filesAvailable={activeProject !== null}
-          sideChatAvailable={workspace ? canOperateThread : sideChat.available}
+          sideChatAvailable={sideChat.available}
           sideChatDisabledReason={workspace ? null : sideChatDisabledReason}
         >
-          {workspace && renderedRightPanelSurface?.kind === "assistant"
-            ? chatColumn
-            : rightPanelContent}
+          {applicationChats && renderedRightPanelSurface?.kind === "application-chats" ? (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <ApplicationChats {...applicationChats} />
+            </div>
+          ) : workspace && renderedRightPanelSurface?.kind === "assistant" ? (
+            chatColumn
+          ) : (
+            rightPanelContent
+          )}
         </ChatRightPanel>
       ) : null}
 

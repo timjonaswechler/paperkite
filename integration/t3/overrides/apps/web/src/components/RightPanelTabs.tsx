@@ -1,3 +1,6 @@
+import { ApplicationPanel } from "~/paperkite/ApplicationPanel";
+import { EMPTY_APPLICATION_CHAT_TITLE } from "~/paperkite/applicationChatTitle";
+import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
 import { type ThreadShell } from "@t3tools/client-runtime/single-server/state/models";
 import type { ContextMenuItem } from "@t3tools/contracts/single-server";
 import type { PreviewSessionSnapshot } from "@t3tools/contracts/single-server";
@@ -38,6 +41,7 @@ import {
   VolumeOffIcon,
 } from "lucide-react";
 import {
+  useContext,
   useEffect,
   useEffectEvent,
   useRef,
@@ -120,6 +124,8 @@ export interface RightPanelTabsProps {
   onAddFiles: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  onAddAgents?: (() => void) | undefined;
+  applicationChatTitle?: string | undefined;
   browserAvailable: boolean;
   diffAvailable: boolean;
   filesAvailable: boolean;
@@ -275,6 +281,7 @@ function RightPanelEmptyState(props: {
   onAddFiles: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  onAddAgents?: (() => void) | undefined;
   browserAvailable: boolean;
   diffAvailable: boolean;
   filesAvailable: boolean;
@@ -313,11 +320,25 @@ function RightPanelEmptyState(props: {
           },
         ]
       : []),
+    ...(props.onAddAgents
+      ? [
+          {
+            label: msg("Chats and agents"),
+            icon: Bot,
+            shortcut: "A",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddAgents,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
-            label: msg("Side chat"),
-            description: msg("Ask a side question while this thread keeps working."),
+            label: props.onAddAgents ? msg("New chat") : msg("Side chat"),
+            description: props.onAddAgents
+              ? msg("Start without the history of other chats.")
+              : msg("Ask a side question while this thread keeps working."),
             icon: MessagesSquare,
             shortcut: "S",
             available: props.sideChatAvailable && !props.sideChatDisabledReason,
@@ -495,6 +516,8 @@ function surfaceTitle(
       return surface.relativePath.slice(
         Math.max(surface.relativePath.lastIndexOf("/"), surface.relativePath.lastIndexOf("\\")) + 1,
       );
+    case "application-chats":
+      return resolve(msg("Chats and agents"));
     case "assistant":
       return resolve(msg("Side chat"));
     case "terminal":
@@ -576,6 +599,8 @@ function SurfaceIcon({
           className="size-3"
         />
       );
+    case "application-chats":
+      return <Bot className="size-3.5" />;
     case "assistant":
       return <MessagesSquare className="size-3 shrink-0" />;
     case "terminal":
@@ -604,11 +629,17 @@ function sideChatTabState(shell: ThreadShell | null) {
   return threadRuntimeIsActive(shell.runtime) ? "running" : null;
 }
 
+function usePanelThreadShell(threadId: ThreadId | null) {
+  const application = useContext(ApplicationPanel);
+  const shell = useQuietThreadShell(threadId === null ? null : makeThreadRef(threadId));
+  return !application || shell?.projectId === application.projectId ? shell : null;
+}
+
 // Static dots: a side chat or subagent tab can stay open for a whole run.
 function SideChatTabIcon(props: { threadId: ThreadId }) {
-  const shell = useQuietThreadShell(makeThreadRef(props.threadId));
+  const shell = usePanelThreadShell(props.threadId);
   const state = sideChatTabState(shell);
-  const Icon = shell !== null && shell.lineage.sideChat !== true ? Bot : MessagesSquare;
+  const Icon = shell?.lineage.relationshipToParent === "subagent" ? Bot : MessagesSquare;
   return (
     <>
       <Icon className="size-3 shrink-0" />
@@ -693,14 +724,15 @@ function RightPanelTab(
     id: surface.id,
     disabled: props.dragDisabled,
   });
-  const sideChatShell = useQuietThreadShell(
-    surface.kind === "thread" ? makeThreadRef(surface.threadId) : null,
-  );
+  const sideChatShell = usePanelThreadShell(surface.kind === "thread" ? surface.threadId : null);
   const title =
     sideChatShell === null
       ? props.title
-      : sideChatShell.lineage.sideChat === true
-        ? sideChatShell.title
+      : sideChatShell.lineage.relationshipToParent !== "subagent"
+        ? sideChatShell.title === EMPTY_APPLICATION_CHAT_TITLE &&
+          isApplicationProject(sideChatShell.projectId)
+          ? gt("New chat")
+          : sideChatShell.title
         : formatSubagentDisplayTitle(sideChatShell.title);
   const sideChatState = sideChatTabState(sideChatShell);
   const content = (
@@ -919,10 +951,22 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...(props.onAddAgents
+      ? [
+          {
+            label: msg("Chats and agents"),
+            icon: Bot,
+            shortcut: "A",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddAgents,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
-            label: msg("Side chat"),
+            label: props.onAddAgents ? msg("New chat") : msg("Side chat"),
             icon: MessagesSquare,
             shortcut: "S",
             available: props.sideChatAvailable === true && !props.sideChatDisabledReason,
@@ -949,7 +993,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
     const surfaceIndex = props.surfaces.findIndex((entry) => entry.id === surface.id);
     if (surfaceIndex < 0) return;
     const items: ContextMenuItem<TabContextMenuAction>[] = [];
-    if (surface.kind === "thread" && props.onOpenInMainView) {
+    if (!props.onAddAgents && surface.kind === "thread" && props.onOpenInMainView) {
       items.push({
         id: "open-in-main-view",
         label: gt("Open in main view"),
@@ -1191,7 +1235,11 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                     dragDisabled={!props.onMoveSurface}
                     active={surface.id === props.activeSurfaceId}
                     pending={props.pendingSurfaceIds.has(surface.id)}
-                    title={surfaceTitle(surface, props.previewSessions, messages)}
+                    title={
+                      surface.kind === "assistant" && props.applicationChatTitle
+                        ? props.applicationChatTitle
+                        : surfaceTitle(surface, props.previewSessions, messages)
+                    }
                     audio={tabAudioState(
                       previewTabId ? (props.desktopByTabId[previewTabId] ?? null) : null,
                     )}
@@ -1353,6 +1401,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             browserProfiles={browserProfiles}
             onAddDiff={props.onAddDiff}
             onAddFiles={props.onAddFiles}
+            onAddAgents={props.onAddAgents}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}
             diffAvailable={props.diffAvailable}

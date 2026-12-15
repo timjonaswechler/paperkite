@@ -14,7 +14,7 @@ import {
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/single-server";
 import { T, useGT } from "gt-react";
 import { Trash2Icon, XIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { ComposerHandleContext } from "../../composerHandleContext";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -39,6 +39,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import ChatView from "../ChatView";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
+import { ApplicationPanel } from "../../paperkite/ApplicationPanel";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { closeThreadFindIn } from "./threadFindStore";
 
@@ -55,6 +56,7 @@ export default function SideThreadPane(props: {
   readonly onClose: () => void;
 }) {
   const { parentRef, surface } = props;
+  const application = useContext(ApplicationPanel);
   const { threadId } = surface;
   const gt = useGT();
   const threadRef = makeThreadRef(threadId);
@@ -135,6 +137,15 @@ export default function SideThreadPane(props: {
       });
     }
   };
+  // A restored tab must belong to this application before it can expose a composer.
+  if (application && (!thread || thread.projectId !== application.projectId)) {
+    if (!thread && renderState !== "missing") return null;
+    return (
+      <p className="p-3 text-xs text-muted-foreground">
+        <T>This thread is no longer available.</T>
+      </p>
+    );
+  }
   const title =
     thread === null
       ? isSideChat
@@ -149,7 +160,7 @@ export default function SideThreadPane(props: {
       data-testid="side-thread-pane"
       className="flex h-full min-h-0 flex-col"
     >
-      {isSideChat ? (
+      {isSideChat && !application ? (
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
           <h2 className="min-w-0 flex-1 truncate text-xs font-medium">{title}</h2>
           <Button

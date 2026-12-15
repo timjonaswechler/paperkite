@@ -6,6 +6,8 @@ export type PanelRequest = "panel" | "details";
 export const ApplicationHeaderRef = createContext<Ref<HTMLDivElement>>(null);
 
 export const ApplicationPanel = createContext<{
+  projectId: string;
+  guardNavigation: (action: () => void) => void;
   overview: (details: ReactNode) => ReactNode;
   takeRequest: () => PanelRequest | null;
 } | null>(null);
