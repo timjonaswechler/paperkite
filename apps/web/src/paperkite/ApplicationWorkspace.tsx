@@ -625,93 +625,89 @@ export function ApplicationWorkspace({
       </div>
     );
   const overview = (details: ReactNode) => (
-    <main className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-      <div
-        className={
-          active && (!editing || creating)
-            ? "h-full"
-            : "mx-auto max-w-3xl space-y-6 px-5 pt-14 pb-5 lg:px-9"
-        }
-      >
-        {editing && !creating ? (
-          form
-        ) : active ? (
-          <ApplicationNavigation
-            applicationId={active.id}
-            key={active.id}
-            selected={area}
-            dirtyRef={dirtyRef}
-            setSelected={(next) => {
-              if (next !== area) guard(!!dirtyRef.current, () => setArea(next));
-            }}
-            controls={
-              mounted ? (
-                details
-              ) : (
-                <ApplicationPanelControls
-                  available={ready && !busy}
-                  open={(request) =>
-                    guard(!!dirtyRef.current, () => void openPanel(active, request))
-                  }
-                />
-              )
-            }
-            company={active.company}
-            position={active.position}
-            error={creating ? "" : error}
-          >
-            <section className="space-y-3 rounded-xl border bg-card p-5 text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold">{gt("Overview")}</h3>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={gt("Edit")}
-                  title={gt("Edit")}
-                  disabled={busy}
-                  onClick={() => {
-                    const { workspaceRoot: _, ...input } = active;
-                    setEditing(input);
-                  }}
-                >
-                  <PencilIcon />
-                </Button>
-              </div>
-              {[
-                [gt("Status"), statuses[active.status]],
-                [gt("Application deadline"), active.deadline],
-                [gt("Contact person"), active.contact],
-              ].map(([label, value]) => (
-                <div key={label} className="flex flex-wrap justify-between gap-2">
-                  <span className="text-muted-foreground">{label}</span>
-                  <span>{value || gt("Not set")}</span>
-                </div>
-              ))}
-            </section>
-            {[
-              [gt("Job posting"), active.posting],
-              [gt("Notes"), active.notes],
-            ].map(([label, value]) => (
-              <section key={label} className="space-y-2">
-                <h3 className="font-semibold">{label}</h3>
-                <p className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground wrap-anywhere">
-                  {value || gt("Not set")}
-                </p>
-              </section>
-            ))}
-          </ApplicationNavigation>
-        ) : (
-          <div className="space-y-3 py-20 text-center">
-            <h2 className="text-xl font-semibold">{gt("Applications")}</h2>
-            <p className="text-sm text-muted-foreground">
-              {gt("Create an application for each position you want to apply for.")}
-            </p>
-            <div className="pt-6 text-left">
-              <DocumentSetup />
+    <main className="min-h-0 min-w-0 flex-1">
+      {active && (!editing || creating) ? (
+        <ApplicationNavigation
+          applicationId={active.id}
+          key={active.id}
+          selected={area}
+          dirtyRef={dirtyRef}
+          setSelected={(next) => {
+            if (next !== area) guard(!!dirtyRef.current, () => setArea(next));
+          }}
+          controls={
+            mounted ? (
+              details
+            ) : (
+              <ApplicationPanelControls
+                available={ready && !busy}
+                open={(request) => guard(!!dirtyRef.current, () => void openPanel(active, request))}
+              />
+            )
+          }
+          company={active.company}
+          position={active.position}
+          error={creating ? "" : error}
+        >
+          <section className="space-y-3 rounded-xl border bg-card p-5 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold">{gt("Overview")}</h3>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={gt("Edit")}
+                title={gt("Edit")}
+                disabled={busy}
+                onClick={() => {
+                  const { workspaceRoot: _, ...input } = active;
+                  setEditing(input);
+                }}
+              >
+                <PencilIcon />
+              </Button>
             </div>
+            {[
+              [gt("Status"), statuses[active.status]],
+              [gt("Application deadline"), active.deadline],
+              [gt("Contact person"), active.contact],
+            ].map(([label, value]) => (
+              <div key={label} className="flex flex-wrap justify-between gap-2">
+                <span className="text-muted-foreground">{label}</span>
+                <span>{value || gt("Not set")}</span>
+              </div>
+            ))}
+          </section>
+          {[
+            [gt("Job posting"), active.posting],
+            [gt("Notes"), active.notes],
+          ].map(([label, value]) => (
+            <section key={label} className="space-y-2">
+              <h3 className="font-semibold">{label}</h3>
+              <p className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground wrap-anywhere">
+                {value || gt("Not set")}
+              </p>
+            </section>
+          ))}
+        </ApplicationNavigation>
+      ) : (
+        <div className="h-full overflow-y-auto scrollbar-gutter-both">
+          <div className="mx-auto max-w-3xl space-y-6 px-5 pt-14 pb-5 lg:px-9">
+            {editing && !creating ? (
+              form
+            ) : (
+              <div className="space-y-3 py-20 text-center">
+                <h2 className="text-xl font-semibold">{gt("Applications")}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {gt("Create an application for each position you want to apply for.")}
+                </p>
+                <div className="pt-6 text-left">
+                  <DocumentSetup />
+                </div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </main>
   );
   return (

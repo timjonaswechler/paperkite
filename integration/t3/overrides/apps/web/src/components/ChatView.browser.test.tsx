@@ -1400,6 +1400,12 @@ it("keeps the first application send in its tab through draft promotion", async 
   expect(document.querySelector('[data-testid="sidebar-draft-row"]')).toBeNull();
   await expect.element(page.getByRole("button", { name: "Application context" })).toBeVisible();
   const details = page.getByRole("button", { name: "Toggle thread details panel" });
+  const headerInset = (control: Element) => {
+    const column = control.closest("[data-chat-column]");
+    if (!column) throw new Error("Missing application column");
+    return column.getBoundingClientRect().right - control.getBoundingClientRect().right;
+  };
+  await vi.waitFor(() => expect(headerInset(details.element())).toBeCloseTo(12, 0));
   const dialog = page.getByRole("dialog", { name: "Thread details" });
   await details.click();
   await expect.element(dialog).toBeVisible();
@@ -1421,6 +1427,7 @@ it("keeps the first application send in its tab through draft promotion", async 
   await page.getByRole("button", { name: "Toggle right panel" }).click();
   await expect.element(context).not.toBeInTheDocument();
   const right = page.getByRole("button", { name: "Toggle right panel" });
+  await vi.waitFor(() => expect(headerInset(right.element())).toBeCloseTo(12, 0));
   const gap =
     right.element().getBoundingClientRect().left - details.element().getBoundingClientRect().right;
   expect(gap).toBeGreaterThanOrEqual(0);

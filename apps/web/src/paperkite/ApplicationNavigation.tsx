@@ -67,7 +67,7 @@ export function ApplicationNavigation({
   return (
     <div className="@container/application flex h-full min-w-0 flex-col">
       <div ref={headerRef} className="shrink-0">
-        <WorkspacePageHeader>
+        <WorkspacePageHeader className="pr-(--workspace-controls-right)">
           <WorkspaceBreadcrumb ariaLabel={gt("Application navigation")} className="flex-1">
             <WorkspaceBreadcrumbItem className="shrink gap-1.5">
               <ProjectMonogram text={identity.monogram} color={identity.color} />
