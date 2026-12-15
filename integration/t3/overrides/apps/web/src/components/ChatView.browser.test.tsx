@@ -1390,7 +1390,8 @@ it("keeps the first application send in its tab through draft promotion", async 
   drafts.setProjectDraftThreadId(projectRef(projectId), draftId, { threadId: thread.id });
   drafts.setPrompt(draftId, "application-send: question 0");
   useRightPanelStore.getState().open(threadRef(thread.id), "assistant");
-  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, () => server.launch(thread));
+  const launch = vi.fn(() => server.launch(thread));
+  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
   const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false });
@@ -1412,6 +1413,7 @@ it("keeps the first application send in its tab through draft promotion", async 
   expect(dialog.element().getBoundingClientRect().width).toBeGreaterThan(240);
   await userEvent.keyboard("{Escape}");
   await expect.element(editor).toHaveTextContent("application-send: question 0");
+  expect(launch).not.toHaveBeenCalled();
   await editor.click();
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/threads/" + thread.id), {
@@ -1424,6 +1426,22 @@ it("keeps the first application send in its tab through draft promotion", async 
   expect(context.element().textContent).not.toContain("Design");
   await expect.element(page.getByText("Nordlicht", { exact: true }).first()).toBeVisible();
   await expect.element(page.getByText("Design", { exact: true }).first()).toBeVisible();
+  expect(launch).toHaveBeenCalledOnce();
+  const messages = () =>
+    dispatchedCommands().filter((command) => command.type === "message.dispatch");
+  const sent = messages();
+  await _app.unmount();
+  const path = "/threads/" + thread.id;
+  const reopened = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await reopened.load();
+  // AppRoot owns the router for the restored thread.
+  await using _restored = await render(<AppRoot router={reopened} />, { router: false });
+  await expect.element(editor).toBeVisible();
+  await expect.element(context).toBeVisible();
+  expect(reopened.state.location.pathname).toBe(path);
+  expect(launch).toHaveBeenCalledOnce();
+  expect(messages()).toEqual(sent);
+
   await page.getByRole("button", { name: "Toggle right panel" }).click();
   await expect.element(context).not.toBeInTheDocument();
   const right = page.getByRole("button", { name: "Toggle right panel" });

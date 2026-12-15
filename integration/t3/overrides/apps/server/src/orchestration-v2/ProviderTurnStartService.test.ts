@@ -2716,6 +2716,33 @@ const secondRole = {
   note: "Nur intern-77",
 };
 
+effectIt.effect("keeps application context pending when opening the provider is interrupted", () =>
+  Effect.gen(function* () {
+    const app = applicationForBackground;
+    yield* saveApplication(app);
+    const target = { applicationId: app.id, chatId: "interrupted-application-chat" };
+    const aborted = makeLocalCommandHarness({ ...target, text: "Cancel" });
+    aborted.open.mockReturnValue(Effect.interrupt);
+    const exit = yield* Effect.exit(aborted.start);
+    expect(exit._tag).toBe("Failure");
+    if (exit._tag === "Failure") {
+      expect(Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+    }
+    expect(aborted.startTurn).not.toHaveBeenCalled();
+    const context = yield* manageContext({
+      action: "chatContext",
+      applicationId: app.id,
+      threadId: target.chatId,
+      mode: "read",
+    });
+    expect(context.receipt).toBeNull();
+
+    const retry = makeLocalCommandHarness({ ...target, text: "Try again" });
+    yield* retry.start;
+    expect(retry.startTurn.mock.calls[0]?.[0].message.text).toContain(app.posting);
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
 effectIt.effect("never injects application data into opted-out, scheduled or system prompts", () =>
   Effect.gen(function* () {
     const app = applicationForBackground;
