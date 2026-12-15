@@ -6058,6 +6058,7 @@
   "72294023c7d05ab8": "Remover filtro {number}",
   "697cd417df629ef2": "Teste do filtro {number}",
   "ca29425d16740c41": "Valor do filtro {number}",
+  "2bff122405bf5cb3": "Busca de vagas",
   "503906c940524dbb": "Seleção indisponível",
   "9b6a2667a8af7869": "Este ambiente não está mais disponível.",
   "02a00277f3787f40": "Reconecte {label} para ver as tarefas agendadas dele.",
@@ -6072,6 +6073,7 @@
   "41284a027261e081": "Não foi possível atualizar a tarefa agendada",
   "0a1ab3194d17d5de": "Pausada",
   "854186eb538620c4": "Aguardando",
+  "a3c258ba8dc292b9": "Enviado ao chat",
   "4be6feb63e301484": "Ativar {title}",
   "34fb848f079bdf69": "Ações de {title}",
   "d853379674a18f94": "Execução agendada",
@@ -6112,7 +6114,10 @@
   "99a8c45121157edd": "Não foi possível salvar a tarefa agendada",
   "1b30548ce8e56b75": "Editar tarefa",
   "40c503999bce960e": "Nova tarefa",
+  "013254c908da6a8f": "Substitua os campos entre colchetes. Use um projeto separado para a conversa de resultados. As execuções podem gerar custos.",
   "cc22f44063aa5066": "ex.: Verificar issues do Sentry",
+  "0bbf0210ad0993f1": "Crie um projeto separado para os resultados. Isso não iniciará a pesquisa.",
+  "918fc7eddd97a84b": "Criar projeto de pesquisa",
   "f89e7d09933131ce": "Selecione um projeto",
   "074bdabe78bea12d": "Prompt",
   "297673223a27dbea": "O que o agente deve fazer a cada execução?",
@@ -8302,8 +8307,5 @@
   "c3d34f40d78dfc3c": "This application uses its own wording.",
   "0246f296a9647801": "Tools",
   "9972e6dc559a4bc3": "Languages",
-  "59ea2d74365b8052": "Edit the shared entries for both layouts.",
-  "2bff122405bf5cb3": "Busca de vagas",
-  "013254c908da6a8f": "Substitua os campos entre colchetes. Use um projeto separado para a conversa de resultados. As execuções podem gerar custos.",
-  "de988cf2acf779d5": "Primeiro crie um projeto fora das candidaturas."
+  "59ea2d74365b8052": "Edit the shared entries for both layouts."
 }

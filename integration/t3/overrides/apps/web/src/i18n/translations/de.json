@@ -6061,6 +6061,7 @@
   "72294023c7d05ab8": "Filter {number} entfernen",
   "697cd417df629ef2": "Test von Filter {number}",
   "ca29425d16740c41": "Wert von Filter {number}",
+  "2bff122405bf5cb3": "Jobsuche",
   "503906c940524dbb": "Auswahl nicht verfügbar",
   "9b6a2667a8af7869": "Diese Umgebung ist nicht mehr verfügbar.",
   "02a00277f3787f40": "Verbinde {label} erneut, um die geplanten Aufgaben zu sehen.",
@@ -6075,6 +6076,7 @@
   "41284a027261e081": "Geplante Aufgabe konnte nicht aktualisiert werden",
   "0a1ab3194d17d5de": "Pausiert",
   "854186eb538620c4": "Lauscht",
+  "a3c258ba8dc292b9": "An Chat übergeben",
   "4be6feb63e301484": "{title} aktivieren",
   "34fb848f079bdf69": "Aktionen für {title}",
   "d853379674a18f94": "Geplante Ausführung",
@@ -6115,7 +6117,10 @@
   "99a8c45121157edd": "Geplante Aufgabe konnte nicht gespeichert werden",
   "1b30548ce8e56b75": "Aufgabe bearbeiten",
   "40c503999bce960e": "Neue Aufgabe",
+  "013254c908da6a8f": "Ersetze die Platzhalter im Prompt. Wähle für den Ergebnisthread ein separates Projekt. Läufe können Kosten verursachen.",
   "cc22f44063aa5066": "z. B. Nach Sentry-Issues suchen",
+  "0bbf0210ad0993f1": "Lege ein eigenes Projekt für die Ergebnisse an. Dadurch startet noch keine Suche.",
+  "918fc7eddd97a84b": "Suchprojekt anlegen",
   "f89e7d09933131ce": "Projekt auswählen",
   "074bdabe78bea12d": "Prompt",
   "297673223a27dbea": "Was soll der Agent bei jeder Ausführung tun?",
@@ -8304,8 +8309,5 @@
   "c3d34f40d78dfc3c": "Diese Bewerbung verwendet einen eigenen Wortlaut.",
   "0246f296a9647801": "Werkzeuge",
   "9972e6dc559a4bc3": "Sprachen",
-  "59ea2d74365b8052": "Bearbeite die gemeinsamen Einträge für beide Vorlagen.",
-  "2bff122405bf5cb3": "Jobsuche",
-  "013254c908da6a8f": "Ersetze die Platzhalter im Prompt. Wähle für den Ergebnisthread ein separates Projekt. Läufe können Kosten verursachen.",
-  "de988cf2acf779d5": "Lege zuerst ein Projekt außerhalb der Bewerbungen an."
+  "59ea2d74365b8052": "Bearbeite die gemeinsamen Einträge für beide Vorlagen."
 }

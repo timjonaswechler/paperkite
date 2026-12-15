@@ -6064,6 +6064,7 @@
   "72294023c7d05ab8": "Remove filter {number}",
   "697cd417df629ef2": "Filter {number} test",
   "ca29425d16740c41": "Filter {number} value",
+  "2bff122405bf5cb3": "Job search",
   "503906c940524dbb": "Unavailable selection",
   "9b6a2667a8af7869": "This environment is no longer available.",
   "02a00277f3787f40": "Reconnect {label} to view its scheduled tasks.",
@@ -6078,6 +6079,7 @@
   "41284a027261e081": "Could not update scheduled task",
   "0a1ab3194d17d5de": "Paused",
   "854186eb538620c4": "Listening",
+  "a3c258ba8dc292b9": "Sent to chat",
   "4be6feb63e301484": "Enable {title}",
   "34fb848f079bdf69": "Actions for {title}",
   "d853379674a18f94": "Scheduled run",
@@ -6118,7 +6120,10 @@
   "99a8c45121157edd": "Could not save scheduled task",
   "1b30548ce8e56b75": "Edit task",
   "40c503999bce960e": "New task",
+  "013254c908da6a8f": "Replace the brackets in the prompt. Use a separate project for the results thread. Runs may cost money.",
   "cc22f44063aa5066": "e.g. Check for Sentry issues",
+  "0bbf0210ad0993f1": "Create a separate project for your results. This will not start the search.",
+  "918fc7eddd97a84b": "Create search project",
   "f89e7d09933131ce": "Select a project",
   "074bdabe78bea12d": "Prompt",
   "297673223a27dbea": "What should the agent do each time this runs?",
@@ -8308,8 +8313,5 @@
   "c3d34f40d78dfc3c": "This application uses its own wording.",
   "0246f296a9647801": "Tools",
   "9972e6dc559a4bc3": "Languages",
-  "59ea2d74365b8052": "Edit the shared entries for both layouts.",
-  "2bff122405bf5cb3": "Job search",
-  "013254c908da6a8f": "Replace the brackets in the prompt. Use a separate project for the results thread. Runs may cost money.",
-  "de988cf2acf779d5": "Create a project outside applications first."
+  "59ea2d74365b8052": "Edit the shared entries for both layouts."
 }

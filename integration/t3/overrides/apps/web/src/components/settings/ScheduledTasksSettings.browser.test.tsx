@@ -15,6 +15,7 @@ import {
 } from "@t3tools/contracts/single-server";
 import * as Schema from "effect/Schema";
 const decodeServerConfig = Schema.decodeSync(ServerConfig);
+import type { Project } from "../../types";
 import type { ServerPresentation } from "../../state/environments";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -61,8 +62,28 @@ const threadFamilyRead = {
   ],
 };
 
+const regularProject: Project = {
+  id: projectId,
+  title: "Project",
+  workspaceRoot: "/workspace/test",
+  defaultModelSelection: null,
+  scripts: [],
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+const application = {
+  ...regularProject,
+  id: ProjectId.make("application-123"),
+  title: "Application",
+  workspaceRoot: "/workspace/application",
+  pinnedAt: "2026-01-01T00:00:00.000Z",
+};
+
 const state = vi.hoisted(() => ({
   connected: true,
+  createProject: vi.fn(),
+  applicationScope: false,
+  projects: [] as Project[],
   tasksLoaded: true,
   remove: vi.fn(),
   tasks: [] as ScheduledTask[],
@@ -74,6 +95,9 @@ const permissions = new Map<string, Atom.Writable<boolean>>();
 
 function setup() {
   state.connected = true;
+  state.applicationScope = false;
+  state.projects = [application, regularProject];
+  state.createProject.mockReset();
   state.tasksLoaded = true;
   state.remove.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
   state.tasks = [task];
@@ -139,7 +163,13 @@ vi.mock(import("./SettingsScopeContext"), async (original) => {
   const scope = () => {
     const entry = environment();
     return {
-      scope: { kind: "server" as const, label: "Defaults" },
+      scope: state.applicationScope
+        ? {
+            kind: "project" as const,
+            label: application.title,
+            project: { ...application, displayName: application.title, projectKey: application.id },
+          }
+        : { kind: "server" as const, label: "Defaults" },
       groups: [],
       search: {},
       server: entry,
@@ -198,25 +228,19 @@ vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
   useServer: environment,
 }));
+vi.mock(import("../../state/projects"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    projectCommands: {
+      ...actual.projectCommands,
+      create: { ...actual.projectCommands.create, run: state.createProject },
+    },
+  };
+});
 vi.mock(import("../../state/entities"), async (original) => ({
   ...(await original()),
-  useProjects: (() => [
-    {
-      id: ProjectId.make("application-123"),
-      title: "Application",
-      workspaceRoot: "/workspace/application",
-      pinnedAt: "2026-01-01T00:00:00.000Z",
-    },
-    {
-      id: projectId,
-      title: "Project",
-      workspaceRoot: "/workspace/test",
-      defaultModelSelection: null,
-      scripts: [],
-      createdAt: "2026-01-01T00:00:00.000Z",
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    },
-  ]) as never,
+  useProjects: () => state.projects,
 }));
 vi.mock(import("../../hooks/useSettings"), async (original) => ({
   ...(await original()),
@@ -290,6 +314,94 @@ function renderSearch(taskId?: ScheduledTaskId) {
 }
 
 describe("ScheduledTasksSettings", () => {
+  it("keeps the job search action out of the application scope", async () => {
+    setupEffortTask();
+    state.applicationScope = true;
+    using search = renderSearch();
+    await using screen = await render(search.view);
+    await expect.element(screen.getByRole("button", { name: "New task" })).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Job search" }))
+      .not.toBeInTheDocument();
+  });
+
+  it("adds a separate search project without losing the draft or starting a run", async () => {
+    setupEffortTask();
+    state.projects = [application];
+    state.createProject
+      .mockReturnValueOnce(
+        Effect.fail({ _tag: "ProjectCreationFailed", message: "Cannot create folder" }),
+      )
+      .mockImplementationOnce(
+        (_, input: { projectId: ProjectId; title: string; workspaceRoot: string }) => {
+          state.projects = [
+            application,
+            {
+              ...regularProject,
+              id: input.projectId,
+              title: input.title,
+              workspaceRoot: input.workspaceRoot,
+            },
+          ];
+          return Effect.succeed({});
+        },
+      );
+    using search = renderSearch();
+    await using screen = await render(search.view);
+    await screen.getByRole("button", { name: "Job search" }).click();
+    const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+    const query = "Junior Python, Hamburg, public employer pages";
+    await userEvent.fill(prompt, query);
+    const createTask = page.getByRole("button", { name: "Create task" });
+    await expect.element(createTask).toBeDisabled();
+    expect(state.createProject).not.toHaveBeenCalled();
+    const add = page.getByRole("button", { name: "Create search project" });
+    await add.click();
+    await expect.element(prompt).toHaveValue(query);
+    await expect.element(createTask).toBeDisabled();
+    await add.click();
+    await expect.element(prompt).toHaveValue(query);
+    expect(state.upsert).not.toHaveBeenCalled();
+    await expect.element(createTask).toBeEnabled();
+    expect(state.createProject).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        workspaceRoot: expect.stringMatching(/^\/workspace\/test\/job-search-/),
+        title: "Job search",
+        createWorkspaceRootIfMissing: true,
+      }),
+    );
+    const newId = state.projects[1]!.id;
+    expect(newId).not.toBe("application-123");
+    await createTask.click();
+    await vi.waitFor(() =>
+      expect(state.upsert).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.objectContaining({ projectId: newId, enabled: false, threadMode: "continue" }),
+      ),
+    );
+  });
+
+  it("shows a job search handoff without claiming the research succeeded", async () => {
+    setup();
+    state.tasks = [
+      {
+        ...task,
+        title: "Hamburg",
+        prompt: "# Paperkite Job Search\nPython in Hamburg",
+        threadMode: "continue",
+        lastRunStatus: "succeeded",
+      },
+    ];
+    using search = renderSearch();
+    await using screen = await render(search.view);
+    await expect.element(screen.getByText("Python in Hamburg", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("Sent to chat")).toBeVisible();
+    await expect
+      .element(screen.getByRole("link"))
+      .toHaveAttribute("href", expect.stringContaining("older-thread"));
+  });
+
   it("creates a paused job search in its own continuing thread only after configuration", async () => {
     setupEffortTask();
     using search = renderSearch();

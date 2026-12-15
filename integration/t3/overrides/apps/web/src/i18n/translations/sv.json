@@ -6062,6 +6062,7 @@
   "72294023c7d05ab8": "Ta bort filter {number}",
   "697cd417df629ef2": "Test för filter {number}",
   "ca29425d16740c41": "Värde för filter {number}",
+  "2bff122405bf5cb3": "Jobbsökning",
   "503906c940524dbb": "Urvalet är inte tillgängligt",
   "9b6a2667a8af7869": "Miljön är inte längre tillgänglig.",
   "02a00277f3787f40": "Återanslut {label} för att se dess schemalagda uppgifter.",
@@ -6076,6 +6077,7 @@
   "41284a027261e081": "Kunde inte uppdatera den schemalagda uppgiften",
   "0a1ab3194d17d5de": "Pausad",
   "854186eb538620c4": "Lyssnar",
+  "a3c258ba8dc292b9": "Skickat till chatten",
   "4be6feb63e301484": "Aktivera {title}",
   "34fb848f079bdf69": "Åtgärder för {title}",
   "d853379674a18f94": "Schemalagd körning",
@@ -6116,7 +6118,10 @@
   "99a8c45121157edd": "Kunde inte spara den schemalagda uppgiften",
   "1b30548ce8e56b75": "Redigera uppgift",
   "40c503999bce960e": "Ny uppgift",
+  "013254c908da6a8f": "Ersätt fälten inom hakparenteser. Använd ett separat projekt för resultattråden. Körningar kan kosta pengar.",
   "cc22f44063aa5066": "t.ex. Leta efter problem i Sentry",
+  "0bbf0210ad0993f1": "Skapa ett separat projekt för resultaten. Det startar inte sökningen.",
+  "918fc7eddd97a84b": "Skapa sökprojekt",
   "f89e7d09933131ce": "Välj ett projekt",
   "074bdabe78bea12d": "Prompt",
   "297673223a27dbea": "Vad ska agenten göra varje gång den här körs?",
@@ -8306,8 +8311,5 @@
   "c3d34f40d78dfc3c": "This application uses its own wording.",
   "0246f296a9647801": "Tools",
   "9972e6dc559a4bc3": "Languages",
-  "59ea2d74365b8052": "Edit the shared entries for both layouts.",
-  "2bff122405bf5cb3": "Jobbsökning",
-  "013254c908da6a8f": "Ersätt fälten inom hakparenteser. Använd ett separat projekt för resultattråden. Körningar kan kosta pengar.",
-  "de988cf2acf779d5": "Skapa först ett projekt utanför ansökningarna."
+  "59ea2d74365b8052": "Edit the shared entries for both layouts."
 }
