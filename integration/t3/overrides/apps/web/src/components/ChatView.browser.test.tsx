@@ -1498,6 +1498,17 @@ function applicationFixture(id: string, company: string) {
   };
 }
 
+async function revealClosedChats() {
+  const recent = page.getByRole("button", { name: /^Recently closed/ });
+  await expect.element(recent).toBeVisible();
+  if (recent.element().getAttribute("aria-expanded") === "false") await recent.click();
+}
+
+async function deleteChat(title: string) {
+  await page.getByRole("button", { name: "More actions for " + title, exact: true }).click();
+  await page.getByRole("menuitem", { name: 'Delete chat "' + title + '"', exact: true }).click();
+}
+
 it("creates an independent application chat and keeps its draft across tab close, reopen and confirmed deletion", async () => {
   using _drafts = isolatedDrafts();
   using _style = await installStyles();
@@ -1537,37 +1548,46 @@ it("creates an independent application chat and keeps its draft across tab close
   await expect.element(pane).not.toBeInTheDocument();
   expect(dispatchedCommands().some((c) => c.type === "thread.delete")).toBe(false);
   await add.click();
-  await page.getByRole("menuitem", { name: /Chats and agents/ }).click();
+  await page.getByRole("menuitem", { name: /Chats and subagents/ }).click();
   const chats = page.getByRole("region", { name: "Chats", exact: true });
   await expect.element(chats).toBeVisible();
   await expect.element(chats.getByText(b.thread.title, { exact: true })).not.toBeInTheDocument();
+  await revealClosedChats();
   const draft = chats.getByRole("button", { name: /^Draft.*Unsent draft.*Local draft/ });
   await expect.element(draft.getByRole("img", { name: "Unsent draft" })).toBeVisible();
   await draft.click();
   await expect.element(editor).toHaveTextContent("Local draft");
-  await page.getByRole("button", { name: "Chats and agents", exact: true }).click();
-  const remove = chats.getByRole("button", { name: 'Delete chat "Draft"' });
+  await page.getByRole("button", { name: "Chats and subagents", exact: true }).click();
   using confirmation = vi
     .spyOn(readLocalApi()!.dialogs, "confirm")
     .mockResolvedValueOnce(false)
     .mockResolvedValueOnce(true);
-  await remove.click();
+  await deleteChat("Draft");
   expect(confirmation).toHaveBeenCalledOnce();
   expect(server.threads.some((t) => t.id === create?.threadId)).toBe(true);
-  await remove.click();
-  await expect.element(remove).not.toBeInTheDocument();
+  await deleteChat("Draft");
+  await expect
+    .element(chats.getByRole("button", { name: "More actions for Draft" }))
+    .not.toBeInTheDocument();
   await vi.waitFor(() =>
     expect(server.threads.map((t) => t.id)).toEqual([a.thread.id, b.thread.id]),
   );
   expect(router.state.location.pathname).toBe(path);
 });
 
-it("finds the agent again from application details and keeps chats separate when switching applications", async () => {
+it("groups running and settled subagents by chat and keeps applications separate", async () => {
   using _drafts = isolatedDrafts();
   using _style = await installStyles();
   const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8121", "Nordsee");
   const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8122", "Ostsee");
   const second = { ...threadWithHistory("Second", 1), projectId: a.project.id };
+  const history = threadWithHistory("Researcher", 1);
+  const running = {
+    ...history,
+    runs: history.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null })),
+    projectId: a.project.id,
+    providerSubagentOf: second.id,
+  };
   const agent = {
     ...threadWithHistory("Inspector", 1),
     projectId: a.project.id,
@@ -1575,7 +1595,7 @@ it("finds the agent again from application details and keeps chats separate when
     olderSettled: true as const,
   };
   const other = { ...threadWithHistory("Private", 1), projectId: b.project.id };
-  await using _server = installFakeServer([a.thread, b.thread, second, agent, other], {
+  await using _server = installFakeServer([a.thread, b.thread, second, running, agent, other], {
     acceptCommands: true,
     extraProjects: [a.project, b.project],
     applications: [a.application, b.application],
@@ -1591,27 +1611,66 @@ it("finds the agent again from application details and keeps chats separate when
   const details = screen.getByRole("button", { name: "Toggle thread details panel" });
   await expect.element(details).toBeVisible();
   const dialog = page.getByRole("dialog", { name: "Thread details" });
-  const agents = page.getByRole("region", { name: "Agents", exact: true });
+  const agents = page.getByRole("group", { name: second.title, exact: true });
   const pane = page.getByTestId("side-thread-pane");
   await details.click();
-  await dialog.getByRole("button", { name: "Chats and agents", exact: true }).click();
+  await dialog.getByRole("button", { name: "All chats and subagents", exact: true }).click();
+  await revealClosedChats();
   const inspector = agents.getByRole("button", { name: /^Thread Inspector/ });
   await expect
     .element(agents.getByRole("button", { name: "More actions for Thread Inspector" }))
     .toBeVisible();
   await expect.element(inspector).toBeVisible();
+  const group = page.getByRole("button", { name: /2 subagents in Thread Second/ });
+  await group.click();
+  await expect.element(inspector).not.toBeInTheDocument();
+  await expect.element(group.getByText("Working")).toBeVisible();
+  await group.click();
+  const search = page.getByRole("searchbox", { name: "Search chats and subagents" });
+  await expect.element(agents.getByText(running.title, { exact: true })).toBeVisible();
+  await search.fill("Inspector");
+  await expect.element(agents.getByText(running.title, { exact: true })).not.toBeInTheDocument();
+  await expect.element(inspector).toBeVisible();
+  await expect
+    .element(
+      page
+        .getByRole("region", { name: "Chats", exact: true })
+        .getByText(a.thread.title, { exact: true }),
+    )
+    .not.toBeInTheDocument();
   await inspector.click();
   await expect.element(pane.getByText("Runs on its own")).toBeVisible();
+  await expect.element(pane.getByRole("heading", { name: agent.title })).toBeVisible();
+  await expect.element(pane.getByText("Started in chat")).toBeVisible();
+  await expect.element(pane.getByRole("heading", { name: "Task", exact: true })).toBeVisible();
+  await expect.element(pane.getByRole("heading", { name: "Result", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Close .*Inspector/ }).click();
+  await revealClosedChats();
   await expect.element(inspector).toBeVisible();
   await inspector.click();
   await expect.element(pane.getByText("Runs on its own")).toBeVisible();
+  await pane.getByRole("button", { name: "Back to chat", exact: true }).click();
+  await expect.element(pane).toHaveAttribute("data-side-chat-pane", second.id);
+  expect(router.state.location.pathname).toBe("/threads/" + a.thread.id);
+  await pane.getByRole("button", { name: /Subagents in this chat/ }).click();
+  await pane.getByRole("button", { name: /Thread Inspector/ }).click();
+  await expect.element(pane).toHaveAttribute("data-side-chat-pane", agent.id);
+  await page.getByRole("button", { name: /Close Thread Second/ }).click();
+  await details.click();
+  await expect
+    .element(
+      dialog.getByRole("group", { name: second.title }).getByText(agent.title, { exact: true }),
+    )
+    .toBeVisible();
+  await details.click();
   await act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: b.thread.id } }));
   await expect.element(pane).not.toBeInTheDocument();
   await details.click();
+  await revealClosedChats();
   await expect.element(dialog.getByText(other.title, { exact: true })).toBeVisible();
   await expect.element(dialog.getByText(a.thread.title, { exact: true })).not.toBeInTheDocument();
   await expect.element(dialog.getByText(agent.title, { exact: true })).not.toBeInTheDocument();
+  await expect.element(dialog.getByText(running.title, { exact: true })).not.toBeInTheDocument();
   expect(
     dispatchedCommands().filter(
       (c) =>
@@ -1651,11 +1710,14 @@ it("leaves a running application chat active when its tab closes and reopens", a
   await screen.getByRole("button", { name: "Close Thread Research", exact: true }).click();
   await expect.element(pane).not.toBeInTheDocument();
   const chats = page.getByRole("region", { name: "Chats", exact: true });
-  await expect.element(chats.getByRole("button", { name: /Research.*Running/ })).toBeVisible();
+  await revealClosedChats();
+  await expect.element(chats.getByRole("button", { name: /Research.*Working/ })).toBeVisible();
   await expect
     .element(chats.getByRole("button", { name: 'Delete chat "Thread Research"' }))
     .not.toBeInTheDocument();
-  await chats.getByRole("button", { name: /Research.*Running/ }).click();
+  await chats.getByRole("button", { name: "More actions for Thread Research" }).click();
+  await expect.element(page.getByRole("menuitem", { name: /Delete chat/ })).not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: "Open chat" }).click();
   await expect.element(pane).toBeVisible();
   expect(
     dispatchedCommands().filter(
@@ -1695,11 +1757,10 @@ it("keeps the application selected when deleting its original chat and then its 
   const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] }));
   await router.load();
   // AppRoot owns the router for both deletions.
-  await using screen = await render(<AppRoot router={router} />, { router: false });
-  const firstDelete = screen.getByRole("button", { name: 'Delete chat "Thread Coast"' });
-  await expect.element(firstDelete).toBeVisible();
+  await using _screen = await render(<AppRoot router={router} />, { router: false });
+  await revealClosedChats();
   using confirmation = vi.spyOn(readLocalApi()!.dialogs, "confirm").mockResolvedValue(true);
-  await firstDelete.click();
+  await deleteChat("Thread Coast");
   expect(confirmation).toHaveBeenCalledOnce();
   await vi.waitFor(() =>
     expect(dispatchedCommands().map((c) => c.type)).toContain("thread.delete"),
@@ -1708,7 +1769,8 @@ it("keeps the application selected when deleting its original chat and then its 
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/threads/" + second.id), {
     timeout: 4000,
   });
-  await screen.getByRole("button", { name: 'Delete chat "Thread SecondCoast"' }).click();
+  await revealClosedChats();
+  await deleteChat("Thread SecondCoast");
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
   await expect
     .element(page.getByRole("main").getByText("Coast", { exact: true }).first())
@@ -1748,6 +1810,7 @@ it("keeps an unsent first application draft separate when starting a chat from d
     dispatchedCommands().some((c) => c.type === "thread.fork" || c.type === "message.dispatch"),
   ).toBe(false);
   await details.click();
+  await revealClosedChats();
   await dialog
     .getByRole("button", { name: /^Draft.*Unsent draft.*Only in the original draft/ })
     .click();
@@ -1758,11 +1821,12 @@ it("keeps an unsent first application draft separate when starting a chat from d
   expect(router.state.location.pathname).toBe("/draft/" + draftId);
   await details.click();
   const local = dialog.getByRole("button", {
-    name: /^Draft.*Unsent draft.*Only in the original draft.*Open/,
+    name: /^Draft.*Unsent draft.*Only in the original draft/,
   });
   await expect.element(local).toHaveAttribute("aria-current", "true");
   await local.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Close tab", exact: true }).click();
+  await revealClosedChats();
   await expect
     .element(
       dialog.getByRole("button", { name: /^Draft.*Unsent draft.*Only in the original draft$/ }),
@@ -1817,11 +1881,11 @@ it("lists every open application tab in order and manages drafts from the row me
   const order = Array.from(chats.element().querySelectorAll("button[title]")).map((node) =>
     node.getAttribute("title"),
   );
-  expect(order).toEqual([a.thread.title, "Alpha", "Beta", "Gamma", "Older", "Draft", closed.title]);
-  const empty = chats.getByRole("button", { name: "Draft Open", exact: true });
+  expect(order).toEqual([a.thread.title, "Alpha", "Beta", "Gamma", "Older", "Draft"]);
+  const empty = chats.getByRole("button", { name: "Draft", exact: true });
   await expect.element(empty).toHaveAttribute("aria-current", "true");
   await expect.element(empty.getByRole("img", { name: "Unsent draft" })).not.toBeInTheDocument();
-  const beta = chats.getByRole("button", { name: /^Beta.*Unsent draft.*My pending reply.*Open/ });
+  const beta = chats.getByRole("button", { name: /^Beta.*Unsent draft.*My pending reply/ });
   await expect.element(beta.getByRole("img", { name: "Unsent draft" })).toBeVisible();
   await expect.element(chats.getByText("Second line")).not.toBeInTheDocument();
   await beta.click({ button: "right" });
@@ -1834,15 +1898,43 @@ it("lists every open application tab in order and manages drafts from the row me
   expect(useComposerDraftStore.getState().getComposerDraft(prompt)?.prompt).toBe(
     "My pending reply\nSecond line",
   );
+  await revealClosedChats();
+  await expect.element(chats.getByText(closed.title, { exact: true })).toBeVisible();
   await expect
-    .element(chats.getByRole("button", { name: /^Beta.*Unsent draft.*My pending reply$/ }))
+    .element(chats.getByRole("button", { name: /^Beta.*Unsent draft.*My pending reply/ }))
     .toBeVisible();
-  await chats.getByRole("button", { name: "Chats and agents", exact: true }).click();
+  await chats.getByRole("button", { name: "All chats and subagents", exact: true }).click();
   await expect.element(dialog).not.toBeInTheDocument();
   const list = page.getByRole("region", { name: "Chats", exact: true });
+  await revealClosedChats();
   await expect
     .element(list.getByRole("button", { name: /^Beta.*Unsent draft.*My pending reply/ }))
     .toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search chats and subagents" });
+  await search.fill("Second line");
+  await expect.element(list.getByText("Beta", { exact: true })).toBeVisible();
+  await expect.element(list.getByText("Alpha", { exact: true })).not.toBeInTheDocument();
+  await search.fill("");
+  await list.getByRole("button", { name: "More actions for Gamma" }).click();
+  await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ type: "thread.pin", threadId: "Gamma" }),
+    ),
+  );
+  await list.getByRole("button", { name: "More actions for Alpha" }).click();
+  await page.getByRole("menuitem", { name: "Rename chat" }).click();
+  const rename = page.getByRole("dialog", { name: "Rename chat" });
+  await rename.getByRole("textbox", { name: "Chat name" }).fill("Documents");
+  await rename.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.element(rename).not.toBeInTheDocument();
+  expect(dispatchedCommands()).toContainEqual(
+    expect.objectContaining({
+      type: "thread.metadata.update",
+      threadId: "Alpha",
+      title: "Documents",
+    }),
+  );
   await list.getByRole("button", { name: "More actions for Beta" }).click();
   await expect.element(page.getByRole("menuitem", { name: "Close tab" })).not.toBeInTheDocument();
   await page.getByRole("menuitem", { name: "Open chat", exact: true }).click();

@@ -1,3 +1,4 @@
+import { ApplicationSubagentContext } from "~/paperkite/ApplicationPanel";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/single-server/state/models";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
@@ -1692,6 +1693,7 @@ function getItemType(item: MessagesTimelineRow) {
     : `message:${item.message.id}`;
 }
 const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+  const applicationAgent = use(ApplicationSubagentContext);
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isSubagentGroup = row.kind === "event" && row.projectedItem.item.type === "subagent";
   const isWorkLogRow =
@@ -1762,6 +1764,19 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
       {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}
+      {applicationAgent &&
+      row.kind === "message" &&
+      (row.message.role === "user" || row.message.role === "assistant") ? (
+        <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">
+          {row.message.role === "user" ? (
+            <T>Task</T>
+          ) : applicationAgent === "running" ? (
+            <T>Progress</T>
+          ) : (
+            <T>Result</T>
+          )}
+        </h3>
+      ) : null}
       {row.kind === "message" && row.message.role === "user" ? <UserMessageRow row={row} /> : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
         <AssistantTimelineRow row={row} />

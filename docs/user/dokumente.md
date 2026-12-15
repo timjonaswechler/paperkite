@@ -74,17 +74,17 @@ Ordne die Adresse des Unternehmens **Empfängeranschrift** zu und bearbeite sie 
 
 Die Unterschrift ist eine sichtbare Grafik. Gespeicherte Bewerbungen und Prüf-PDFs behalten ihre eigene Kopie, auch wenn du die Unterschrift im Profil entfernst. Beim Vorlagenvergleich bleibt die bisherige Beispielgrafik erhalten. Fügst du erstmals ein Unterschriftsfeld hinzu, kannst du dafür eine Beispielunterschrift auswählen.
 
-## Chats und Agenten einer Bewerbung
+## Chats und Subagenten einer Bewerbung
 
-In den **Thread-Details** oben rechts siehst du alle offenen Chats in der Reihenfolge ihrer Tabs. Darunter stehen bis zu vier geschlossene Chats. Klicke auf eine Zeile, um den Chat aufzurufen. Mit Rechtsklick oder über die drei Punkte kannst du einen Tab öffnen, zu ihm wechseln oder ihn schließen. Die Anzeigeoptionen findest du unter **Einstellungen → Darstellung → Thread-Details**.
+Mit **Neuer Chat** startest du ein eigenes Gespräch. Jeder Chat hat seinen eigenen Verlauf und seine eigene Einstellung für den Bewerbungskontext. Auch bestehende Nebenchats bleiben eigenständig.
 
-Ein leerer Chat heißt **Entwurf**. Ein Stift markiert ungesendete Eingaben auch in bestehenden Chats. In der Liste erkennst du sie an der farbigen Hinterlegung und einer Vorschau der ersten Zeile.
+In den **Thread-Details** oben rechts siehst du die offenen Chats deiner Bewerbung. Angeheftete Chats stehen vorn, die übrigen folgen der Reihenfolge der Tabs. Ein leerer Chat heißt **Entwurf**. Bei einer ungesendeten Nachricht siehst du einen Stift und die erste Zeile deiner Eingabe.
 
-**Chats und Agenten** erreichst du über die Thread-Details oder das Plus im rechten Seitenbereich. Dort findest du auch ältere Unterhaltungen und die Agenten der Bewerbung.
+Startet ein Chat einen **Subagenten**, erscheint dieser eingerückt unter dem Chat. Klappe die Gruppe auf und wähle den Subagenten aus, um seinen Auftrag und den aktuellen Stand zu sehen. Über **Gestartet im Chat** oder **Zurück zum Chat** öffnest du das zugehörige Gespräch. Im Gespräch findest du die Gruppe **Subagenten in diesem Chat**.
 
-Mit **Neuer Chat** startest du ein eigenes Gespräch. Jeder Chat hat seinen eigenen Verlauf und seine eigene Einstellung für den Bewerbungskontext. Antworten bleiben im jeweiligen Chat. Bereits vorhandene Nebenchats behalten ihren bisherigen Verlauf.
+Über **Alle Chats und Subagenten** oder das Plus im rechten Seitenbereich erreichst du die Suche. Du kannst nach Titeln und ungesendeten Eingaben suchen. Bei einem Treffer für einen Subagenten bleibt der zugehörige Chat sichtbar. Über **Zuletzt geschlossen** öffnest du geschlossene Tabs erneut. Mit **Ältere Chats anzeigen** lädst du weitere Gespräche.
 
-Wenn du einen Tab schließt, bleibt dein Entwurf erhalten und laufende Aufgaben arbeiten weiter. Zum Löschen eines Chats wählst du in der Übersicht den Papierkorb und bestätigst die Rückfrage. Bei laufenden Chats und Chats mit zugehörigen Agenten oder Nebenchats ist diese Aktion ausgeblendet.
+Mit Rechtsklick oder über die drei Punkte verwaltest du den jeweiligen Chat. Beim Schließen eines Tabs bleiben Entwürfe erhalten und laufende Aufgaben arbeiten weiter. Zum Löschen wählst du **Chat löschen** und bestätigst die Rückfrage. Bei laufenden Chats und Chats mit zugehörigen Subagenten oder Nebenchats ist diese Aktion ausgeblendet. Die Anzeigeoptionen findest du unter **Einstellungen → Darstellung → Thread-Details**.
 
 ## Was erhält die KI?
 

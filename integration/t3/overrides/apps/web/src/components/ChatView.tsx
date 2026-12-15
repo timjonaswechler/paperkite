@@ -1,3 +1,4 @@
+import { ApplicationChatWorkers } from "~/paperkite/ApplicationChatRelations";
 import { applicationChatTitle } from "~/paperkite/applicationChatTitle";
 import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
 import { ApplicationChats } from "~/paperkite/ApplicationChats";
@@ -842,6 +843,8 @@ export default function ChatView(props: ChatViewProps) {
       : null;
   const sideChatParent = useQuietThreadShell(sideChatParentRef);
   const parentThreadLink = (() => {
+    // The application pane links to the owning chat in this panel, not a thread route.
+    if (application && embedded && parentSubagentThreadRef) return null;
     if (sideChatParentRef !== null) {
       const title = sideChatParent?.title ?? gt("Parent thread");
       // Embedded, the parent is the view around it.
@@ -2825,6 +2828,14 @@ export default function ChatView(props: ChatViewProps) {
             applicationId={activeThread.projectId.slice("application-".length)}
             messageCount={activeMessageCount}
             running={phase === "running" || phase === "connecting"}
+          />
+        ) : null}
+        {application && applicationChat && activeThread && isServerThread && !isSubagentThread ? (
+          <ApplicationChatWorkers
+            key={"workers-" + activeThread.id}
+            hostId={parentPanel?.hostRef.threadId ?? activeThread.id}
+            projectId={activeThread.projectId}
+            id={activeThread.id}
           />
         ) : null}
         {embedded || applicationChat ? null : (

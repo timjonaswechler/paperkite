@@ -146,7 +146,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 <ThreadAutomationsPanel threadId={props.threadId} />
               ) : null}
 
-              {density === "full" && !props.draftId && (visible.lineage || visible.sideChats) ? (
+              {!props.applicationChats &&
+              density === "full" &&
+              !props.draftId &&
+              (visible.lineage || visible.sideChats) ? (
                 <ThreadRelationshipsPanel
                   threadId={props.threadId}
                   showLineage={visible.lineage}

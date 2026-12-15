@@ -1,3 +1,4 @@
+import { ApplicationSubagentPane } from "~/paperkite/ApplicationChatRelations";
 import { type ThreadRef } from "@t3tools/contracts/single-server";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import {
@@ -146,6 +147,13 @@ export default function SideThreadPane(props: {
       </p>
     );
   }
+  const conversation = (
+    <BackgroundThreadContext value>
+      <ComposerHandleContext value={null}>
+        <ChatView threadId={threadId} routeKind="server" embedded={props.parentPanel} />
+      </ComposerHandleContext>
+    </BackgroundThreadContext>
+  );
   const title =
     thread === null
       ? isSideChat
@@ -190,12 +198,17 @@ export default function SideThreadPane(props: {
             <T>This thread is no longer available.</T>
           )}
         </p>
-      ) : renderState === "loading" && thread === null ? null : (
-        <BackgroundThreadContext value>
-          <ComposerHandleContext value={null}>
-            <ChatView threadId={threadId} routeKind="server" embedded={props.parentPanel} />
-          </ComposerHandleContext>
-        </BackgroundThreadContext>
+      ) : renderState === "loading" && thread === null ? null : application &&
+        thread?.lineage.relationshipToParent === "subagent" ? (
+        <ApplicationSubagentPane
+          hostId={parentRef.threadId}
+          id={threadId}
+          projectId={thread.projectId}
+        >
+          {conversation}
+        </ApplicationSubagentPane>
+      ) : (
+        conversation
       )}
     </div>
   );

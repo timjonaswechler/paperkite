@@ -37,6 +37,7 @@ import {
   FileDiff,
   Files,
   Globe2,
+  List,
   MessagesSquare,
   Plus,
   Volume2Icon,
@@ -326,8 +327,8 @@ function RightPanelEmptyState(props: {
     ...(props.onAddAgents
       ? [
           {
-            label: msg("Chats and agents"),
-            icon: Bot,
+            label: msg("Chats and subagents"),
+            icon: List,
             shortcut: "A",
             available: true,
             disabledReason: "",
@@ -520,7 +521,7 @@ function surfaceTitle(
         Math.max(surface.relativePath.lastIndexOf("/"), surface.relativePath.lastIndexOf("\\")) + 1,
       );
     case "application-chats":
-      return resolve(msg("Chats and agents"));
+      return resolve(msg("Chats and subagents"));
     case "assistant":
       return resolve(msg("Side chat"));
     case "terminal":
@@ -603,7 +604,7 @@ function SurfaceIcon({
         />
       );
     case "application-chats":
-      return <Bot className="size-3.5" />;
+      return <List className="size-3.5" />;
     case "assistant":
       return <MessagesSquare className="size-3 shrink-0" />;
     case "terminal":
@@ -971,8 +972,8 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
     ...(props.onAddAgents
       ? [
           {
-            label: msg("Chats and agents"),
-            icon: Bot,
+            label: msg("Chats and subagents"),
+            icon: List,
             shortcut: "A",
             available: true,
             disabledReason: "",

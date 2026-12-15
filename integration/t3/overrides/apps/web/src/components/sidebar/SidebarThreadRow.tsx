@@ -2,7 +2,7 @@ import { draftSurfaceClassName, DraftIndicator } from "~/paperkite/ChatDraft";
 import { type ThreadSearchMatch } from "@t3tools/client-runtime/single-server/state/thread-search";
 import { type ThreadRef } from "@t3tools/contracts/single-server";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import type { MessageResolver } from "../../i18n/messages";
+import { RelativeTimeLabel, WorkingDuration } from "~/paperkite/ThreadTime";
 import type { SidebarThreadSummary } from "../../types";
 import type { Project } from "@t3tools/client-runtime/single-server/state/models";
 import { asLaunchingThread } from "@t3tools/client-runtime/single-server/state/thread-inbox";
@@ -23,15 +23,11 @@ import {
   resolveSettledThreadTimestamp,
   resolveThreadActivityTimestamp,
 } from "@t3tools/client-runtime/single-server/state/thread-sort";
-import {
-  formatWorkingDurationLabel,
-  resolveThreadProviderStack,
-} from "@t3tools/client-runtime/single-server/state/models";
+import { resolveThreadProviderStack } from "@t3tools/client-runtime/single-server/state/models";
 import {
   threadRef as makeThreadRef,
   threadKey as threadRefKey,
 } from "@t3tools/client-runtime/single-server/references";
-import { toServerClock } from "@t3tools/client-runtime/single-server/clock";
 import {
   AuthOrchestrationOperateScope,
   type ContextMenuSource,
@@ -63,13 +59,11 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { useUiStateStore } from "../../uiStateStore";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
-import { useNowMinute } from "../../hooks/useNowMinute";
-import { useNowSecond } from "../../hooks/useNowSecond";
 import { readServerScope, useServerScope } from "../../state/session";
-import { formatRelativeTime, parseTimestampDate } from "../../timestampFormat";
+import { parseTimestampDate } from "../../timestampFormat";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import {
@@ -113,27 +107,6 @@ export type SidebarProviderEntry = Pick<
   | "acpRegistryIconUrl"
   | "models"
 >;
-function compactSidebarTimeLabel(timestamp: string, nowMs: number, resolve: MessageResolver) {
-  const parts = formatRelativeTime(timestamp, nowMs, resolve);
-  if (parts === null) return "";
-  return parts.suffix === null
-    ? resolve(
-        msg("now", {
-          $context: "relative time",
-        }),
-      )
-    : parts.value;
-}
-
-// Subscribes to the minute tick itself, so only the label re-renders each
-// minute. The minute is passed as the clock so it is the formatter's input.
-function RelativeTimeLabel(props: { timestamp: string | null }) {
-  const nowMinute = useNowMinute();
-  const m = useMessages();
-  return props.timestamp === null
-    ? null
-    : compactSidebarTimeLabel(props.timestamp, Date.parse(`${nowMinute}:00.000Z`), m);
-}
 export function JumpHintBadge(props: { label: string }) {
   return (
     <Kbd aria-hidden data-jump-hint>
@@ -143,23 +116,6 @@ export function JumpHintBadge(props: { label: string }) {
 }
 export const JUMP_HINT_SLOT_CLASS_NAME =
   "[&>:not([data-jump-hint])]:invisible [&>:not([data-jump-hint])]:absolute";
-function WorkingDuration(props: { startedAt: string | null }) {
-  const startedMs = props.startedAt !== null ? Date.parse(props.startedAt) : Number.NaN;
-  if (Number.isNaN(startedMs)) return null;
-  return <WorkingDurationLabel startedMs={startedMs} />;
-}
-
-// Self-ticking so only this span re-renders each second, not the whole row;
-// the shared tick lands every working row's update in the same frame.
-function WorkingDurationLabel(props: { startedMs: number }) {
-  const nowMs = useNowSecond();
-  const messages = useMessages();
-  return (
-    <span className="tabular-nums">
-      {formatWorkingDurationLabel(toServerClock(nowMs) - props.startedMs, messages)}
-    </span>
-  );
-}
 function SidebarProviderStack(props: {
   thread: SidebarThreadSummary;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
