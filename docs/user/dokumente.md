@@ -16,6 +16,14 @@ Bei geschlossener Seitenleiste siehst du das Statussymbol direkt am Schalter. Ze
 
 Prüfe die Angaben in beiden Schritten. Erst mit **Bewerbung anlegen** wird die Stelle mit den gewählten Vorlagen als Bewerbung gespeichert und verschwindet aus **In Vorbereitung**. Über den Papierkorb kannst du eine gestoppte oder abgeschlossene Vorbereitung verwerfen.
 
+## Prompts nachlesen
+
+Unter **Einstellungen → Bewerbung → Prompts** findest du die Anweisungen für Anschreiben, Stellenanalyse, Vorlagenimport, Dokumentanpassung, Bewerbungskontext im Chat und Chat-Titel. Suche nach einer Aufgabe und klappe sie auf. Das Schloss kennzeichnet die festen Vorgaben von Paperkite. **Übermittelte Daten** erklärt, welche Angaben der jeweilige Auftrag enthält.
+
+Mit **Einblenden** siehst du unter **Prompt im Original** den genauen Wortlaut. Für die Inhalte deiner Bewerbung stehen dort Platzhalter. Du kannst Varianten vergleichen, ohne Einstellungen zu ändern oder eine KI-Anfrage auszulösen.
+
+Bei Anschreiben und Chat-Titeln führt **Bearbeiten** zu deinen eigenen Anweisungen. Du kannst deine Vorgaben für Anschreiben auch bei ausgeschalteter Automatik speichern. Über **Zu den Prompts** kommst du zur jeweiligen Vorschau zurück.
+
 ## Ein Anschreiben vorbereiten
 
 Unter **Einstellungen → Bewerbung → Dokumentvorlagen** kannst du **Anschreiben bei neuen Bewerbungen vorbereiten** einschalten. Die Einstellung gilt für den ganzen Server und ist anfangs ausgeschaltet. Du kannst für Anschreiben ein eigenes Modell wählen. Ohne eigene Auswahl verwendet Paperkite Codex. Jeder Auftrag kann Kosten verursachen.

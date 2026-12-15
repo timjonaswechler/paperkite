@@ -1,3 +1,4 @@
+import { promptSettings } from "../../paperkite/promptSettings";
 import type { SourceControlDefinition } from "@t3tools/client-runtime/source-control-clients";
 import {
   STATIC_KEYBINDING_COMMANDS,
@@ -22,6 +23,7 @@ export type SettingsPath =
   | "/settings/profile"
   | "/settings/document-templates"
   | "/settings/attachments"
+  | "/settings/prompts"
   | "/settings/diagnostics"
   | "/settings/voice"
   | "/settings/appearance"
@@ -93,6 +95,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/profile": msg("My profile"),
   "/settings/document-templates": msg("Document templates"),
   "/settings/attachments": msg("Application attachments"),
+  "/settings/prompts": msg("Prompts"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
   "/settings/keybindings": msg("Keybindings"),
@@ -122,7 +125,12 @@ type SettingsNavGroup = {
 };
 export const APPLICATION_SETTINGS_GROUP: SettingsNavGroup = {
   heading: msg("Application"),
-  paths: ["/settings/profile", "/settings/document-templates", "/settings/attachments"],
+  paths: [
+    "/settings/profile",
+    "/settings/document-templates",
+    "/settings/attachments",
+    "/settings/prompts",
+  ],
 };
 /** Sidebar order. A group with a hidden heading is set apart on screen by space alone. */
 const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
@@ -232,6 +240,36 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "prompts",
+    title: SETTINGS_SECTION_LABELS["/settings/prompts"],
+    to: "/settings/prompts",
+    searchTerms: [APPLICATION_SETTINGS_GROUP.heading],
+  },
+  ...promptSettings.map(({ id, title, summary }) => ({
+    id,
+    title,
+    to: "/settings/prompts" as const,
+    searchTerms: [APPLICATION_SETTINGS_GROUP.heading, summary],
+  })),
+  {
+    id: "template-analysis-model",
+    title: msg("Document analysis model for template imports"),
+    to: "/settings/document-templates",
+    searchTerms: [msg("Document analysis model")],
+  },
+  {
+    id: "template-cv",
+    title: msg("Import CV"),
+    to: "/settings/document-templates",
+    searchTerms: [msg("Default template"), "DOCX", "ODT", "LaTeX", "ZIP", "TEX"],
+  },
+  {
+    id: "template-cover",
+    title: msg("Import cover letter"),
+    to: "/settings/document-templates",
+    searchTerms: [msg("Default template"), "DOCX", "ODT", "LaTeX", "ZIP", "TEX"],
+  },
+  {
     id: "cover-letter-instructions",
     title: msg("Cover letter instructions"),
     to: "/settings/document-templates",
@@ -247,7 +285,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/document-templates",
     searchTerms: [
       APPLICATION_SETTINGS_GROUP.heading,
-      msg("Document analysis model"),
       msg("Draft cover letters for new applications"),
       msg("Import CV"),
       msg("Import cover letter"),
@@ -1233,6 +1270,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/profile": null,
   "/settings/document-templates": null,
   "/settings/attachments": null,
+  "/settings/prompts": null,
   "/settings/voice": null,
   "/settings/appearance": null,
   "/settings/chat": null,

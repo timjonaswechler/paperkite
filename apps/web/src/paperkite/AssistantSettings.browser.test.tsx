@@ -1,9 +1,15 @@
+import {
+  jobPostingPrompt,
+  previewChatPrompt,
+  previewImportPrompt,
+} from "@paperkite/core/ApplicationPrompts";
+import { previewCoverLetterPrompt } from "@paperkite/core/CoverPrompt";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { WS_METHODS } from "@t3tools/contracts/single-server";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { answerRpc, installFakeServer, PROJECT_ID } from "../../test/fakeServer";
 import { act } from "../../test/render";
 import { renderWithNetwork } from "../../test/w02NetworkRender";
@@ -170,5 +176,110 @@ it("wraps the full title prompt as plain text and switches variants without savi
   await instructions.fill("", { timeout: 3000 });
   await vi.waitFor(() => expect(preview.element().textContent).toBe("Regenerate"));
   expect(requests).toEqual([""]);
+  expect(view.writes).toEqual([]);
+});
+
+it("opens the selected prompt from settings search even after closing it or filtering locally", async () => {
+  await using view = await openSettings("/settings/prompts#prompt-job");
+  const task = page.getByRole("button", { name: /Analyze a job posting/ });
+  await expect.element(task).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  const original = page.getByRole("region", { name: "Original prompt" });
+  await vi.waitFor(() =>
+    expect(original.element().textContent).toBe(jobPostingPrompt(JSON.stringify("{{posting}}"))),
+  );
+  expect(original.element().querySelector("input,textarea,[contenteditable]")).toBeNull();
+  const global = page.getByRole("combobox", { name: "Search settings" });
+  await task.click();
+  await expect.element(task).toHaveAttribute("aria-expanded", "false");
+  await global.fill("Analyze a job posting");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(task).toHaveAttribute("aria-expanded", "true");
+  const local = page.getByRole("searchbox", { name: "Search prompts" });
+  await local.fill("untrusted page data");
+  await expect.element(task).toBeVisible();
+  await local.fill("background");
+  await expect.element(task).not.toBeInTheDocument();
+  await global.fill("Application context in chat");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(local).toHaveValue("");
+  await expect
+    .element(page.getByRole("button", { name: /Application context in chat/ }))
+    .toHaveAttribute("aria-expanded", "true");
+  await page.viewport(375, 812);
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await vi.waitFor(() => expect(original.element().textContent).toBe(previewChatPrompt()));
+  expect(original.element().scrollWidth).toBeLessThanOrEqual(original.element().clientWidth);
+  expect(view.writes).toEqual([]);
+});
+
+it("reads the current import variant and lets users edit cover instructions without starting automation", async () => {
+  await using view = await openSettings("/settings/general");
+  const originalFetch = view.server.fetch;
+  let instructions = "Use $& and short sentences.";
+  const actions: string[] = [];
+  using _fetch = vi.spyOn(view.server, "fetch").mockImplementation(async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
+    if (url.pathname !== "/api/paperkite/documents") return originalFetch(input, init);
+    const req = await new Request(input, init).json();
+    actions.push(req.action);
+    if (req.action === "imports")
+      return Response.json({ type: "imports", templates: [], items: [] });
+    if (req.action === "saveAnalysisSettings") {
+      expect(req.settings.enabled).toBe(false);
+      instructions = req.settings.instructions;
+    }
+    return Response.json({
+      type: "settings",
+      settings:
+        req.purpose === "cover"
+          ? { revision: 1, enabled: false, selection: null, instructions }
+          : { revision: 1, enabled: true, selection: { instanceId: "provider", model: "example" } },
+    });
+  });
+  await act(() => view.router.navigate({ to: "/settings/prompts", hash: "prompt-context" }));
+  const local = page.getByRole("searchbox", { name: "Search prompts" });
+  await local.fill("short sentences");
+  await expect.element(page.getByRole("button", { name: /Draft a cover letter/ })).toBeVisible();
+  await local.fill("import templates");
+  await page.getByRole("button", { name: /Import templates/ }).click();
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  const original = page.getByRole("region", { name: "Original prompt" });
+  await vi.waitFor(() =>
+    expect(original.element().textContent).toBe(previewImportPrompt("cv", true)),
+  );
+  await page.getByRole("combobox", { name: "Document type" }).click();
+  await page.getByRole("option", { name: "Cover letter" }).click();
+  await vi.waitFor(() =>
+    expect(original.element().textContent).toBe(previewImportPrompt("cover", true)),
+  );
+  await page.getByRole("combobox", { name: "Preview variant" }).click();
+  await page.getByRole("option", { name: "Codex (default)", exact: true }).click();
+  await vi.waitFor(() =>
+    expect(original.element().textContent).toBe(previewImportPrompt("cover", false)),
+  );
+  await local.fill("Draft a cover letter");
+  await page.getByRole("button", { name: /Draft a cover letter/ }).click();
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await vi.waitFor(() =>
+    expect(original.element().textContent).toBe(previewCoverLetterPrompt(instructions)),
+  );
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  const input = page.getByRole("textbox", { name: "Cover letter instructions" });
+  await expect.element(input).toHaveValue(instructions);
+  await expect
+    .element(page.getByRole("switch", { name: "Draft cover letters for new applications" }))
+    .not.toBeChecked();
+  expect(actions.every((action) => action === "analysisSettings" || action === "imports")).toBe(
+    true,
+  );
+  await input.fill("Short sentences.");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Reset cover letter instructions" }))
+    .toBeVisible();
+  await page.getByRole("link", { name: "View prompts" }).click();
+  await expect.element(page.getByText("Short sentences.", { exact: true })).toBeVisible();
+  expect(actions.filter((a) => a === "saveAnalysisSettings")).toHaveLength(1);
   expect(view.writes).toEqual([]);
 });

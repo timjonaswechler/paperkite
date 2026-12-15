@@ -8,7 +8,12 @@ import {
 } from "../components/settings/settingsSearch";
 
 it("keeps the application pages together and resolves search results and old profile links", () => {
-  const pages = ["/settings/profile", "/settings/document-templates", "/settings/attachments"];
+  const pages = [
+    "/settings/profile",
+    "/settings/document-templates",
+    "/settings/attachments",
+    "/settings/prompts",
+  ];
   for (const enabled of [false, true]) {
     const groups = settingsNavGroups(enabled);
     expect(groups.find((group) => group.heading === "Application")?.paths).toEqual(pages);
@@ -145,4 +150,26 @@ it("omits Git routes and composer shortcuts even when every native capability is
   );
   expect(items.some((item) => item.to === "/settings/access")).toBe(false);
   expect(items.some((item) => String(item.to) === "/settings/worktrees")).toBe(false);
+});
+
+it("finds the individual prompt, import model and both template lists from settings", () => {
+  for (const [query, id] of [
+    ["Draft a cover letter", "prompt-cover"],
+    ["Analyze a job posting", "prompt-job"],
+    ["Import templates", "prompt-import"],
+    ["Adapt a document", "prompt-tailor"],
+    ["Application context in chat", "prompt-context"],
+    ["Generate a chat title", "prompt-title"],
+    ["Document analysis model", "template-analysis-model"],
+    ["Import CV", "template-cv"],
+    ["Import cover letter", "template-cover"],
+    ["Default template CV", "template-cv"],
+    ["ZIP cover letter", "template-cover"],
+  ] as const) {
+    const [match] = searchSettings(query);
+    expect(match?.id, query).toBe(id);
+    expect(match?.to).toBe(
+      id.startsWith("prompt-") ? "/settings/prompts" : "/settings/document-templates",
+    );
+  }
 });

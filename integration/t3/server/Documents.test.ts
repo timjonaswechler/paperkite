@@ -1,3 +1,4 @@
+import { previewImportPrompt } from "@paperkite/core/ApplicationPrompts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import type { Mapping, Original } from "@paperkite/contracts/documents";
@@ -67,6 +68,10 @@ it.effect("uses the chosen text generator for both kinds and rejects invented sp
         settingsRevision: 1,
       } as const;
       expect(yield* DocumentAnalysis.analyzeDocument(request, selection)).toEqual([mapping]);
+      const preview = previewImportPrompt(kind, true);
+      expect(preview).not.toContain(mapping.match);
+      expect(preview.replace("{{paragraph}}", mapping.match)).toBe(prompts.at(-1));
+      expect(preview).toContain(previewImportPrompt(kind, false));
       expect(prompts.at(-1)).toContain(kind === "cv" ? "a CV" : "a cover letter");
       expect(
         yield* Effect.flip(

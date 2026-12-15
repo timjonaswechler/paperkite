@@ -17,11 +17,9 @@ import { Spinner } from "../components/ui/spinner";
 import { runtime } from "../lib/runtime";
 import { PromptText } from "./PromptText";
 
-function PromptContent({ custom }: { custom: boolean }) {
-  const gt = useGT();
-  const [mode, setMode] = useState<keyof TitlePrompts>("initial");
+export function useTitleTemplates() {
   const [templates, setTemplates] = useState<TitlePrompts | null>();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- request the fixed templates only while the preview is open
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- request the fixed templates only in the preview or the searchable prompt list
   useEffect(() => {
     if (templates !== undefined) return;
     const controller = new AbortController();
@@ -44,12 +42,26 @@ function PromptContent({ custom }: { custom: boolean }) {
     return () => controller.abort();
   }, [templates]);
 
+  return { templates, reload: () => setTemplates(undefined) };
+}
+
+export function TitlePromptContent({
+  custom,
+  instructions,
+  source: { templates, reload },
+}: {
+  custom: boolean;
+  instructions?: string;
+  source: ReturnType<typeof useTitleTemplates>;
+}) {
+  const gt = useGT();
+  const [mode, setMode] = useState<keyof TitlePrompts>("initial");
   if (templates === undefined) return <Spinner />;
   if (templates === null)
     return (
       <div role="alert" className="flex items-center gap-2 text-sm">
         <T>Could not load the prompt.</T>
-        <Button variant="outline" size="sm" onClick={() => setTemplates(undefined)}>
+        <Button variant="outline" size="sm" onClick={reload}>
           <T>Try again</T>
         </Button>
       </div>
@@ -82,10 +94,22 @@ function PromptContent({ custom }: { custom: boolean }) {
       </Select>
       <PromptText
         label={gt("Built-in prompt")}
-        text={custom ? templates[mode].custom : templates[mode].standard}
+        text={
+          custom
+            ? templates[mode].custom.replace(
+                "{{instructions}}",
+                () => instructions ?? "{{instructions}}",
+              )
+            : templates[mode].standard
+        }
       />
     </div>
   );
+}
+
+function BuiltInTitle({ custom }: { custom: boolean }) {
+  const source = useTitleTemplates();
+  return <TitlePromptContent custom={custom} source={source} />;
 }
 
 export function TitlePromptPreview({ custom }: { custom: boolean }) {
@@ -97,7 +121,7 @@ export function TitlePromptPreview({ custom }: { custom: boolean }) {
         <LockKeyholeIcon className="size-3.5" />
       </CollapsibleTrigger>
       <CollapsiblePanel className="mt-2">
-        <PromptContent custom={custom} />
+        <BuiltInTitle custom={custom} />
       </CollapsiblePanel>
     </Collapsible>
   );

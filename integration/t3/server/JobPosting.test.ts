@@ -1,7 +1,18 @@
 import "../../preview/browserTestIsolation.ts";
 import { chromium } from "playwright-core";
 import { expect, it } from "@effect/vitest";
-import { postingText, postingUrl, renderPosting, usablePosting } from "./JobPosting.ts";
+import { jobPostingPrompt } from "@paperkite/core/ApplicationPrompts";
+import * as Effect from "effect/Effect";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { vi } from "vite-plus/test";
+import { analyzeText } from "./StructuredAnalysis.ts";
+import {
+  analyzePostingText,
+  postingText,
+  postingUrl,
+  renderPosting,
+  usablePosting,
+} from "./JobPosting.ts";
 
 it("rechecks redirects and rejects local, credentialed and non-HTTPS targets", () => {
   const base = postingUrl("https://jobs.paperkite.com/jobs");
@@ -96,3 +107,29 @@ it("reads the embedded JobPosting when the visible page is only a shell", async 
     await browser.close();
   }
 });
+
+vi.mock(import("./StructuredAnalysis.ts"), () => ({ analyzeText: vi.fn() }));
+
+it.effect("matches the extraction preview without including the submitted posting", () =>
+  Effect.gen(function* () {
+    const model = vi.mocked(analyzeText);
+    const posting = 'Example Ltd.\nDeveloper "frontend"';
+    model.mockReturnValue(
+      Effect.succeed(
+        JSON.stringify({
+          company: "Example Ltd.",
+          position: "Developer",
+          posting,
+          deadline: "",
+          contact: "",
+        }),
+      ),
+    );
+    yield* analyzePostingText(posting);
+    const preview = jobPostingPrompt(JSON.stringify("{{posting}}"));
+    expect(preview).not.toContain("Example Ltd.");
+    expect(preview.replace('"{{posting}}"', JSON.stringify(posting))).toBe(
+      model.mock.calls[0]?.[0],
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

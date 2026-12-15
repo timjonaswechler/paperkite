@@ -1,3 +1,4 @@
+import { PromptLink } from "../../paperkite/PromptLink";
 import { useGT } from "gt-react";
 import { useState } from "react";
 import { TitlePromptPreview } from "../../paperkite/TitlePromptPreview";
@@ -24,6 +25,7 @@ export function ThreadTitleInstructionsSettings() {
       serverScoped
       settingKeys={["threadTitleInstructions"]}
       {...searchableSetting("thread-title-instructions")}
+      control={<PromptLink target="prompt-title" />}
       description={gt(
         "Your instructions take precedence when they conflict with the built-in prompt.",
       )}

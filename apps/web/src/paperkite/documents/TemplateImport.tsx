@@ -867,6 +867,7 @@ export function TemplateImport({
     <>
       {inSettings ? (
         <DocumentUploadRow
+          id={kind === "cv" ? "template-cv" : "template-cover"}
           title={kind === "cv" ? gt("CV") : gt("Cover letter")}
           description={
             kind === "cv"

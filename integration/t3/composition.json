@@ -784,6 +784,13 @@
   ],
   "overrides": [
     {
+      "source": "integration/t3/overrides/apps/web/src/components/settings/FoldedSettingsSection.tsx",
+      "target": "apps/web/src/components/settings/FoldedSettingsSection.tsx",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "9c3199c75f33ded1f29dd3e6516846bc6d303f2fc11cb6e9164f92db839c52d4",
+      "reason": "Open the first prompt without moving keyboard focus, reopen a closed section on repeated settings searches and let translated titles wrap on small screens."
+    },
+    {
       "source": "integration/t3/overrides/apps/web/src/components/settings/ThreadDetailsItemsRow.tsx",
       "target": "apps/web/src/components/settings/ThreadDetailsItemsRow.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -5877,7 +5884,7 @@
       "target": "apps/web/src/components/settings/ThreadTitleInstructionsSettings.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "0a401f44ac16138021ec58f477b5a1aa36514ef3d93d80546ad00a9d4c00bd96",
-      "reason": "Keep project-scoped title instructions editable alongside the native provider's read-only title templates."
+      "reason": "Keep project-scoped title instructions editable alongside the native provider's read-only title templates and link back to the application prompt."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/UsageProviderSettings.tsx",
@@ -9048,7 +9055,7 @@
       "target": "apps/web/src/components/settings/SettingsSidebarNav.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "4ca59c109779edf3168a80a85cc13d964c4d2ffa32371af2722f476df66068b8",
-      "reason": "Keep product settings navigation narrowed and remove T3 Connect account controls and their Clerk component imports."
+      "reason": "Group application prompts with profiles, templates and attachments. Keep product settings navigation narrowed and remove T3 Connect account controls and their Clerk component imports."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx",
@@ -9475,7 +9482,7 @@
       "target": "apps/web/src/components/settings/settingsSearch.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "a39909251cfaf5e1262d333cbb12bc9a19b2c83d65f7d987dcf065a97b963fa8",
-      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Name the ordinary-folder project group Workspace and index its translated label, project controls, automatic cover letters and their expandable prompt settings. Make the job search preset discoverable in scheduled tasks."
+      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Name the ordinary-folder project group Workspace and index its translated label, project controls, automatic cover letters and their expandable prompt settings. Make the job search preset discoverable in scheduled tasks. Index each application prompt, template list and the import model separately."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarChrome.tsx",

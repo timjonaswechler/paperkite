@@ -1,3 +1,4 @@
+import { PromptLink } from "../PromptLink";
 import { coverInstructionsLimit, type AnalysisSettings } from "@paperkite/contracts/documents";
 import { previewCoverLetterPrompt } from "@paperkite/core/CoverPrompt";
 import { ProviderInstanceId, type ModelSelection } from "@t3tools/contracts/single-server";
@@ -13,6 +14,7 @@ import {
   SETTINGS_PICKER_TRIGGER_CLASSNAME,
   SettingResetButton,
   SettingsRow,
+  useSettingsSearchTargetId,
 } from "../../components/settings/settingsLayout";
 import { useSearchableSetting } from "../../components/settings/settingsSearch";
 import { useScopedSettings } from "../../components/settings/useScopedSettings";
@@ -105,7 +107,7 @@ function ModelControls({
   );
 }
 
-function useAnalysisSettings(purpose?: "cover") {
+export function useAnalysisSettings(purpose?: "cover") {
   const [value, setValue] = useState<AnalysisSettings | null>();
   const { busy, run, error, setError } = useDocumentActions();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- read the server preference on entry and after an explicit retry
@@ -209,6 +211,7 @@ export function DocumentAnalysisRow() {
   return (
     <ModelRow
       state={state}
+      id="template-analysis-model"
       onToggle={(enabled) => {
         if (state.value) void state.save({ ...state.value, enabled });
       }}
@@ -221,6 +224,10 @@ export function CoverLetterSettings() {
   const searchableSetting = useSearchableSetting();
   const setting = searchableSetting("cover-letter-instructions");
   const state = useAnalysisSettings("cover");
+  // A direct link lets users edit preferences without enabling paid drafting.
+  const target = useSettingsSearchTargetId();
+  const [requested, setRequested] = useState(false);
+  if (target === setting.id && !requested) setRequested(true);
   const { value, save, busy } = state;
   const [draft, setDraft] = useState<string | null>(null);
   const saved = value?.instructions ?? "";
@@ -241,17 +248,21 @@ export function CoverLetterSettings() {
     <>
       <ModelRow
         state={state}
-        id={value === null || value?.enabled === false ? setting.id : undefined}
+        id={value === null ? setting.id : undefined}
         onToggle={(enabled) =>
           requestLeave(() => {
-            if (value) void save({ ...value, enabled });
+            if (value)
+              void save({ ...value, enabled }).then((ok) => {
+                if (ok) setRequested(false);
+              });
           })
         }
       />
-      {value?.enabled && (
+      {value && (value.enabled || requested) && (
         <AdvancedSettings targetIds={[setting.id]}>
           <SettingsRow
             {...setting}
+            control={<PromptLink target="prompt-cover" />}
             className="rounded-none"
             serverScoped
             description={gt(

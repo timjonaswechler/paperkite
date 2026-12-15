@@ -15,7 +15,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
-import { createApplications, createPostingAnalyses, listApplications } from "./Applications.ts";
+import { createChatContext, prepareContext } from "./ChatContext.ts";
+import { previewChatPrompt } from "@paperkite/core/ApplicationPrompts";
+import {
+  createApplications,
+  createPostingAnalyses,
+  listApplications,
+  saveApplication,
+} from "./Applications.ts";
 import { makeCoverLetters } from "./CoverLetters.ts";
 import { makePostingAnalyses } from "./PostingAnalyses.ts";
 
@@ -362,5 +369,25 @@ it.effect("drafts once from the confirmed posting only after a successful review
       state: "review",
       body: answer.body,
     });
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("matches the chat preview with isolated application and profile placeholders", () =>
+  Effect.gen(function* () {
+    yield* setup;
+    yield* createChatContext;
+    const saved = yield* saveApplication(application(a));
+    const delivery = yield* prepareContext({ applicationId: a, threadId: b }, true);
+    expect(delivery).not.toBeNull();
+    const preview = previewChatPrompt();
+    expect(preview).not.toContain("Private application note");
+    const fields = Object.fromEntries(Object.entries(saved!).filter(([key]) => key !== "id"));
+    expect(
+      preview
+        .replace("{{application}}", JSON.stringify(fields))
+        .replace('["{{profile}}"]', JSON.stringify([profile[0]]))
+        .replace('["{{savedCV}}"]', "[]")
+        .replace('["{{savedCover}}"]', "[]"),
+    ).toBe(delivery?.text);
   }).pipe(Effect.provide(database)),
 );

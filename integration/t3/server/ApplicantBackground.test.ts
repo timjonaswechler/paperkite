@@ -1,3 +1,4 @@
+import { previewTailorPrompt } from "@paperkite/core/ApplicationPrompts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { createDocuments, makeStore } from "@paperkite/core/DocumentStore";
@@ -58,6 +59,20 @@ it.effect(
         const proposed = yield* tailorDocument({ ...request, kind }, application);
         expect(proposed).toEqual([{ ...draft, entries: ["Suggestion"] }, hidden, ...privateFields]);
         const prompt = model.mock.calls.at(-1)?.[0];
+        const preview = previewTailorPrompt(kind, true);
+        expect(preview).not.toContain("Übersee");
+        expect(
+          preview
+            .replace('["{{profile}}"]', JSON.stringify([experience]))
+            .replace('["{{savedCV}}"]', "[]")
+            .replace(
+              '["{{fields}}"]',
+              JSON.stringify([draft, { key: "experience", label: "Roles", entries: [] }]),
+            )
+            .replace("{{company}}", application.company)
+            .replace("{{position}}", application.position)
+            .replace("{{posting}}", application.posting),
+        ).toBe(prompt);
         expect(prompt).toContain("Open-54");
         expect(prompt).toContain("Projekt Übersee");
         expect(prompt).toContain("Team 5");

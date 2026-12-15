@@ -145,6 +145,7 @@ export function DocumentFileButton({
 }
 
 export function DocumentUploadRow({
+  id,
   title,
   description,
   status,
@@ -152,6 +153,7 @@ export function DocumentUploadRow({
   children,
   ...picker
 }: FilePicker & {
+  id?: string;
   title: string;
   description: string;
   status?: ReactNode;
@@ -165,6 +167,7 @@ export function DocumentUploadRow({
     : gt("DOCX, ODT or LaTeX ZIP up to 5 MiB · TEX up to 300 KB");
   return (
     <SettingsRow
+      id={id}
       {...handlers}
       role="group"
       aria-label={title}
