@@ -99,6 +99,10 @@ function leading(rows: readonly PostingSummary[], offline: boolean, gt: ReturnTy
   );
 }
 
+function positionLabel(row: PostingSummary, gt: ReturnType<typeof useGT>) {
+  return row.position.trim() || gt("Job {id}", { id: row.id.slice(0, 6) });
+}
+
 export function PreparationIndicator({
   rows,
   offline,
@@ -108,25 +112,36 @@ export function PreparationIndicator({
 }) {
   const gt = useGT();
   const lead = leading(rows, offline, gt);
-  const position = (row: PostingSummary) =>
-    row.position.trim() || gt("Job {id}", { id: row.id.slice(0, 6) });
+  const status = lead && signal(lead, offline, gt);
   return (
     <>
       <span role="status" className="sr-only">
         {rows
           .map((row) =>
-            [row.company || row.host, position(row), signal(row, offline, gt).label].join(" · "),
+            [row.company || row.host, positionLabel(row, gt), signal(row, offline, gt).label].join(
+              " · ",
+            ),
           )
           .join(". ")}
       </span>
-      {lead && (
-        <PreparationSignal>
+      {lead && status && (
+        <PreparationSignal
+          tooltip={
+            <span className="mb-1 grid max-w-64 grid-cols-1 gap-0.5 border-b pb-1">
+              <span className="flex items-center justify-between gap-3">
+                <span className="truncate font-medium">{lead.company.trim() || lead.host}</span>
+                <Status row={lead} offline={offline} />
+              </span>
+              <span className="line-clamp-2 text-muted-foreground">{positionLabel(lead, gt)}</span>
+            </span>
+          }
+        >
           <span
-            className={cn(
-              "block size-2.5 rounded-full border-2 border-background bg-current",
-              signal(lead, offline, gt).color,
-            )}
-          />
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-1 -right-1 grid size-3.5 place-items-center rounded-full bg-background ring-1 ring-background"
+          >
+            <status.Icon className={cn("size-3.5", status.color)} strokeWidth={2.5} />
+          </span>
         </PreparationSignal>
       )}
     </>
@@ -150,8 +165,6 @@ export function PostingPreparations({
   const [folded, setFolded] = useState(false);
   const title = gt("In preparation");
   const lead = leading(rows, offline, gt);
-  const position = (row: PostingSummary) =>
-    row.position.trim() || gt("Job {id}", { id: row.id.slice(0, 6) });
   return (
     <>
       {lead && (
@@ -180,7 +193,7 @@ export function PostingPreparations({
                         <Status row={row} offline={offline} />
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {position(row)}
+                        {positionLabel(row, gt)}
                       </span>
                     </span>
                   </SidebarMenuButton>

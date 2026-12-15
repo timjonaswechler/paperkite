@@ -6,7 +6,9 @@ Für den PDF-Export brauchst du pro Dokument eine passende Vorlage. Importiere d
 
 Öffne **Neue Bewerbung**. Du kannst Unternehmen und Position direkt eintragen und mit **Weiter** zur Vorlagenauswahl gehen. Für die automatische Erkennung fügst du den öffentlichen HTTPS-Link zur Stellenanzeige ein und wählst **Analyse starten**. Erst damit beauftragst du Codex. Dabei können Kosten entstehen.
 
-Sobald der Server den Auftrag angenommen hat, schließt sich das Fenster. Deine bisherige Bewerbung bleibt geöffnet. Unter **In Vorbereitung** in der Seitenleiste findest du die Stelle zunächst am Namen der Website und einer kurzen Kennung. Bei geschlossener Seitenleiste zeigt ein farbiger Punkt am Schalter an, dass dort ein Eintrag liegt.
+Sobald der Server den Auftrag angenommen hat, schließt sich das Fenster. Deine bisherige Bewerbung bleibt geöffnet. Unter **In Vorbereitung** in der Seitenleiste erkennst du die Stelle zunächst am Namen der Website und einer kurzen Kennung.
+
+Bei geschlossener Seitenleiste siehst du das Statussymbol direkt am Schalter. Zeige mit der Maus darauf oder wähle den Schalter mit der Tabulatortaste aus, um die Stelle und ihren Status zu sehen. Wenn mehrere Analysen laufen, haben fehlende Angaben und Fehler Vorrang. Öffne die Seitenleiste, um alle Vorbereitungen zu sehen.
 
 - **Analyse** zeigt die bisherige Laufzeit. Paperkite bearbeitet bis zu zwei Stellen gleichzeitig. Weitere Stellen warten auf einen freien Platz. Du kannst einen Eintrag öffnen, Angaben ergänzen und mit **Speichern und schließen** zurückkehren. Nur **Analyse stoppen** bricht den Auftrag ab.
 - Bei **Eingabe** konnte Paperkite die Anzeige nicht auslesen. Füge den Text unter **Stellenanzeige** ein und wähle **Eingefügten Text analysieren** oder fülle die Felder selbst aus. Auch nach einem Fehler oder Serverneustart kannst du die Analyse selbst erneut starten.

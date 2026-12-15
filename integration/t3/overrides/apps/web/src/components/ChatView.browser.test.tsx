@@ -1495,6 +1495,14 @@ it("continues a posting analysis in the sidebar and preserves manual changes unt
   await group.click();
   await expect.element(group.getByText("Analysis", { exact: false })).toBeVisible();
   await group.click();
+  const toggle = page.getByRole("button", { name: "Toggle main sidebar" });
+  await toggle.click();
+  await userEvent.unhover(toggle);
+  await userEvent.hover(toggle);
+  const tooltip = page.getByRole("tooltip");
+  await expect.element(tooltip).toBeVisible();
+  await expect.element(tooltip).toMatchTextContent(/example\.org.*Analysis/);
+  await toggle.click();
   await sidebar.getByRole("button", { name: /example.org/ }).click();
   await dialog.getByLabelText("Position").fill("My role");
   if (!job) throw new Error("Missing preparation");
@@ -1524,6 +1532,11 @@ it("continues a posting analysis in the sidebar and preserves manual changes unt
   });
   await expect.element(group).not.toBeInTheDocument();
   await expect.element(sidebar.getByText("My role")).toBeVisible();
+  await toggle.click();
+  await userEvent.unhover(toggle);
+  await userEvent.hover(toggle);
+  await expect.element(tooltip).toMatchTextContent(/^Toggle main sidebar/);
+  await toggle.click();
 });
 
 it("reopens a phone preparation, asks for text and starts a retry only on explicit request", async () => {
@@ -1542,10 +1555,18 @@ it("reopens a phone preparation, asks for text and starts a retry only on explic
     draft: {},
     proposal: null,
   };
+  const running = {
+    ...job,
+    id: "132e5361-07aa-40de-a6bc-1ef09d13703d",
+    host: "other.example.org",
+    url: "https://other.example.org/1",
+    company: "Hafenwerk",
+    state: "running" as const,
+  };
   await using _server = installFakeServer([], {
     applications: [],
     applicationRequest: async (request) => {
-      if (request.method === "GET") return Response.json({ postings: [job], letters: [] });
+      if (request.method === "GET") return Response.json({ postings: [running, job], letters: [] });
       const command: AnalysisCommand = await request.json();
       if (command.action === "analyzeText")
         job = { ...job, draft: command.draft, version: 2, state: "queued" };
@@ -1559,7 +1580,18 @@ it("reopens a phone preparation, asks for text and starts a retry only on explic
   const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false });
-  await page.getByRole("button", { name: "Toggle main sidebar" }).click();
+  const toggle = page.getByRole("button", { name: "Toggle main sidebar" });
+  await act(() => toggle.element().focus());
+  await userEvent.tab({ shift: true });
+  await userEvent.tab();
+  await expect.element(toggle).toHaveFocus();
+  const tooltip = page.getByRole("tooltip");
+  await expect.element(tooltip).toBeVisible();
+  await expect.element(toggle).toHaveAccessibleDescription(/example\.org.*Input.*Job 913b12/);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(tooltip).not.toBeInTheDocument();
+  await expect.element(toggle).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
   await page.getByRole("button", { name: /example.org/ }).click();
   const dialog = page.getByRole("dialog", { name: "New application" });
   const retry = dialog.getByRole("button", { name: "Analyze pasted text" });
