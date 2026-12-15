@@ -112,6 +112,7 @@ describe("searchSettings", () => {
   });
 
   it("finds the Scheduled tasks page", () => {
+    expect(searchSettings("job search")[0]?.id).toBe("scheduled-tasks");
     expect(searchSettings("scheduled tasks")[0]).toMatchObject({
       id: "scheduled-tasks",
       to: "/settings/scheduled-tasks",

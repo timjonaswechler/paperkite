@@ -947,6 +947,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "scheduled-tasks",
+    searchTerms: [msg("Job search")],
     title: msg("Scheduled tasks"),
     to: "/settings/scheduled-tasks",
   },

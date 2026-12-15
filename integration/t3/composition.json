@@ -1439,7 +1439,7 @@
       "target": "apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "5f88933c2ad285e4f2a2571bb64a9cd7d4e16ebad6985d8d073a806cfa0161d0",
-      "reason": "W01: Bind retained settings and update protections to the current ID-free single-server contract; retire obsolete multi-server assumptions without restoring removed product features. The bound-thread model fixture owns a fresh AtomRegistry, disposed after unmount, so a preceding test's cached empty provider snapshot cannot replace the current model's display name."
+      "reason": "W01: Bind retained settings and update protections to the current ID-free single-server contract; retire obsolete multi-server assumptions without restoring removed product features. The bound-thread model fixture owns a fresh AtomRegistry, disposed after unmount, so a preceding test's cached empty provider snapshot cannot replace the current model's display name. Exercise paused job searches, project selection and the result thread."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/StorageSettings.browser.test.tsx",
@@ -9160,7 +9160,7 @@
       "target": "apps/web/src/components/settings/ScheduledTasksSettings.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "57175009995716df20f6a455e15644b1462e27923b843d40649f870ebdab78b7",
-      "reason": "Limit new scheduled task launches to the project folder rather than Git worktrees."
+      "reason": "Limit new scheduled task launches to the project folder rather than Git worktrees. Offer a paused job search preset with supervised access and a continuing result thread outside application projects."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/SettingInheritance.tsx",
@@ -9475,7 +9475,7 @@
       "target": "apps/web/src/components/settings/settingsSearch.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "a39909251cfaf5e1262d333cbb12bc9a19b2c83d65f7d987dcf065a97b963fa8",
-      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Name the ordinary-folder project group Workspace and index its translated label, project controls, automatic cover letters and their expandable prompt settings."
+      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Name the ordinary-folder project group Workspace and index its translated label, project controls, automatic cover letters and their expandable prompt settings. Make the job search preset discoverable in scheduled tasks."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarChrome.tsx",

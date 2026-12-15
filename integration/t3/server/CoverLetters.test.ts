@@ -17,6 +17,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { createApplications, createPostingAnalyses, listApplications } from "./Applications.ts";
 import { makeCoverLetters } from "./CoverLetters.ts";
+import { makePostingAnalyses } from "./PostingAnalyses.ts";
 
 const database = NodeSqliteClient.layer({ filename: ":memory:" }).pipe(
   Layer.provide(NodeServices.layer),
@@ -316,4 +317,50 @@ it.effect(
         "disabled",
       );
     }).pipe(Effect.provide(database)),
+);
+
+it.effect("drafts once from the confirmed posting only after a successful review", () =>
+  Effect.gen(function* () {
+    const store = yield* setup;
+    yield* store.saveAnalysisSettings(enable, "cover");
+    const prompts: string[] = [];
+    const letters = yield* makeCoverLetters((_, prompt) => {
+      prompts.push(prompt);
+      return Effect.succeed(answer);
+    });
+    const analyses = yield* makePostingAnalyses(() =>
+      Effect.succeed({
+        company: "Unconfirmed company",
+        position: "Engineer",
+        contact: "",
+        deadline: "",
+        posting: "Unconfirmed posting",
+      }),
+    );
+    yield* analyses.execute({
+      action: "start",
+      id: a,
+      url: "https://example.org/jobs/1",
+      draft: {},
+    });
+    yield* analyses.drain;
+    expect(yield* analyses.list).toMatchObject([{ state: "review", version: 1 }]);
+    const confirmed = { ...application(a), analysisVersion: 1 };
+    expect(yield* letters.save({ ...confirmed, analysisVersion: 2 })).toBeNull();
+    yield* letters.drain;
+    expect(prompts).toEqual([]);
+    expect(yield* letters.list).toEqual([]);
+    expect(yield* letters.save(confirmed)).toMatchObject({ id: a });
+    expect(yield* letters.save(confirmed)).toBeNull();
+    yield* letters.drain;
+    expect(yield* analyses.list).toEqual([]);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain("Studio a");
+    expect(prompts[0]).toContain(answer.requirement);
+    expect(prompts[0]).not.toContain("Unconfirmed");
+    expect(yield* letters.execute(read(a))).toMatchObject({
+      state: "review",
+      body: answer.body,
+    });
+  }).pipe(Effect.provide(database)),
 );
