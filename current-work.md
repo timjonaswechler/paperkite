@@ -1,6 +1,18 @@
 # Paperkite: Gesamtauftrag und aktuelle Arbeit
 
-Diese Arbeitsnotiz verbindet den übergeordneten Neuaufbau mit den unmittelbar vereinbarten Ausschlüssen und dem nächsten Umsetzungsschritt. Maßgeblich bleiben die [Architektur](docs/internals/architecture.md), der [Entwicklungsablauf](docs/operations/development.md) und der [Updateablauf](docs/operations/upstream.md). Die Zusammenfassung setzt bereits getroffene Architekturentscheidungen nicht auf den früheren Vorschlagsstand zurück.
+Maßgeblich bleiben die [Architektur](docs/internals/architecture.md), der [Entwicklungsablauf](docs/operations/development.md) und der [Updateablauf](docs/operations/upstream.md).
+
+## Zwischenstand vom 16. Dezember 2026
+
+Der Ausbau der Bewerbungsfunktionen pausiert. Bei der nächsten Architekturprüfung hat die Kopplung zwischen Arbeitsfläche, Chat und Navigation Vorrang. Die älteren Abschnitte zum Grundgerüst dokumentieren den damaligen Stand.
+
+**Warum der Hauptthread wieder sichtbar werden kann.** In einer Bewerbung belegt die Übersicht oder das ausgewählte Dokument die Mitte. Der Assistent öffnet sich rechts. [ApplicationWorkspace](apps/web/src/paperkite/ApplicationWorkspace.tsx) gibt dafür die Arbeitsfläche an die native Threadansicht weiter. [ChatView](integration/t3/overrides/apps/web/src/components/ChatView.tsx) zeigt den Chat in diesem Fall im rechten Panel. Bei einem direkten Threadlink außerhalb eines Bewerbungsprojekts fehlt diese Zuordnung. Dann belegt der Chat die Mitte. Auch die [geplante Jobsuche](docs/user/jobsuche.md) führt ihre Ergebnisse bisher in einem Thread je Suchauftrag.
+
+**Offene Architekturfrage.** Was bestimmt die sichtbare Arbeitsfläche, wenn ein Nutzer einen Chat öffnet, einen Ergebnislink aufruft oder den letzten Tab schließt? Beim Prüfen dieser Wege müssen die Zuordnung zur Bewerbung, der gewählte Dokumentbereich und ungesendete Entwürfe erhalten bleiben. Die Verwendung einzelner T3-Komponenten allein sichert dieses Verhalten nicht.
+
+Für [#1](https://github.com/timjonaswechler/paperkite/issues/1) wurde die Trennung von Bewerbungen, Chats und Jobsuche bevorzugt. Diese Navigation und der [Stelleneingang aus #12](https://github.com/timjonaswechler/paperkite/issues/12) sind Entwürfe. Der [Suchauftrag aus #10](https://github.com/timjonaswechler/paperkite/issues/10) und die Entscheidung, einen Treffer in eine Bewerbung zu übernehmen, sind getrennte Vorgänge. Ein Suchlauf legt keine Bewerbung an.
+
+**Plattform.** Paperkite bleibt vorerst eine Weboberfläche auf einem selbst gehosteten Server. Ob eine Desktop-App den lokalen Betrieb verbessern würde, ist eine separate offene Frage. Dieselbe Oberfläche in einem Desktopfenster würde die Kopplung an die Threadnavigation beibehalten.
 
 ## Übergeordneter Auftrag
 
@@ -48,17 +60,17 @@ Eigene Quellen **und das zusammengesetzte Produkt** prüfen; unsere Änderungen 
 
 Technische T3-Dokumentation referenzieren und Paperkite-Abweichungen eindeutig dokumentieren. T3-spezifische Veröffentlichungsinfrastruktur, fremde Secrets sowie Desktop-/Mobile-Releases nicht blind übernehmen. Ausgangspunkt ist das Webprodukt mit eigenem Server.
 
-## Gesamtvorgehen und Entscheidungspunkte
+## Ursprüngliches Vorgehen und Entscheidungspunkte
 
 1. **Isolierten Arbeitsstand schaffen — abgeschlossen.** Ausgangsstand erhalten, Branch und Entwicklungsdaten trennen; kein Reset, Stash oder ungefragtes Übernehmen fremder Änderungen. Weitergearbeitet wird im bestehenden MacBook-Checkout auf `architecture/upstream-core`, nicht in einem weiteren Checkout.
 2. **Architektur untersuchen und verbindlich festlegen — abgeschlossen.** Zielarchitektur, Projektstruktur, Abhängigkeitsregeln, Update-/Ausstiegspfad und ausgeschlossene Ansätze sind gemeinsam festgelegt; siehe Architekturentscheidung.
 3. **Kleines Grundgerüst beweisen — begonnen, noch nicht abgeschlossen.** Unverändertes T3, eigene Oberfläche, native Chats und Panels, tatsächliche Funktionssperren, isolierte Laufzeit, Produktionsbuild, relevante Produktprüfungen und kontrollierten T3-Pin-Wechsel nachweisen. Vorhandener Code allein gilt nicht als Abnahme. Bei untragbaren Kopplungen die Architekturfrage erneut vorlegen, nicht stillschweigend grundlegend umbauen.
-4. **Paperkite schrittweise neu aufbauen — noch nicht begonnen.** Bestehenden Code und Tests als Referenz verwenden und bewährte Teile gezielt übernehmen, nicht die alte Struktur pauschal kopieren. Dokumente bleiben die Hauptarbeitsfläche; Chat im rechten Panel und Auftragsdarstellung über Thread-Details sind die zu untersuchende UI-Richtung.
+4. **Paperkite schrittweise neu aufbauen — begonnen, derzeit pausiert.** Die Bewerbung und ihre Dokumente bilden die Hauptarbeitsfläche. Der Assistent und die Thread-Details sind in den Bewerbungsbereich integriert.
 5. **Migration und Umstellung separat planen — noch nicht begonnen.** Keine produktiven Daten verändern oder laufenden Dienste ersetzen. Datenübernahme und Rollout benötigen einen eigenen überprüfbaren Plan und eine separate Freigabe.
 
 Die untenstehenden Funktionsausschlüsse sind eine ausdrücklich vorgezogene Teilentscheidung aus Schritt 4 zur Begrenzung des Grundgerüsts. Sie bedeuten keine Freigabe für den übrigen fachlichen Neuaufbau, Migration oder Rollout.
 
-## Bewerbungsbereich auf dem Entwicklungsbranch
+## Bewerbungsbereich
 
 Der erste freigegebene Bewerbungsablauf umfasst eine Bewerbung pro Stelle, die Auswahl in der Seitenleiste und eine Übersicht mit Status, Kontakt, Frist, Stellenanzeige und Notizen. Die technische Grundlage der früheren Webserver-Version bleibt auf `webserver-only` verfügbar. Die nachfolgenden historischen Schritte beschreiben die Grundlage.
 
@@ -67,7 +79,7 @@ Der erste freigegebene Bewerbungsablauf umfasst eine Bewerbung pro Stelle, die A
 - Die Kontextübergabe gilt je Chat. Nach der ersten Übergabe erfordert eine Aktualisierung eine ausdrückliche Auswahl. Die Regeln zu gespeicherten Feldern, Notizen, freigegebenen Entwürfen und Änderungsvorschlägen im Chat stehen unter [Dokumente](docs/user/dokumente.md). Die Auswahl des Kontexts beschränkt keine Betriebssystemrechte oder anderen Agentenwerkzeuge.
 - Dokumentversionen, eine Ereigniszeitleiste und eigene Bewerbungswerkzeuge sind noch offen. Es wurden keine vorhandenen Projekte oder Unterhaltungen in Bewerbungen überführt.
 
-## Aktueller Stand und unmittelbarer Arbeitsauftrag
+## Historischer Stand des Grundgerüsts
 
 - Schritt 3 der neuen Paperkite-Grundlage ist noch nicht abgeschlossen. Vor der Fortsetzung auf `beast` wird die ausdrücklich freigegebene Knip-Bereinigung im bestehenden Checkout abgeschlossen und über den regulären eigenen Commit-Hook geprüft. Danach folgt der autorisierte WIP-Checkpoint mit getrennten Prüfunterlagen; ein Commit oder Rechnerwechsel ist keine Gesamtproduktabnahme.
 - Die PR-Entkopplung ist implementiert: Beide Paperkite-Profile sperren PR-Operationen; der Server baut keine PR-Dienste oder Sync-/Watch-/Link-Worker auf. Die PR-Route, Navigation, Panels, Composer-Suche und PR-Drop-Einstiege sind entfernt. Generische Markdown-/Dokumentbausteine bleiben wiederverwendet, ohne PR-/Issue-Abfragen aufzubauen. Die lokalen Importgraphen beider Produkteinstiege erreichen keine PR-Implementierungen mehr. Git ist inzwischen einschließlich Dateisuche und CLI aus der aktiven Zusammensetzung entkoppelt. Pairing und zusätzliche Environments sind inzwischen an den operativen Grenzen und in den wesentlichen Web-Einstiegen gesperrt; eine vollständige statische Entkopplung ist damit nicht behauptet.
@@ -77,7 +89,7 @@ Der erste freigegebene Bewerbungsablauf umfasst eine Bewerbung pro Stelle, die A
 - Der Server konstruiert keine nativen Issue-/Tracker-/Linkdienste oder Hosting-/Repository-Discovery. MCP registriert keine Issue-Tools; Workflows überspringen Issue-Polling vor Cursoränderungen. Ein vorhandener Nichtverfügbarkeitsport darf die erfasste Profilgrenze nicht wieder öffnen; Issue-Operationen und issueverknüpfte Workflowstarts scheitern vor Projekt-/Threadänderungen. Provider-Anmeldung und Modellzugangsdaten, Chat, Side-Chats, Dateien, Anhänge, Dokumentvergleiche und Skripte bleiben erhalten.
 - Frühere Build-/Browser-/Replaynachweise und die abgeschlossenen C01–C29-Quellpakete sind historische beziehungsweise scoped Nachweise, keine aktuelle Gesamtfreigabe. Die laufende Bereinigung prüft reale Aufrufkanten, entfernt exklusive Unterstützung entfallener Funktionen und erhält echte SDK-Defaults sowie unterstützte gemischte Garantien. Konversations-Rollback und Mehrmodell-Senden sind wieder mit den bestehenden gewöhnlichen Ordnerabläufen verbunden; Datei-Restore bleibt gesperrt. Aktuelle Build-, Typ-, Knip-, Lint- und Testresultate werden getrennt erfasst. Web-Typprüfung und vollständige Produkt-/CI-/Browserabnahme bleiben offen.
 - Der einzelne Produktserver bietet bewusst keinen Benutzer-Login, Session-Bootstrap oder Server-/MCP-OAuth an. Wer den Listener erreicht, hat Operatorzugriff; fremde Browser-Origins, ungültige mitgelieferte Agent-Credentials, Modus-/Managed-Grenzen, Ressourcenbesitz und begrenzte signierte Assets bleiben unabhängig davon geschützt. Provider-Anmeldungen bleiben erhalten. Peer, Relay, Connect, Pairing und zusätzliche Serverkataloge werden nicht aufgebaut; vorhandene Grants, Sitzungen, Verbindungen und Geheimnisse werden weder importiert noch bereinigt.
-- Unter **Einstellungen → Verbindungen** lässt sich der externe MCP-Zugang für den gesamten Server ein- und ausschalten (`publicMcpEnabled`, standardmäßig aktiv). Ausgeschaltet lehnt `/mcp` auch weitere Anfragen bestehender externer Sitzungen ab. Gültige interne Agentenzugangsdaten bleiben nutzbar. Der Schalter beschränkt weder die Weboberfläche noch den Netzwerkzugriff auf den Server.
+- Unter **Einstellungen → Wartung → Externe Apps** lässt sich der externe MCP-Zugang für den gesamten Server ein- und ausschalten (`publicMcpEnabled`, standardmäßig aktiv). Ausgeschaltet lehnt `/mcp` auch weitere Anfragen bestehender externer Sitzungen ab. Gültige interne Agentenzugangsdaten bleiben nutzbar. Der Schalter beschränkt weder die Weboberfläche noch den Netzwerkzugriff auf den Server.
 - Der freigegebene Suchbackend-Ersatz ist integriert: kein Git-Prozess, keine Git-Bibliothek, kein nativer Git-Finder. Nur ordnerlokale `.ignore`-Dateien steuern die Suche; Git-Index, Git-Konfiguration und `.gitignore` werden dafür nicht verwendet. Die Graphprüfung erfasst auch den eigenen CLI-Einstieg und direkte Git-Prozessanfragen; dadurch wurde ein zuvor übersehener CLI-Checkout-Probe entfernt. Git-Startoptionen und Triage fehlen im CLI. Metadatenfehler führen nicht zur Freigabe ausgeschlossener Dateien. Die expliziten Filter- und Suchgrenzen stehen in der [Architektur](docs/internals/architecture.md#9-arbeitsstand-von-schritt-3).
 - Der Skripteditor wurde mit drei fokussierten Browsertests geprüft; die komplette native Browsersuite wurde nicht gestartet. Der reale Chromiumlauf verwendete die frisch gebündelten Dateien aus `apps/server/dist/client` und getrennte temporäre Datenhomes mit dem kostenlosen Replayprovider. Die eigenen Browser- und Serverprozesse wurden über ihre Scopes beendet; bestehende Anwendungen und Daten wurden nicht verwendet.
 - Der Build-Speicherfehler ist behoben: Sampling und ein isolierter Scanner-Repro ordneten ihn Tailwinds automatischer Quellsuche zu. Explizite CSS-Quellausschlüsse verhindern das erneute Einlesen generierter Ausgaben und installierter Abhängigkeiten; alle Anwendungssourcen bleiben berücksichtigt. Web- und Serverbuild laufen jetzt innerhalb des unveränderten Speicherschutzes durch, ohne React Compiler oder Lizenzprüfung abzuschalten.
