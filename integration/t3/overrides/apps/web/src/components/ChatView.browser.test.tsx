@@ -20,11 +20,13 @@ import {
   ProviderSessionId,
   ProviderInstanceId,
   ProviderDriverKind,
+  OrchestrationV2GetThreadProjectionError,
   OrchestrationV2ThreadLaunchError,
   type ThreadContextRecord,
   OrchestrationV2ThreadShell,
   ORCHESTRATION_V2_WS_METHODS,
   RunId,
+  ScheduledTaskId,
   ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts/single-server";
@@ -34,6 +36,7 @@ import {
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
@@ -1735,6 +1738,103 @@ function applicationFixture(id: string, company: string) {
   };
 }
 
+it("opens a linked application chat on a fresh browser and respects the saved panel on return", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8175", "Canal");
+  await using _server = installFakeServer([a.thread], {
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const path = "/threads/" + a.thread.id;
+  const history = createMemoryHistory({ initialEntries: [path] });
+  const router = getRouter(history);
+  await router.load();
+  // AppRoot owns the router. No local panel state was seeded for this link.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const title = page.getByLabelText("Application navigation").getByText("Canal", { exact: true });
+  const question = page.getByText("Canal: question 0", { exact: true });
+  await expect.element(title).toBeVisible();
+  await expect.element(question).toBeVisible();
+  expect(question.element().closest("[data-chat-column]")).toBeNull();
+  await page.getByRole("button", { name: "Toggle right panel", exact: true }).click();
+  await expect.element(question).not.toBeInTheDocument();
+  await act(() => router.navigate({ to: "/chats" }));
+  await expect
+    .element(page.getByRole("main").getByRole("heading", { name: "Chats" }))
+    .toBeVisible();
+  await act(() => history.back());
+  await expect.element(title).toBeVisible();
+  await expect.element(question).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe(path);
+  await page.getByRole("button", { name: "Toggle right panel", exact: true }).click();
+  await expect.element(question).toBeVisible();
+  expect(
+    dispatchedCommands().filter(
+      (command) => command.type === "thread.create" || command.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+});
+
+it.each(["no other chats", "no matching application"])(
+  "shows an unavailable link with %s without creating a conversation or selecting another application",
+  async (reason) => {
+    using _drafts = isolatedDrafts();
+    using _style = await installStyles();
+    const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8176", "Wharf");
+    const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8177", "Elsewhere");
+    const orphaned = reason === "no matching application";
+    await using _server = installFakeServer(orphaned ? [a.thread] : [], {
+      extraProjects: orphaned ? [a.project, b.project] : [],
+      applications: orphaned ? [b.application] : [],
+    });
+    // Unknown fixture IDs normally wait for their first message. A real missing thread fails
+    // its initial socket snapshot, then the native loader confirms the miss over HTTP.
+    using _subscription = orphaned
+      ? undefined
+      : answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribeThread, ({ threadId }) =>
+          Stream.fail(
+            new OrchestrationV2GetThreadProjectionError({
+              threadId,
+              message: `Failed to load orchestration V2 thread ${threadId}`,
+            }),
+          ),
+        );
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const path = "/threads/" + a.thread.id;
+    const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+    await router.load();
+    // AppRoot owns the router for this unavailable link.
+    await using _app = await render(<AppRoot router={router} />, { router: false });
+    await expect.element(page.getByText("Thread unavailable", { exact: true })).toBeVisible();
+    if (!orphaned) {
+      expect(_server.httpRequests).toContain(`/api/orchestration/threads/${a.thread.id}/bounded`);
+    }
+    expect(router.state.location.pathname).toBe(path);
+    expect(document.querySelector('[data-testid="composer-editor"]')).toBeNull();
+    await expect.element(page.getByLabelText("Application navigation")).not.toBeInTheDocument();
+    expect(
+      dispatchedCommands().filter(
+        (command) => command.type === "thread.create" || command.type === "message.dispatch",
+      ),
+    ).toEqual([]);
+    await page
+      .getByRole("group", { name: "Workspace", exact: true })
+      .getByRole("button", { name: "Chats", exact: true })
+      .click();
+    await expect
+      .element(page.getByRole("main").getByRole("heading", { name: "Chats" }))
+      .toBeVisible();
+  },
+);
+
 it.each(["a local draft", "an older thread"])(
   "keeps the application in the center when %s opens by thread link before its shell arrives",
   async (source) => {
@@ -1967,6 +2067,81 @@ it("separates the native chat list from applications without losing drafts or re
   await act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: a.thread.id } }));
   await expect.element(editor).toHaveTextContent("Only for Haven");
   await expect.element(apps).toHaveAttribute("aria-pressed", "true");
+  expect(
+    dispatchedCommands().filter(
+      (command) => command.type === "thread.create" || command.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+});
+
+it("keeps the task behind a scheduled result when switching between chats, template help and a CV", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await page.viewport(1760, 980);
+  const app = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8178", "Meadow");
+  const general = threadWithHistory("Interview practice", 1);
+  // A copied template question is an ordinary conversation. Only the scheduled message is attributed.
+  const help = threadWithHistory("Template question", 1);
+  const taskId = ScheduledTaskId.make("scheduled-result");
+  const history = threadWithHistory("Opportunities", 1);
+  const result = {
+    ...history,
+    projectId: ProjectId.make("separate-search"),
+    items: history.items.map((item) =>
+      item.type === "user_message" ? { ...item, scheduledTaskId: taskId } : item,
+    ),
+  };
+  await using _server = installFakeServer([app.thread, general, help, result], {
+    extraProjects: [app.project, { id: result.projectId, title: "Research" }],
+    applications: [app.application],
+    documentRequest: async () =>
+      Response.json({
+        type: "library",
+        library: { profile: { revision: 0, fields: [] }, document: null, templates: [] },
+      }),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + app.thread.id] }));
+  await router.load();
+  // AppRoot owns the router for the entire visit.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await page.getByRole("button", { name: "CV", exact: true }).click();
+  const editor = page.getByTestId("composer-editor");
+  await editor.click();
+  await insertText("Only Meadow");
+  await expect.element(editor).toHaveTextContent("Only Meadow");
+  await page
+    .getByRole("group", { name: "Workspace", exact: true })
+    .getByRole("button", { name: "Chats", exact: true })
+    .click();
+  const list = page.getByRole("navigation", { name: "Threads", exact: true });
+  const automation = page.getByRole("button", { name: /^Automation/ });
+  for (const chat of [general, help, result]) {
+    await list.getByText(chat.title, { exact: true }).click();
+    await expect
+      .element(page.getByText("Answer 0 for " + chat.id + ".", { exact: true }))
+      .toBeVisible();
+    expect(router.state.location.pathname).toBe("/threads/" + chat.id);
+    expect(editor.element().textContent).not.toContain("Only Meadow");
+    await expect
+      .element(page.getByRole("button", { name: "Application context" }))
+      .not.toBeInTheDocument();
+    if (chat !== result) await expect.element(automation).not.toBeInTheDocument();
+  }
+  await automation.click();
+  const link = page.getByRole("link", { name: "Open automation" });
+  await expect.element(link).toBeInTheDocument();
+  expect(link.element().getAttribute("href")).toContain("taskId=" + taskId);
+  await act(() =>
+    router.navigate({ to: "/threads/$threadId", params: { threadId: app.thread.id } }),
+  );
+  await expect.element(editor).toHaveTextContent("Only Meadow");
+  await expect
+    .element(page.getByLabelText("Application navigation").getByRole("heading"))
+    .toHaveTextContent("CV");
   expect(
     dispatchedCommands().filter(
       (command) => command.type === "thread.create" || command.type === "message.dispatch",

@@ -4,7 +4,11 @@ import { isApplicationProject } from "@t3tools/contracts/single-server/applicati
 import { ApplicationChats } from "~/paperkite/ApplicationChats";
 import { ChatContextBanner } from "~/paperkite/ChatContextBanner";
 import { useContext } from "react";
-import { ApplicationPanel, ApplicationHeaderRef } from "~/paperkite/ApplicationPanel";
+import {
+  ApplicationPanel,
+  ApplicationHeaderRef,
+  useApplicationPanelEntry,
+} from "~/paperkite/ApplicationPanel";
 import { useDocumentComparisonStore } from "~/paperkite/DocumentComparisonStore";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/single-server";
 import { type AssistantCitation } from "@t3tools/contracts/single-server";
@@ -2330,14 +2334,13 @@ export default function ChatView(props: ChatViewProps) {
     fallback: () => undefined,
   });
   usePasteToFocusComposer(embedded || !chatVisible ? null : activeThreadId, composerRef);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consume the initial toolbar click once the native workspace actions are available
-  useLayoutEffect(() => {
-    if (!workspace || !activeThreadRef || !activeProject) return;
-    const request = workspace.takeRequest();
-    if (request === "details")
-      useRightPanelStore.getState().setThreadPanelOpen(activeThreadRef, "popover", true);
-    if (request === "panel" && !rightPanelOpen) toggleRightPanelStable();
-  }, [workspace, activeThreadRef, activeProject, rightPanelOpen, toggleRightPanelStable]);
+  useApplicationPanelEntry({
+    workspace,
+    projectId: activeProject?.id,
+    thread: activeThreadRef,
+    routeKind,
+    togglePanel: toggleRightPanelStable,
+  });
   // A delegated task is a remote thread's subagent.
   const isSubagentThread =
     activeThread?.lineage.relationshipToParent === "subagent" || delegatedFrom !== null;

@@ -22,7 +22,7 @@ import { useMatches, useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-import { useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import { ClipboardPenLineIcon, PencilIcon, PlusIcon, SquarePenIcon } from "lucide-react";
 import { useRef, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { settlePromise } from "@t3tools/client-runtime/single-server/state/runtime";
@@ -41,7 +41,7 @@ import { ApplicationPicker, WorkspaceSidebar } from "./ApplicationSidebar";
 import { SidebarGroup, SidebarInset, useSidebar } from "../components/ui/sidebar";
 import { SidebarHeaderIconButton } from "../components/sidebar/SidebarThreadHeader";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
-import { Empty } from "../components/ui/empty";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { Button } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
@@ -894,10 +894,29 @@ export function ApplicationWorkspace({
             {thread}
           </ApplicationPanel>
         </ChatDocumentProvider>
+      ) : thread && !active ? (
+        <SidebarInset className="h-dvh">
+          <UnavailableThread />
+        </SidebarInset>
       ) : (
         overview(null)
       )}
     </div>
+  );
+}
+
+export function UnavailableThread() {
+  return (
+    <Empty className="flex-1">
+      <EmptyHeader>
+        <EmptyTitle>
+          <T>Thread unavailable</T>
+        </EmptyTitle>
+        <EmptyDescription>
+          <T>Could not open the link</T>
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 }
 

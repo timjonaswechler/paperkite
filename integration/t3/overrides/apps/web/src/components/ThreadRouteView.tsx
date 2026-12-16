@@ -13,11 +13,10 @@ import {
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 
-import { T } from "gt-react";
 import { useEffect, useState } from "react";
 
 import { useComposerDraftStore } from "../composerDraftStore";
-import { ApplicationWorkspace } from "../paperkite/ApplicationWorkspace";
+import { ApplicationWorkspace, UnavailableThread } from "../paperkite/ApplicationWorkspace";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useQuietThreadShell, useServerHiding, useThreadRefs } from "../state/entities";
@@ -33,7 +32,6 @@ import {
 } from "../threadRoutes";
 import ChatView from "./ChatView";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
 
 /**
@@ -205,8 +203,8 @@ export function ThreadRouteView({
     } else {
       redirect = <Navigate to="/" replace />;
     }
-  } else if (renderState === "unreachable") {
-    view = <UnreachableServerState />;
+  } else if (renderState === "unreachable" || (renderState === "missing" && !serverHasAnyThreads)) {
+    view = <UnavailableThread />;
   } else if (hiddenByTagFilter) {
     redirect = <Navigate to="/" replace />;
   } else if (offShellBlocked) {
@@ -231,20 +229,5 @@ export function ThreadRouteView({
         {background ? null : redirect}
       </SidebarInset>
     </ApplicationWorkspace>
-  );
-}
-
-function UnreachableServerState() {
-  return (
-    <Empty className="flex-1">
-      <EmptyHeader>
-        <EmptyTitle>
-          <T>Thread unavailable</T>
-        </EmptyTitle>
-        <EmptyDescription>
-          <T>Could not open the link</T>
-        </EmptyDescription>
-      </EmptyHeader>
-    </Empty>
   );
 }
