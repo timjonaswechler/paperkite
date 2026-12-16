@@ -3675,13 +3675,6 @@
       "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
     },
     {
-      "source": "integration/t3/overrides/apps/web/src/components/chat/composerContextUndo.test.ts",
-      "target": "apps/web/src/components/chat/composerContextUndo.test.ts",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "76fe79f286e686298dde594b9f01789405a116ba4b8cb113d04df50bcf829651",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
-    },
-    {
       "source": "integration/t3/overrides/apps/web/src/components/chat/composerContextUndo.ts",
       "target": "apps/web/src/components/chat/composerContextUndo.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
@@ -7126,13 +7119,6 @@
       "upstreamSha256": "bee0930dc96ab13765af6ec092f19b7056d2af4745dfe617c41db174a0214407"
     },
     {
-      "source": "integration/t3/overrides/packages/client-runtime/src/state/olderSettledThreads.test.ts",
-      "target": "packages/client-runtime/src/state/olderSettledThreads.test.ts",
-      "reason": "Use the direct single-server runtime and scoped test fixtures with stable namespace validation; isolate SDK-only registry helpers and preserve saved connection data.",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "4b4ff9790f556b4ed2f163d90684b3e7d6938bb82e24ce980ab8defed11ccd00"
-    },
-    {
       "source": "integration/t3/overrides/packages/client-runtime/src/state/peerLinks.test.ts",
       "target": "packages/client-runtime/src/state/peerLinks.test.ts",
       "reason": "Use the direct single-server runtime and scoped test fixtures with stable namespace validation; isolate SDK-only registry helpers and preserve saved connection data.",
@@ -7161,32 +7147,11 @@
       "upstreamSha256": "dfeff081659ae117abc0b4a1a2920365ac3a156c77834f321d06754d8daf868a"
     },
     {
-      "source": "integration/t3/overrides/packages/client-runtime/src/state/threadCommands.test.ts",
-      "target": "packages/client-runtime/src/state/threadCommands.test.ts",
-      "reason": "Use the direct single-server runtime and scoped test fixtures with stable namespace validation; isolate SDK-only registry helpers and preserve saved connection data.",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "b6ca41d09b92ab839b36e3445436b6f8dacad016ed3777f16d58bc01760f01f5"
-    },
-    {
-      "source": "integration/t3/overrides/packages/client-runtime/src/state/threadFamilies.test.ts",
-      "target": "packages/client-runtime/src/state/threadFamilies.test.ts",
-      "reason": "Use the direct single-server runtime and scoped test fixtures with stable namespace validation; isolate SDK-only registry helpers and preserve saved connection data.",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "ba22062de0ce96e796d0a61af4bb1cd1823adc298c7348cf11d5fcf79776ee3d"
-    },
-    {
       "source": "integration/t3/overrides/packages/client-runtime/src/state/threadShell.ts",
       "target": "packages/client-runtime/src/state/threadShell.ts",
       "reason": "Use the direct single-server runtime and scoped test fixtures with stable namespace validation; isolate SDK-only registry helpers and preserve saved connection data.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "349c2e06922043656d675e21f9780e14d070a4710b331783d99ac6a73269e1dd"
-    },
-    {
-      "source": "integration/t3/overrides/packages/client-runtime/src/state/steadyShells.ts",
-      "target": "packages/client-runtime/src/state/steadyShells.ts",
-      "reason": "Use the direct single-server runtime and scoped test fixtures with stable namespace validation; isolate SDK-only registry helpers and preserve saved connection data.",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "5936bdb59c608844a54d8b2af3e0667cf44e2e5dd5e98ee5ddbf5725471a01d5"
     },
     {
       "source": "integration/t3/overrides/packages/client-runtime/src/state/projectEntities.ts",
@@ -7257,13 +7222,6 @@
       "reason": "Use canonical single-server product URLs while preserving verified internal identity, draft namespaces, reserved characters and fail-closed legacy navigation.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "29b7128edcca10c6758885d89f39a3975fcd518457ac7e016b2d725978434798"
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/components/sidebar/mainAppLocation.ts",
-      "target": "apps/web/src/components/sidebar/mainAppLocation.ts",
-      "reason": "Use canonical single-server product URLs while preserving verified internal identity, draft namespaces, reserved characters and fail-closed legacy navigation.",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "282028951e6ac3ddbd3fc7765591b73c8e9326e060fbfcad546275fb5914e742"
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/workflows/WorkflowThreadPane.tsx",
@@ -7348,13 +7306,6 @@
       "reason": "Use canonical single-server product URLs while preserving verified internal identity, draft namespaces, reserved characters and fail-closed legacy navigation.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "632d647311139b3943a04fb359d1855b1dca77f1c63f30b8ed03fd5623dfe993"
-    },
-    {
-      "source": "integration/t3/overrides/apps/web/src/shortcuts/commandPaletteCommands.ts",
-      "target": "apps/web/src/shortcuts/commandPaletteCommands.ts",
-      "reason": "Use canonical single-server product URLs while preserving verified internal identity, draft namespaces, reserved characters and fail-closed legacy navigation.",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "0b22a90c559b8e01e78ffec7f965641633295226eb5937a310206ccdc6c0a210"
     },
     {
       "source": "integration/t3/overrides/apps/web/src/threadRoutes.test.ts",
@@ -7460,13 +7411,6 @@
       "reason": "Use the direct single-server runtime and validate stable namespaces at native SDK boundaries without saved target registration or credential cleanup.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "00dd3a0fb9ed08802b2b0eb5aa7d1595441556947fe304a1a2fc390571892557"
-    },
-    {
-      "source": "integration/t3/overrides/packages/client-runtime/src/state/threadCommands.ts",
-      "target": "packages/client-runtime/src/state/threadCommands.ts",
-      "reason": "Use the direct single-server runtime and validate stable namespaces at native SDK boundaries without saved target registration or credential cleanup.",
-      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
-      "upstreamSha256": "1d29b0c588f9190f28ecbefc112b8b554e0cad52e357c7c5e5d960b5ef2e34e1"
     },
     {
       "source": "integration/t3/overrides/packages/client-runtime/src/state/shell.ts",

@@ -52,6 +52,8 @@ vi.mock(import("~/state/entities"), async (importOriginal) => ({
 }));
 
 import { render } from "../../../test/render";
+import { isolatedDrafts } from "../../../test/isolatedDrafts";
+import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { appAtomRegistry as sharedRegistry } from "../../rpc/atomRegistry";
 import { server, serverConfigAtom } from "../../state/server";
@@ -196,14 +198,7 @@ const serverConfigFixture = Effect.fn("test.serverConfigFixture")(function* (
   return { registry, hydrated: Deferred.await(hydrated) };
 });
 
-function Panel({
-  fixture,
-  draftEnvMode,
-}: {
-  fixture: ReturnType<typeof setup>;
-  /** Renders an unsent draft in this mode instead of a started thread. */
-  draftEnvMode?: "local" | "worktree";
-}) {
+function Panel({ fixture, draftId }: { fixture: ReturnType<typeof setup>; draftId?: DraftId }) {
   const noop = () => {};
   return (
     <ChatCanvasContext
@@ -223,24 +218,12 @@ function Panel({
         anchor={fixture.anchor}
         handle={fixture.handle}
         threadId={threadRef.threadId}
-        projectId={ProjectId.make("project")}
-        composerDraftTarget={threadRef}
-        worktreePath={draftEnvMode === undefined ? state.folder : null}
-        isServerThread={draftEnvMode === undefined}
-        activeProjectName={state.workspaceRoot === SCRATCH_ROOT ? "No project" : "plain"}
+        draftId={draftId}
         keybindings={[]}
         availableEditors={[]}
         showOpenInPicker={false}
         openInShortcutEnabled={false}
         gitCwd={state.folder}
-        workspaceMutationId={null}
-        isGitRepo={false}
-        offersWorkspaceModes={false}
-        onEnvModeChange={noop}
-        envMode={draftEnvMode ?? "local"}
-        startFromOrigin={false}
-        onStartFromOriginChange={noop}
-        onComposerFocusRequest={noop}
         usage={{} as never}
       />
     </ChatCanvasContext>
@@ -262,7 +245,15 @@ it("offers neither Git controls nor PR links in a No project thread", async () =
 
 it("omits machine and workspace pickers even when a stored draft defaults to a worktree", async () => {
   using fixture = setup({ workspaceRoot: SCRATCH_ROOT, folder: SCRATCH_ROOT });
-  await using _screen = await render(<Panel fixture={fixture} draftEnvMode="worktree" />);
+  using _drafts = isolatedDrafts();
+  const draftId = DraftId.make("existing-worktree-draft");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId({ projectId: ProjectId.make("project") }, draftId, {
+      threadId: threadRef.threadId,
+      envMode: "worktree",
+    });
+  await using _screen = await render(<Panel fixture={fixture} draftId={draftId} />);
   await expect
     .element(page.getByLabelText("Run context: Current checkout"))
     .not.toBeInTheDocument();

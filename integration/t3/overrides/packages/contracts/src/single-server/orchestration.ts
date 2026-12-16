@@ -3,7 +3,6 @@ import * as Struct from "effect/Struct";
 import { strictStruct } from "./strictStruct.ts";
 import { OrchestrationMessageContext } from "./composerContext.ts";
 import { withRecordIdTable } from "../orchestrationV2IdTable.ts";
-import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -36,6 +35,9 @@ export {
   OrchestrationV2ProviderRef,
   OrchestrationV2AppThreadLineage,
   isListedThreadLineage,
+  isLiveSubagentShell,
+  isOlderSettledThreadShell,
+  isProviderNativeSubagentThread,
   OrchestrationV2ContextTransferType,
   OrchestrationV2ContextSourcePoint,
   OrchestrationV2ThreadForkSourcePoint,
@@ -265,12 +267,6 @@ export const isDelegatedAppThread = (
   thread: Pick<OrchestrationV2AppThread, "lineage" | "delegatedFrom">,
 ): boolean => thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom != null;
 
-export function isProviderNativeSubagentThread(
-  thread: Pick<OrchestrationV2AppThread, "lineage" | "creationSource">,
-): boolean {
-  return thread.lineage.relationshipToParent === "subagent" && thread.creationSource === "provider";
-}
-
 export const OrchestrationV2Subagent = Native.OrchestrationV2Subagent.mapFields((fields) => ({
   ...Struct.omit(fields, ["remoteChild"]),
 }));
@@ -412,40 +408,6 @@ export const OrchestrationV2ThreadShell = Native.OrchestrationV2ThreadShell.mapF
   latestVisibleMessage: Schema.NullOr(OrchestrationV2LatestVisibleMessageSummary),
 }));
 export type OrchestrationV2ThreadShell = typeof OrchestrationV2ThreadShell.Type;
-
-const LIVE_SHELL_STATUSES: ReadonlySet<Native.OrchestrationV2ShellThreadStatus> = new Set([
-  "queued",
-  "preparing",
-  "starting",
-  "running",
-  "waiting",
-]);
-
-export function isLiveSubagentShell(
-  thread: Pick<
-    OrchestrationV2ThreadShell,
-    "activityRunStatus" | "status" | "pendingRuntimeRequest" | "pendingBackgroundTasks"
-  >,
-): boolean {
-  return (
-    (thread.activityRunStatus ?? null) !== null ||
-    LIVE_SHELL_STATUSES.has(thread.status) ||
-    thread.pendingRuntimeRequest !== null ||
-    (thread.pendingBackgroundTasks?.length ?? 0) > 0
-  );
-}
-
-export function isOlderSettledThreadShell(
-  thread: Pick<OrchestrationV2ThreadShell, "lineage" | "settledOverride" | "settledAt">,
-  beforeMs: number,
-): boolean {
-  return (
-    Native.isListedThreadLineage(thread.lineage) &&
-    thread.settledOverride === "settled" &&
-    thread.settledAt !== null &&
-    DateTime.toEpochMillis(thread.settledAt) < beforeMs
-  );
-}
 
 export const OrchestrationV2ThreadShellSnapshot =
   Native.OrchestrationV2ThreadShellSnapshot.mapFields((fields) => ({
