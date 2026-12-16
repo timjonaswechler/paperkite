@@ -1735,6 +1735,110 @@ function applicationFixture(id: string, company: string) {
   };
 }
 
+it.each(["a local draft", "an older thread"])(
+  "keeps the application in the center when %s opens by thread link before its shell arrives",
+  async (source) => {
+    using _drafts = isolatedDrafts();
+    using _style = await installStyles();
+    const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8171", "Harbor");
+    const local = source === "a local draft";
+    await using _server = installFakeServer(local ? [] : [{ ...a.thread, olderSettled: true }], {
+      extraProjects: [a.project],
+      applications: [a.application],
+    });
+    // The full thread arrives before the summary of its family.
+    using _family = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadFamily, () => Effect.never);
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    if (local) {
+      const draft = DraftId.make("harbor-draft");
+      const store = useComposerDraftStore.getState();
+      store.setProjectDraftThreadId(projectRef(a.project.id), draft, { threadId: a.thread.id });
+      store.setPrompt(draft, "Only in the local draft");
+    }
+    useRightPanelStore.getState().open(threadRef(a.thread.id), "assistant");
+    const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] }));
+    await router.load();
+    // AppRoot owns the router for the direct link.
+    await using _app = await render(<AppRoot router={router} />, { router: false });
+    const editor = page.getByTestId("composer-editor");
+    if (local) await expect.element(editor).toHaveTextContent("Only in the local draft");
+    else await expect.element(page.getByText("Harbor: question 0")).toBeVisible();
+    await expect.element(editor).toBeVisible();
+    expect(editor.element().closest("[data-chat-column]") !== null).toBe(false);
+    await expect
+      .element(page.getByLabelText("Application navigation").getByText("Harbor", { exact: true }))
+      .toBeVisible();
+    expect(dispatchedCommands().filter((command) => command.type === "thread.create")).toEqual([]);
+  },
+);
+
+it("restores each application's own section and unsent prompt across history and direct links", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await page.viewport(1760, 980);
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8172", "Anker");
+  const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8173", "Birke");
+  const general = threadWithHistory("General", 1);
+  await using _server = installFakeServer([a.thread, b.thread, general], {
+    extraProjects: [a.project, b.project],
+    applications: [a.application, b.application],
+    documentRequest: async () =>
+      Response.json({
+        type: "library",
+        library: { profile: { revision: 0, fields: [] }, document: null, templates: [] },
+      }),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  useRightPanelStore.getState().open(threadRef(a.thread.id), "assistant");
+  const history = createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] });
+  const router = getRouter(history);
+  await router.load();
+  // AppRoot owns the router and its in-memory history.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  const navigation = page.getByLabelText("Application navigation");
+  const section = navigation.getByRole("heading");
+  const prompt = "Draft only for Anker";
+  await page.getByRole("button", { name: "CV", exact: true }).click();
+  await expect.element(section).toHaveTextContent("CV");
+  await editor.click();
+  await insertText(prompt);
+  await expect.element(editor).toHaveTextContent(prompt);
+  const sidebar = page.getByRole("navigation", { name: "Applications", exact: true });
+  await sidebar.getByRole("button", { name: /Birke.*Design/ }).click();
+  await expect.element(navigation.getByText("Birke", { exact: true })).toBeVisible();
+  await expect.element(section).toHaveTextContent("Overview");
+  await act(() => history.back());
+  await expect.element(editor).toHaveTextContent(prompt);
+  await expect.element(section).toHaveTextContent("CV");
+
+  const open = (thread: FakeThread) =>
+    act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: thread.id } }));
+  await open(b.thread);
+  await expect.element(navigation.getByText("Birke", { exact: true })).toBeVisible();
+  await expect.element(section).toHaveTextContent("Overview");
+  await page.getByRole("button", { name: "Cover letter", exact: true }).click();
+  await expect.element(section).toHaveTextContent("Cover letter");
+  await open(general);
+  await expect.element(page.getByText("General: question 0")).toBeVisible();
+  expect(editor.element().textContent).not.toContain(prompt);
+  await expect
+    .element(page.getByRole("button", { name: "Application context" }))
+    .not.toBeInTheDocument();
+  await open(a.thread);
+  await expect.element(editor).toHaveTextContent(prompt);
+  await expect.element(section).toHaveTextContent("CV");
+  await open(b.thread);
+  await expect.element(section).toHaveTextContent("Cover letter");
+  expect(dispatchedCommands().filter((command) => command.type === "message.dispatch")).toEqual([]);
+});
+
 async function revealClosedChats() {
   const recent = page.getByRole("button", { name: /^Recently closed/ });
   await expect.element(recent).toBeVisible();

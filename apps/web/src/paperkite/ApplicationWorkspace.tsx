@@ -24,7 +24,7 @@ import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { useGT } from "gt-react";
 import { ClipboardPenLineIcon, PencilIcon, PlusIcon } from "lucide-react";
-import { useRef, useEffect, useState, type ReactNode } from "react";
+import { useRef, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { settlePromise } from "@t3tools/client-runtime/single-server/state/runtime";
 import { readLocalApi } from "../localApi";
 import { toastManager } from "../components/ui/toast";
@@ -39,7 +39,6 @@ import { ApplicationStages } from "./ApplicationStages";
 import { ApplicationNavigation } from "./ApplicationNavigation";
 import { ApplicationPicker, ApplicationSidebar } from "./ApplicationSidebar";
 import { SidebarGroup, useSidebar } from "../components/ui/sidebar";
-import { ThreadRouteView, useOpenThreadFamily } from "../components/ThreadRouteView";
 import { Button } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
 import { Input } from "../components/ui/input";
@@ -58,15 +57,12 @@ import { runtime } from "../lib/runtime";
 import { randomUUID } from "../lib/utils";
 import {
   readProject,
-  useQuietThreadShell,
   useServerShellBootstrapped,
   useVisibleThreadShells,
   waitForProject,
 } from "../state/entities";
 import { projectCommands } from "../state/projects";
 import { useAtomCommand } from "../state/use-atom-command";
-import { useServerShellStatus } from "../state/shell";
-import { isThreadRouteSnapshotAuthoritative, type ThreadRouteTarget } from "../threadRoutes";
 
 import { ApplicationPanel, ApplicationPanelControls, type PanelRequest } from "./ApplicationPanel";
 const endpoint = "/api/paperkite/applications";
@@ -101,10 +97,12 @@ function blank(id: string = randomUUID()): ApplicationInput {
 }
 
 export function ApplicationWorkspace({
-  target,
+  children: thread,
+  routeProject,
   background,
 }: {
-  target: ThreadRouteTarget | null;
+  children?: ReactElement;
+  routeProject?: ProjectId | undefined;
   background: boolean;
 }) {
   const gt = useGT();
@@ -138,33 +136,16 @@ export function ApplicationWorkspace({
   const [error, setError] = useState("");
   const panelRequest = useRef<PanelRequest | null>(null);
   const [scopeId, setScopeId] = useState<string | null>(null);
-  const [area, setArea] = useState("overview");
+  const [sections, setSections] = useState<Readonly<Record<string, string>>>({});
   const [request, setRequest] = useState(() => load);
   const createProject = useAtomCommand(projectCommands.create, { reportFailure: false });
   const openDraft = useNewThreadHandler();
   const ready = useServerShellBootstrapped();
   const threads = useVisibleThreadShells();
-  // Promotion removes the draft before ThreadRouteView redirects to the server URL.
-  // Keep the route mounted through that handoff so its panel and composer survive.
-  const redirect = useComposerDraftStore((store) =>
-    target?.kind === "draft" ? store.getPromotedDraftRedirect(target.draftId) : null,
-  );
-  const serverThread = target?.kind === "server" ? target.threadRef : null;
-  const shell = useQuietThreadShell(serverThread ?? redirect);
-  // An older settled thread can be absent from the initial shell. Hold its family
-  // across the switch between the ordinary and application thread surfaces.
-  const starting = useComposerDraftStore(
-    (store) => serverThread !== null && store.getDraftThreadByRef(serverThread) !== null,
-  );
-  const authoritative = isThreadRouteSnapshotAuthoritative(useServerShellStatus());
-  useOpenThreadFamily(serverThread, authoritative && shell === null && !starting);
-  const draftProject = useComposerDraftStore((store) =>
-    target?.kind === "draft" ? store.getDraftSession(target.draftId)?.projectId : undefined,
-  );
-  const routeProject = shell?.projectId ?? draftProject;
   const active = routeProject
     ? records?.find((row) => applicationProject(row.id) === routeProject)
     : (records?.find((row) => row.id === selection) ?? records?.[0]);
+  const area = (active && sections[active.id]) ?? "overview";
   const conversations = threads
     .filter(
       (thread) =>
@@ -204,12 +185,15 @@ export function ApplicationWorkspace({
     setSelection(id);
     setLocalStorageItem(selectionKey, id, Schema.String);
   }
-  function select(id: string, next = "overview") {
-    setArea(next);
+  function selectArea(id: string, next: string) {
+    setSections((current) => ({ ...current, [id]: next }));
+  }
+  function select(id: string, next?: string) {
+    if (next) selectArea(id, next);
     panelRequest.current = null;
     rememberApplication(id);
     setError("");
-    if (target) void navigate({ to: "/" });
+    if (thread) void navigate({ to: "/" });
   }
   function dismiss() {
     analyses.setCurrent(null);
@@ -421,7 +405,7 @@ export function ApplicationWorkspace({
             disabled={busy || !!editing}
             onSelect={(id, next) => {
               if (isMobile) setOpenMobile(false);
-              if (active?.id !== id || target || (next && next !== area))
+              if (active?.id !== id || thread || (next && next !== area))
                 guard(!!dirtyRef.current, () => select(id, next));
             }}
             onChange={({ workspaceRoot: _, ...input }, status) => {
@@ -448,7 +432,7 @@ export function ApplicationWorkspace({
   );
   const creating = editing?.revision === 0;
   const firstStep = creating && step === "position";
-  const mounted = target && active && routeProject === applicationProject(active.id);
+  const mounted = thread && active && routeProject === applicationProject(active.id);
   const form = editing && (
     <form
       className={creating ? "flex min-h-0 flex-col" : "space-y-6"}
@@ -729,12 +713,12 @@ export function ApplicationWorkspace({
       </DialogPopup>
     </Dialog>
   );
-  if (target && (!routeProject || !isApplicationProject(routeProject))) {
+  if (thread && (!routeProject || !isApplicationProject(routeProject))) {
     return (
       <>
         {navigation}
         {createDialog}
-        <ThreadRouteView target={target} background={background} />
+        {thread}
       </>
     );
   }
@@ -766,7 +750,7 @@ export function ApplicationWorkspace({
           selected={area}
           dirtyRef={dirtyRef}
           setSelected={(next) => {
-            if (next !== area) guard(!!dirtyRef.current, () => setArea(next));
+            if (next !== area) guard(!!dirtyRef.current, () => selectArea(active.id, next));
           }}
           controls={
             mounted ? (
@@ -852,7 +836,7 @@ export function ApplicationWorkspace({
       {confirmation}
       {!creating && editingGuard.confirmation}
       {createDialog}
-      {mounted && target && active ? (
+      {mounted && active ? (
         <ChatDocumentProvider key={active.id}>
           <ApplicationPanel
             value={{
@@ -872,7 +856,7 @@ export function ApplicationWorkspace({
               },
             }}
           >
-            <ThreadRouteView target={target} background={background} />
+            {thread}
           </ApplicationPanel>
         </ChatDocumentProvider>
       ) : (
