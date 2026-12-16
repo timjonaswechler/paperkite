@@ -109,6 +109,12 @@ Ordne die Adresse des Unternehmens **Empfängeranschrift** zu und bearbeite sie 
 
 Die Unterschrift ist eine sichtbare Grafik. Gespeicherte Bewerbungen und Prüf-PDFs behalten ihre eigene Kopie, auch wenn du die Unterschrift im Profil entfernst. Beim Vorlagenvergleich bleibt die bisherige Beispielgrafik erhalten. Fügst du erstmals ein Unterschriftsfeld hinzu, kannst du dafür eine Beispielunterschrift auswählen.
 
+## Allgemeine Chats
+
+Wähle in der Seitenleiste **Chats → Neuer Chat**, wenn du zum Beispiel ein Vorstellungsgespräch üben möchtest. Du kannst direkt starten, auch ohne Bewerbung. Paperkite fügt diesem Gespräch keinen Bewerbungskontext hinzu.
+
+Über **Bewerbungen** kehrst du zu deinen Unterlagen zurück. Beim Wechsel merkt sich Paperkite für jede Bewerbung, welches Dokument du geöffnet hast. Nach dem Neuladen siehst du wieder die Übersicht. Ungesendete Chatnachrichten bleiben beim jeweiligen Gespräch.
+
 ## Chats und Subagenten einer Bewerbung
 
 Mit **Neuer Chat** startest du ein eigenes Gespräch. Jeder Chat hat seinen eigenen Verlauf und seine eigene Einstellung für den Bewerbungskontext. Auch bestehende Nebenchats bleiben eigenständig.

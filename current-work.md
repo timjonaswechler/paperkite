@@ -4,15 +4,13 @@ Maßgeblich bleiben die [Architektur](docs/internals/architecture.md), der [Entw
 
 ## Zwischenstand vom 16. Dezember 2026
 
-Der Ausbau der Bewerbungsfunktionen pausiert. Bei der nächsten Architekturprüfung hat die Kopplung zwischen Arbeitsfläche, Chat und Navigation Vorrang. Die älteren Abschnitte zum Grundgerüst dokumentieren den damaligen Stand.
+Der Ausbau weiterer Bewerbungsfunktionen pausiert während der Architekturprüfung. Die erste Prüfung für [#1](https://github.com/timjonaswechler/paperkite/issues/1) hat geklärt, wann ein Bewerbungschat die Mitte belegen konnte. Die frühere Arbeitsfläche kannte die Projekt-ID teilweise erst aus der kurzen Threadliste. Die native Ansicht konnte denselben Chat bereits aus einem Entwurf oder den Detaildaten anzeigen. Jetzt verwenden beide dieselbe Zuordnung. Die [Regeln für Bewerbungen und Chats](docs/internals/chat-navigation.md) beschreiben auch Direktlinks und die Grenzen der Zuordnung.
 
-**Warum der Hauptthread wieder sichtbar werden kann.** In einer Bewerbung belegt die Übersicht oder das ausgewählte Dokument die Mitte. Der Assistent öffnet sich rechts. [ApplicationWorkspace](apps/web/src/paperkite/ApplicationWorkspace.tsx) gibt dafür die Arbeitsfläche an die native Threadansicht weiter. [ChatView](integration/t3/overrides/apps/web/src/components/ChatView.tsx) zeigt den Chat in diesem Fall im rechten Panel. Bei einem direkten Threadlink außerhalb eines Bewerbungsprojekts fehlt diese Zuordnung. Dann belegt der Chat die Mitte. Auch die [geplante Jobsuche](docs/user/jobsuche.md) führt ihre Ergebnisse bisher in einem Thread je Suchauftrag.
+**Umgesetzt.** Unter `/` stehen die Bewerbungen mit ihren Dokumenten und dem Assistenten rechts. Unter `/chats` können allgemeine Gespräche ohne Bewerbung beginnen und die Mitte verwenden. Der Wechsel erhält die Dokumentrubrik je Bewerbung während der laufenden Ansicht. Ein Neuladen startet die Bewerbung in der Übersicht. Entwürfe und Gesprächsverläufe bleiben in den nativen Speichern.
 
-**Offene Architekturfrage.** Was bestimmt die sichtbare Arbeitsfläche, wenn ein Nutzer einen Chat öffnet, einen Ergebnislink aufruft oder den letzten Tab schließt? Beim Prüfen dieser Wege müssen die Zuordnung zur Bewerbung, der gewählte Dokumentbereich und ungesendete Entwürfe erhalten bleiben. Die Verwendung einzelner T3-Komponenten allein sichert dieses Verhalten nicht.
+**Offen in #1.** Für allgemeine Chats dient vorerst das vorhandene technische Projekt „Kein Projekt“. Ein eigener gemeinsamer Ordner für Verwaltungsaufgaben ist noch zu klären. Der Vorlagenimport verknüpft bisher keinen Chat. Geplante Nachrichten verweisen auf ihren Auftrag, eine eigene Kategorie für Ergebnisse fehlt. Eine [Jobsuche](docs/user/jobsuche.md) und die Übernahme eines Treffers in eine Bewerbung bleiben getrennt. Die Oberfläche für den [Stelleneingang aus #12](https://github.com/timjonaswechler/paperkite/issues/12) ist ein Entwurf.
 
-Für [#1](https://github.com/timjonaswechler/paperkite/issues/1) wurde die Trennung von Bewerbungen, Chats und Jobsuche bevorzugt. Diese Navigation und der [Stelleneingang aus #12](https://github.com/timjonaswechler/paperkite/issues/12) sind Entwürfe. Der [Suchauftrag aus #10](https://github.com/timjonaswechler/paperkite/issues/10) und die Entscheidung, einen Treffer in eine Bewerbung zu übernehmen, sind getrennte Vorgänge. Ein Suchlauf legt keine Bewerbung an.
-
-**Plattform.** Paperkite bleibt vorerst eine Weboberfläche auf einem selbst gehosteten Server. Ob eine Desktop-App den lokalen Betrieb verbessern würde, ist eine separate offene Frage. Dieselbe Oberfläche in einem Desktopfenster würde die Kopplung an die Threadnavigation beibehalten.
+**Plattform.** Paperkite bleibt eine Weboberfläche für eine Person auf einem selbst gehosteten Server. Die älteren Abschnitte zum Grundgerüst dokumentieren den damaligen Stand.
 
 ## Übergeordneter Auftrag
 
