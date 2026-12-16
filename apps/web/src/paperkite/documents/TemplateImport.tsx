@@ -1,9 +1,10 @@
+import { useDiscardGuard } from "./useDiscardGuard";
 import type {
   DocumentKind,
   DocumentRequest,
   ImportDraft,
   ImportSession,
-  ImportSummary,
+  DocumentResult,
   Library,
   Mapping,
   Template,
@@ -12,7 +13,8 @@ import { checkMappings, defaultFields, isProfile } from "@paperkite/core/Documen
 import { Base64 } from "effect/encoding";
 import { useGT } from "gt-react";
 import { FileUp, PenLine, History, Plus, ScanText, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -30,35 +32,45 @@ import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
 import { cn, randomUUID } from "../../lib/utils";
 import { FieldsForm, Pdf, SourceSelect, useDocumentActions, useFieldLabels } from "./Controls";
-import { DocumentDropZone } from "./DocumentDropZone";
+import { DocumentDropZone, DocumentFileButton, DocumentUploadRow } from "./DocumentDropZone";
 import { isAddress } from "./ApplicantAddress";
 import { ProfileEditor } from "./ProfileEditor";
 import { SignatureInput } from "./SignatureInput";
+import { TemplateBuild } from "./TemplateBuild";
 import { TemplateVersions, VersionReview, useVersionLabel } from "./TemplateVersions";
+
+import { CoverLetterSettings, DocumentAnalysisRow } from "./DocumentAnalysisRow";
+import { TemplateCatalog } from "./TemplateCatalog";
+import { FieldDetectionHelp, type DetectionIssue } from "./FieldDetectionHelp";
 
 type DraftMapping = Mapping & { uid: string };
 const identify = (items: readonly Mapping[]) =>
   items.map((item) => ({ ...item, uid: randomUUID() }));
 
 function FieldAssignments({
+  headingRef,
+  all,
+  toggle,
   segments,
   mappings,
   change,
 }: {
+  headingRef: Ref<HTMLHeadingElement>;
+  all: boolean;
+  toggle: () => void;
   segments: readonly string[];
   mappings: readonly DraftMapping[];
   change: (next: readonly DraftMapping[]) => void;
 }) {
   const gt = useGT();
   const labels = useFieldLabels();
-  const [all, setAll] = useState(mappings.length === 0);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">
+        <h3 ref={headingRef} tabIndex={-1} className="font-medium">
           {gt("Editable fields ({count})", { count: mappings.length })}
         </h3>
-        <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>
+        <Button variant="ghost" size="sm" onClick={toggle}>
           {all ? gt("Assigned only") : gt("Show all text")}
         </Button>
       </div>
@@ -183,6 +195,8 @@ function draftWriter(
   };
 }
 
+const templateAccept = ".docx,.odt,.tex,.zip";
+
 function TemplateFileInput({
   children,
   label,
@@ -199,7 +213,6 @@ function TemplateFileInput({
   onFiles: (files: File[]) => void;
 }) {
   const gt = useGT();
-  const input = useRef<HTMLInputElement>(null);
   return (
     <DocumentDropZone
       disabled={disabled}
@@ -210,29 +223,16 @@ function TemplateFileInput({
       )}
     >
       {children}
-      <input
-        type="file"
-        ref={input}
-        hidden
-        disabled={disabled}
-        accept=".docx,.odt,.tex,.zip"
-        onChange={(event) => {
-          const files = Array.from(event.currentTarget.files ?? []);
-          event.currentTarget.value = "";
-          if (files.length) onFiles(files);
-        }}
-      />
-      <Button
+      <DocumentFileButton
         title={title}
-        variant="outline"
         size="multiline"
-        className="max-w-full"
+        accept={templateAccept}
         disabled={disabled}
-        onClick={() => input.current?.click()}
+        onFiles={onFiles}
       >
         {loading ? <Spinner /> : <FileUp />}
         <span className="wrap-anywhere">{label}</span>
-      </Button>
+      </DocumentFileButton>
       <span className="text-xs text-muted-foreground">{gt("or drop a file here")}</span>
     </DocumentDropZone>
   );
@@ -248,6 +248,8 @@ function TemplateEditor({
   reading,
   readError,
   lock,
+  setFailed,
+  guard,
 }: {
   kind: DocumentKind;
   data: ImportSession;
@@ -258,6 +260,8 @@ function TemplateEditor({
   reading: boolean;
   readError: string;
   lock: (blocked: boolean) => void;
+  setFailed: (value: boolean) => void;
+  guard: ReturnType<typeof useDiscardGuard>["guard"];
 }) {
   const gt = useGT();
   const { run, busy, error, setError } = useDocumentActions();
@@ -269,6 +273,7 @@ function TemplateEditor({
   const [writer] = useState(() =>
     draftWriter(data, (value) => {
       setStatus(value);
+      setFailed(value === "failed");
       lock(value === "saving");
     }),
   );
@@ -277,7 +282,9 @@ function TemplateEditor({
   const [preview, setPreview] = useState<string | null>();
   const [missing, setMissing] = useState(data.missing);
   const [remove, setRemove] = useState(false);
-  const [analyzed, setAnalyzed] = useState(0);
+  const [detectionIssue, setDetectionIssue] = useState<DetectionIssue | null>(null);
+  const [showAll, setShowAll] = useState(mappings.length === 0);
+  const fieldsHeading = useRef<HTMLHeadingElement>(null);
   const [previewQuery, setPreviewQuery] = useState({
     action: "previewImport" as const,
     id: data.id,
@@ -304,6 +311,7 @@ function TemplateEditor({
     });
   };
   const prepare = (reset = false) => {
+    setDetectionIssue(null);
     const previous = reset ? data.profile : (draft.profile ?? data.profile);
     const imported = defaultFields(draft.mappings).filter((f) => isProfile(f.key));
     update({
@@ -331,6 +339,7 @@ function TemplateEditor({
       if (controller.signal.aborted) return;
       setPreview(result.type === "pdf" ? result.data : null);
       if (result.type === "question") setMissing(result.missing);
+      if (result.type === "pdf") setMissing([]);
     });
     return () => controller.abort();
   }, [unresolved, proof, previewQuery]);
@@ -338,9 +347,23 @@ function TemplateEditor({
     lock(true);
     const result = await run(request);
     lock(false);
-    if (result.type === "analysis") {
-      assign(identify(result.mappings));
-      setAnalyzed((n) => n + 1);
+    if (request.action === "analyze") {
+      // A detection failure belongs beside the field controls, not in the file replacement flow.
+      setError("");
+      if (result.type === "analysis" && result.mappings.length) {
+        setDetectionIssue(null);
+        setShowAll(false);
+        assign(identify(result.mappings));
+      } else {
+        setDetectionIssue(
+          result.type === "analysis"
+            ? "empty"
+            : result.type === "error" && result.reason === "conflict"
+              ? "conflict"
+              : "failed",
+        );
+      }
+      return;
     }
     if (result.type === "session") onSession(result);
     if (result.type === "approved") onSaved(result.template);
@@ -457,9 +480,19 @@ function TemplateEditor({
               </ul>
             </div>
           )}
+          {!proof && (
+            <TemplateBuild
+              data={data}
+              missing={missing}
+              blocked={blocked || status === "failed"}
+              submit={(action) => void execute({ ...action, ...writer.ticket() })}
+            />
+          )}
           {!proof && (replacement || (!!data.main && data.roots.length > 1)) && (
             <p className="text-xs text-muted-foreground">
-              {gt("Changing the file resets the field assignments for this draft.")}
+              {gt(
+                "A replacement keeps your assignments only if every match is unique. Changing the main file resets them.",
+              )}
             </p>
           )}
           {!proof && replacement && (
@@ -506,23 +539,45 @@ function TemplateEditor({
                         onChange={(e) => update({ name: e.target.value })}
                       />
                     </label>
-                    <div className="space-y-2 rounded-lg bg-muted/50 p-3">
-                      <Button
-                        variant="outline"
-                        disabled={blocked}
-                        onClick={() =>
-                          void execute({ action: "analyze", kind, segments: data.segments })
-                        }
-                      >
-                        <ScanText />
-                        {gt("Detect fields with Codex")}
-                      </Button>
-                      <p className="text-xs text-muted-foreground">
-                        {gt(
-                          "Sends the extracted text to Codex and replaces the field suggestions. Usage may incur charges. You can also assign fields manually.",
-                        )}
-                      </p>
-                    </div>
+                    {data.analysis?.enabled !== false && (
+                      <div className="space-y-2 rounded-lg bg-muted/50 p-3">
+                        <Button
+                          variant="outline"
+                          disabled={blocked}
+                          onClick={() =>
+                            void execute({
+                              action: "analyze",
+                              kind,
+                              segments: data.segments,
+                              settingsRevision: data.analysis?.revision ?? 0,
+                            })
+                          }
+                        >
+                          <ScanText />
+                          {gt("Detect fields with {model}", {
+                            model: data.analysis?.selection?.model ?? "Codex",
+                          })}
+                        </Button>
+                        <p className="text-xs text-muted-foreground">
+                          {gt(
+                            "Sends the extracted text to the selected model and replaces the field suggestions. Usage may incur charges. You can also assign fields manually.",
+                          )}
+                        </p>
+                      </div>
+                    )}
+                    {detectionIssue && (
+                      <FieldDetectionHelp
+                        issue={detectionIssue}
+                        kind={kind}
+                        format={data.format}
+                        onManual={() => {
+                          setShowAll(true);
+                          setDetectionIssue(null);
+                          fieldsHeading.current?.focus();
+                        }}
+                        onReload={status === "saved" ? reload : undefined}
+                      />
+                    )}
                     {sampleRequired && (
                       <div className="grid gap-2">
                         <h3 className="font-medium">{gt("Sample signature")}</h3>
@@ -546,7 +601,9 @@ function TemplateEditor({
                       </div>
                     )}
                     <FieldAssignments
-                      key={analyzed}
+                      headingRef={fieldsHeading}
+                      all={showAll}
+                      toggle={() => setShowAll(!showAll)}
                       segments={data.segments}
                       mappings={mappings}
                       change={assign}
@@ -602,7 +659,12 @@ function TemplateEditor({
         {(error || readError || status === "failed") && (
           <div role="alert" className="w-full text-sm text-destructive">
             {error || readError || gt("Could not read or save the document. Please try again.")}
-            <Button variant="ghost" size="sm" disabled={blocked} onClick={reload}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={blocked}
+              onClick={() => guard(status === "failed", reload)}
+            >
               {gt("Reload")}
             </Button>
             {status === "failed" && (
@@ -654,6 +716,7 @@ function TemplateEditor({
                   status === "failed" ||
                   stale ||
                   (!!data.baseId && !!proof && !compared) ||
+                  (!!missing.length && (!!review || !!data.baseId)) ||
                   missingSignature ||
                   !draft.name.trim() ||
                   !mappings.length ||
@@ -689,11 +752,13 @@ function TemplateEditor({
   );
 }
 export function TemplateImport({
+  inSettings = false,
   children,
   kind,
   onSaved,
   selectedId,
 }: {
+  inSettings?: boolean;
   children?: ReactNode;
   kind: DocumentKind;
   selectedId?: string | undefined;
@@ -704,15 +769,19 @@ export function TemplateImport({
   const [data, setData] = useState<ImportSession | null>(null);
   const [mount, setMount] = useState(0);
   const [listQuery, refreshList] = useState({ kind });
-  const [items, setItems] = useState<readonly ImportSummary[] | null>([]);
-  const [versions, setVersions] = useState<readonly Template[]>([]);
+  const [catalog, setCatalog] = useState<Extract<DocumentResult, { type: "imports" }> | null>();
+  const items = catalog?.items;
+  const versions = catalog?.templates ?? [];
   const [selected, select] = useState<Template | null>(null);
   const [saved, setSaved] = useState("");
   const { busy, run, error, setError } = useDocumentActions();
   const [reading, setReading] = useState(false);
+  const { guard, confirmation } = useDiscardGuard();
+  const [failed, setFailed] = useState(false);
   const [locked, lock] = useState(false);
   const show = (session: ImportSession) => {
     setError("");
+    setFailed(false);
     setData(session);
     setMount((n) => n + 1);
   };
@@ -723,8 +792,7 @@ export function TemplateImport({
     void requestDocument({ action: "imports", kind: listQuery.kind }, controller.signal).then(
       (result) => {
         if (controller.signal.aborted) return;
-        setItems(result.type === "imports" ? result.items : null);
-        if (result.type === "imports") setVersions(result.templates);
+        setCatalog(result.type === "imports" ? result : null);
       },
     );
     return () => controller.abort();
@@ -772,42 +840,35 @@ export function TemplateImport({
     else refreshList({ kind });
   };
   const close = () => {
+    setFailed(false);
     setData(null);
     select(null);
     setError("");
   };
-  return (
+  const disabled = busy || reading || !!data || !!selected;
+  const onFiles = (files: File[]) => void read(files);
+  const versionsButton = versions.length > 0 && (
+    <Button
+      variant="outline"
+      size="multiline"
+      className="max-w-full"
+      disabled={busy || reading}
+      onClick={() => {
+        setError("");
+        select(versions.find((v) => v.id === selectedId) ?? versions[0]!);
+      }}
+    >
+      <History />
+      <span className="wrap-anywhere">
+        {kind === "cv" ? gt("CV versions") : gt("Cover letter versions")}
+      </span>
+    </Button>
+  );
+  const notices = (catalog === null || (!inSettings && !!items?.length) || error || saved) && (
     <div className="min-w-0 space-y-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <TemplateFileInput
-          label={kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
-          title={gt("Imports are saved on this server until you approve or delete them.")}
-          disabled={busy || reading || !!data || !!selected}
-          loading={busy || reading}
-          onFiles={(files) => void read(files)}
-        >
-          {children}
-        </TemplateFileInput>
-        {!!versions.length && (
-          <Button
-            variant="outline"
-            size="multiline"
-            className="max-w-full"
-            disabled={busy || reading}
-            onClick={() => {
-              setError("");
-              select(versions.find((v) => v.id === selectedId) ?? versions[0]!);
-            }}
-          >
-            <History />
-            <span className="wrap-anywhere">
-              {kind === "cv" ? gt("CV versions") : gt("Cover letter versions")}
-            </span>
-          </Button>
-        )}
-      </div>
-      {items ? (
-        items.map((item) => (
+      {catalog !== null ? (
+        !inSettings &&
+        items?.map((item) => (
           <div key={item.id}>
             <Button
               variant="ghost"
@@ -837,10 +898,59 @@ export function TemplateImport({
           {gt("Saved {name}", { name: saved })}
         </p>
       )}
+    </div>
+  );
+  return (
+    <>
+      {inSettings ? (
+        <DocumentUploadRow
+          id={kind === "cv" ? "template-cv" : "template-cover"}
+          title={kind === "cv" ? gt("CV") : gt("Cover letter")}
+          section
+          footer={kind === "cover" && <CoverLetterSettings />}
+          disabled={disabled}
+          loading={busy || reading}
+          accept={templateAccept}
+          onFiles={onFiles}
+          status={notices}
+        >
+          {catalog ? (
+            <TemplateCatalog
+              kind={kind}
+              catalog={catalog}
+              disabled={disabled}
+              onResume={(id) => void resume(id)}
+              onVersions={select}
+              onRefresh={() => {
+                setSaved("");
+                refreshList({ kind });
+              }}
+            />
+          ) : catalog === undefined ? (
+            <Spinner />
+          ) : null}
+        </DocumentUploadRow>
+      ) : (
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <TemplateFileInput
+              label={kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
+              title={gt("Imports are saved on this server until you approve or delete them.")}
+              disabled={disabled}
+              loading={busy || reading}
+              onFiles={onFiles}
+            >
+              {children}
+            </TemplateFileInput>
+            {versionsButton}
+          </div>
+          {notices}
+        </div>
+      )}
       <Dialog
         open={data !== null || selected !== null}
         onOpenChange={(open) => {
-          if (!open && !locked && !reading && !busy) close();
+          if (!open && !locked && !reading && !busy) guard(failed, close);
         }}
       >
         <DialogPopup className="max-w-6xl" bottomStickOnMobile={false}>
@@ -869,6 +979,8 @@ export function TemplateImport({
               data={data}
               onSession={show}
               lock={lock}
+              setFailed={setFailed}
+              guard={guard}
               read={read}
               reading={reading}
               readError={error}
@@ -880,9 +992,10 @@ export function TemplateImport({
               }}
             />
           )}
+          {confirmation}
         </DialogPopup>
       </Dialog>
-    </div>
+    </>
   );
 }
 
@@ -917,29 +1030,40 @@ function SetupSignature() {
   );
 }
 
-export function DocumentSetup({ onSaved }: { onSaved?: (template: Template) => void } = {}) {
+export function DocumentSetup() {
   const gt = useGT();
   return (
-    <section className={onSaved ? "space-y-3 px-3 sm:px-4" : "space-y-3 border-t py-5"}>
-      {!onSaved && <h2 className="font-medium">{gt("Document templates")}</h2>}
+    <section className="space-y-3 border-t py-5">
+      <h2 className="font-medium">{gt("Document templates")}</h2>
       <p className="text-sm text-muted-foreground">
         {gt(
           "Each CV or cover letter needs its own template to create a PDF. You can import the template now or later.",
         )}{" "}
-        {onSaved
-          ? gt("Import a DOCX, ODT or TEX file, or a LaTeX project as a ZIP.")
-          : gt(
-              "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
-            )}{" "}
+        {gt(
+          "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
+        )}{" "}
         {gt("Imports are saved on this server until you approve or delete them.")}
       </p>
       <div className="@container">
         <div className="grid grid-cols-1 gap-2 @min-[29rem]:grid-cols-2">
-          <TemplateImport kind="cv" onSaved={onSaved} />
-          <TemplateImport kind="cover" onSaved={onSaved} />
+          <TemplateImport kind="cv" />
+          <TemplateImport kind="cover" />
         </div>
       </div>
-      {!onSaved && <SetupSignature />}
+      <SetupSignature />
     </section>
+  );
+}
+
+export function TemplateSettingsPanel() {
+  const gt = useGT();
+  return (
+    <SettingsPageContainer searchTargetFallbacks={{ "document-templates": "template-cv" }}>
+      <TemplateImport kind="cv" inSettings />
+      <TemplateImport kind="cover" inSettings />
+      <SettingsSection title={gt("For both document types")}>
+        <DocumentAnalysisRow />
+      </SettingsSection>
+    </SettingsPageContainer>
   );
 }

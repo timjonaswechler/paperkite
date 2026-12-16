@@ -11,14 +11,6 @@ import { ProfileSettingsPanel } from "./ProfileSettingsPanel";
 vi.mock("../../components/chat/GlobalVoiceInputIndicator", () => ({
   GlobalVoiceInputIndicator: () => null,
 }));
-vi.mock(import("./attachmentApi"), () => ({
-  requestAttachment: async () => ({
-    type: "state" as const,
-    revision: 0,
-    selection: [],
-    library: [],
-  }),
-}));
 vi.mock(import("./documentApi"), () => ({ requestDocument: vi.fn() }));
 
 it("edits imported profile entries without an application and preserves a newer revision", async () => {
@@ -28,7 +20,6 @@ it("edits imported profile entries without an application and preserves a newer 
     fields: [{ key: "experience", label: "Role", entries: ["Studio"] }],
   };
   using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
-    if (body.action === "imports") return { type: "imports", templates: [], items: [] };
     if (body.action === "library" && body.applicationId === null)
       return { type: "library", library: { profile, templates: [], document: null } };
     if (body.action === "profile" && body.profile.revision === profile.revision) {
@@ -49,9 +40,6 @@ it("edits imported profile entries without an application and preserves a newer 
   };
   await expect.element(page.getByText("Studio", { exact: true })).toBeVisible();
   for (const query of [
-    "Import CV",
-    "Attachment library",
-    "Certificates",
     "CV",
     "Signature",
     "Postal code",
@@ -98,7 +86,6 @@ it("organizes CV entries in a narrow profile and saves only the applied changes 
     ],
   };
   using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
-    if (body.action === "imports") return { type: "imports", templates: [], items: [] };
     if (body.action === "library")
       return { type: "library", library: { profile, templates: [], document: null } };
     if (body.action === "profile") profile = body.profile;
@@ -152,7 +139,6 @@ it.each(["save", "discard"])(
   async (action) => {
     await page.viewport(1280, 900);
     using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
-      if (body.action === "imports") return { type: "imports", templates: [], items: [] };
       if (body.action === "library")
         return {
           type: "library",
@@ -169,19 +155,28 @@ it.each(["save", "discard"])(
     );
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const name = page.getByRole("textbox", { name: "Full name" });
+    await button("Edit").click();
+    await name.fill("Discarded");
+    await button("Cancel").click();
+    await expect.element(button("Save profile")).toBeDisabled();
+    await button("Edit").click();
+    await expect.element(name).toHaveValue("");
     await name.fill("Alex Example");
+    await button("Apply").click();
     await button("Close").click();
     const warning = page.getByRole("alertdialog");
     await expect.element(warning).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect.element(warning).not.toBeInTheDocument();
-    await expect.element(name).toHaveValue("Alex Example");
+    await expect.element(page.getByText("Alex Example", { exact: true })).toBeVisible();
     const router = screen.router!;
-    void router.navigate({ to: "/settings/general" });
+    void router.navigate({
+      to: action === "save" ? "/settings/document-templates" : "/settings/attachments",
+    });
     await button("Keep editing").click();
     await expect.element(warning).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/settings/profile");
-    await expect.element(name).toHaveValue("Alex Example");
+    await expect.element(page.getByText("Alex Example", { exact: true })).toBeVisible();
     if (action === "save") {
       await button("Save profile").click();
       await expect.element(button("Save profile")).toBeDisabled();
@@ -193,3 +188,32 @@ it.each(["save", "discard"])(
     await expect.element(warning).not.toBeInTheDocument();
   },
 );
+
+it("reports an applied signature as saved only after saving the profile", async () => {
+  using _network = vi.mocked(requestDocument).mockImplementation(async (body) => {
+    if (body.action === "library")
+      return {
+        type: "library",
+        library: { profile: { revision: 1, fields: [] }, templates: [], document: null },
+      };
+    return { type: "saved" };
+  });
+  await using _screen = await render(<ProfileSettingsPanel />, { router: "/settings/profile" });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Add signature").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add signature" }).click();
+  const canvas = document.createElement("canvas");
+  canvas.getContext("2d")!.fillRect(10, 10, 120, 12);
+  const png = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!)));
+  const upload = document.querySelector<HTMLInputElement>('input[accept="image/png,image/jpeg"]')!;
+  const data = new DataTransfer();
+  data.items.add(new File([png], "test.png", { type: "image/png" }));
+  upload.files = data.files;
+  upload.dispatchEvent(new Event("change", { bubbles: true }));
+  await button("Use signature").click();
+  await button("Apply").click();
+  await expect.element(button("Change")).toBeVisible();
+  await expect.element(page.getByText("Signature saved")).not.toBeInTheDocument();
+  await button("Save profile").click();
+  await expect.element(page.getByText("Signature saved")).toBeVisible();
+});

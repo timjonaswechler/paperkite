@@ -1,8 +1,19 @@
+import { CoverDraft, type LetterProps } from "./CoverDraft";
+import { useDiscardGuard } from "./useDiscardGuard";
 import type { DocumentKind, Library, Snapshot, Template } from "@paperkite/contracts/documents";
-import { canTailor } from "@paperkite/core/Documents";
+import { useChatEditor, DocumentChanges } from "./ChatDocumentReview";
 import { useGT } from "gt-react";
-import { FileText, RefreshCw, Bot, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { FileText, RefreshCw, UserRound } from "lucide-react";
+import { useEffect, useImperativeHandle, type Ref, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogPopup,
+  AlertDialogTitle,
+  AlertDialogHeader,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogAction,
+} from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -81,15 +92,20 @@ function Preview({
 
 type Target = { applicationId: string; kind: DocumentKind };
 
+type GuardProps = { dirtyRef?: Ref<boolean> | undefined };
 function Editor({
+  dirtyRef,
   initial,
+  letter,
+  refreshLetters,
   target,
   reload,
 }: {
   initial: Library;
   target: Target;
   reload: () => void;
-}) {
+} & GuardProps &
+  LetterProps) {
   const gt = useGT();
   const [currentSignature, setCurrentSignature] = useState(
     initial.profile.fields.find((f) => f.key === "signature")?.signature,
@@ -100,7 +116,7 @@ function Editor({
     profile: Library["profile"];
     section: "personal" | "signature";
   } | null>(null);
-  const [draft, setDraft] = useState(initial.document);
+  const [draft, setDraft] = useState(initial.document ?? initial.initialDraft ?? null);
   const [stored, setStored] = useState(initial.document);
   const [pdf, setPdf] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<Snapshot | null>(null);
@@ -108,25 +124,48 @@ function Editor({
   const { busy, run, error } = useDocumentActions();
   const template = templates.find((t) => t.id === draft?.templateId);
   const dirty = draft !== stored;
+  const [letterEdit, setLetterEdit] = useState<string | null>(null);
+  const changed =
+    letterEdit !== null || (dirty && draft !== (stored ?? initial.initialDraft ?? null));
+  useImperativeHandle(dirtyRef, () => changed, [changed]);
+  const { guard, confirmation } = useDiscardGuard();
   const signature = draft?.fields.find((f) => f.key === "signature");
   const missingSignature = !!signature && !signature.signature;
   const title = target.kind === "cv" ? gt("CV") : gt("Cover letter");
-  const change = (next: Snapshot) => {
+  const change = (next: Snapshot, previous: Snapshot | null = null) => {
+    setBeforeAgent(previous);
     setSuggestion(null);
     setPdf(null);
     setDraft(next);
+  };
+  const [pending, setPending] = useState<{
+    next: Snapshot;
+    lost: Snapshot["fields"];
+    latestSignature: string | undefined;
+  } | null>(null);
+  const applyTemplate = (next: Snapshot, latestSignature?: string) => {
+    if (next.fields.some((f) => f.key === "signature")) setCurrentSignature(latestSignature);
+    setPending(null);
+    change(next);
   };
   const open = async (templateId: string, reset = false) => {
     const result = await run({ action: "open", ...target, templateId });
     if (result.type !== "fields") return;
     const latest = result.fields.find((f) => f.key === "signature");
-    if (latest) setCurrentSignature(latest.signature);
+
     const fields = result.fields.map((field) => {
       const current = !reset && draft?.fields.find((f) => f.key === field.key);
       return current ? { ...current, label: field.label } : field;
     });
-    setBeforeAgent(null);
-    change({ templateId, fields, revision: stored?.revision ?? 0 });
+    const next = { templateId, fields, revision: stored?.revision ?? 0 };
+    const lost =
+      draft?.fields.filter(
+        (field) =>
+          !fields.some((f) => f.key === field.key) &&
+          (field.signature || field.entries.some((entry) => entry.trim())),
+      ) ?? [];
+    if (!reset && lost.length) setPending({ next, lost, latestSignature: latest?.signature });
+    else applyTemplate(next, latest?.signature);
   };
   const editProfile = async (section: "personal" | "signature" = "personal") => {
     // Settings can update the profile while this application and its draft stay open.
@@ -154,28 +193,24 @@ function Editor({
     const saved = { ...draft, revision: draft.revision + 1 };
     setStored(saved);
     change(saved);
-    setBeforeAgent(null);
   };
   const generate = async () => {
     if (!stored || dirty) return;
     const result = await run({ action: "pdf", ...target, revision: stored.revision });
     if (result.type === "pdf") setPdf(result.data);
   };
-  const tailor = async () => {
-    if (!draft) return;
-    const result = await run({
-      action: "tailor",
-      ...target,
-      fields: draft.fields.filter(canTailor),
-    });
-    if (result.type === "fields")
-      setSuggestion({
-        ...draft,
-        fields: draft.fields.map(
-          (field) => result.fields.find((next) => next.key === field.key) ?? field,
-        ),
-      });
-  };
+  useChatEditor(
+    draft && !busy && !suggestion && !pending && !editingProfile
+      ? {
+          ...target,
+          draft,
+          dirty,
+          apply: (next) => {
+            change(next, draft);
+          },
+        }
+      : null,
+  );
   const edits =
     suggestion?.fields.flatMap((field, index) =>
       field.entries.flatMap((text, i) => {
@@ -207,6 +242,42 @@ function Editor({
   );
   return (
     <section className="space-y-5">
+      {confirmation}
+      <AlertDialog
+        open={!!pending}
+        onOpenChange={(open) => {
+          if (!open) setPending(null);
+        }}
+      >
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{gt("Switch templates?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {gt(
+                "The new template has no matching fields for the following content. If you switch, it will be removed from this draft.",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-sm wrap-anywhere">
+            {pending?.lost.map(({ key, label }) => (
+              <li key={key}>{label}</li>
+            ))}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogAction variant="outline" onClick={() => setPending(null)}>
+              {gt("Cancel")}
+            </AlertDialogAction>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (pending) applyTemplate(pending.next, pending.latestSignature);
+              }}
+            >
+              {gt("Switch template")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
       <div className="flex flex-wrap items-center gap-2">
         {templates.length > 0 && (
           <div className="min-w-0 flex-[1_1_15rem]">
@@ -239,6 +310,25 @@ function Editor({
           {gt("My profile")}
         </Button>
       </div>
+      {target.kind === "cover" && (
+        <CoverDraft
+          applicationId={target.applicationId}
+          letter={letter}
+          refreshLetters={refreshLetters}
+          document={draft}
+          busy={busy}
+          edit={letterEdit}
+          onEdit={setLetterEdit}
+          onApply={(key, text) => {
+            if (!draft) return;
+
+            setSuggestion({
+              ...draft,
+              fields: draft.fields.map((f) => (f.key === key ? { ...f, entries: [text] } : f)),
+            });
+          }}
+        />
+      )}
       {suggestion && draft && (
         <Dialog
           open
@@ -248,24 +338,13 @@ function Editor({
         >
           <DialogPopup>
             <DialogHeader>
-              <DialogTitle>{gt("Tailor with Codex")}</DialogTitle>
+              <DialogTitle>{gt("Apply to template")}</DialogTitle>
             </DialogHeader>
             <DialogPanel>
               {edits.length === 0 ? (
                 <p>{gt("No changes suggested.")}</p>
               ) : (
-                <div className="space-y-5">
-                  {edits.map((edit) => (
-                    <section
-                      key={edit.key}
-                      className="space-y-2 text-sm whitespace-pre-wrap wrap-anywhere"
-                    >
-                      <h3 className="font-medium">{edit.label}</h3>
-                      <del className="block text-muted-foreground">{edit.original}</del>
-                      <ins className="block no-underline">{edit.text}</ins>
-                    </section>
-                  ))}
-                </div>
+                <DocumentChanges edits={edits} />
               )}
             </DialogPanel>
             <DialogFooter>
@@ -275,8 +354,7 @@ function Editor({
               {edits.length > 0 && (
                 <Button
                   onClick={() => {
-                    setBeforeAgent(draft);
-                    change(suggestion);
+                    change(suggestion, draft);
                   }}
                 >
                   {gt("Apply suggestion")}
@@ -302,7 +380,7 @@ function Editor({
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
-          <Button variant="outline" size="sm" onClick={reload}>
+          <Button variant="outline" size="sm" onClick={() => guard(changed, reload)}>
             {gt("Reload")}
           </Button>
         </div>
@@ -328,7 +406,6 @@ function Editor({
                     variant="ghost"
                     onClick={() => {
                       change(stored);
-                      setBeforeAgent(null);
                     }}
                   >
                     {gt("Discard")}
@@ -358,7 +435,6 @@ function Editor({
                       size="sm"
                       variant="outline"
                       onClick={() => {
-                        setBeforeAgent(null);
                         change({
                           ...draft,
                           fields: draft.fields.map((f) =>
@@ -382,7 +458,11 @@ function Editor({
             )}
             <FieldsForm fields={draft.fields} onChange={(fields) => change({ ...draft, fields })} />
             <div className="space-y-2 border-t pt-4">
-              <Button variant="outline" onClick={() => void open(draft.templateId, true)}>
+              <Button
+                size="multiline"
+                variant="outline"
+                onClick={() => guard(changed, () => void open(draft.templateId, true))}
+              >
                 <RefreshCw />
                 {gt("Reset from profile and application")}
               </Button>
@@ -392,31 +472,15 @@ function Editor({
                 )}
               </p>
             </div>
-            {draft.fields.some(canTailor) && (
-              <div className="space-y-2">
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" onClick={() => void tailor()}>
-                    <Bot />
-                    {gt("Tailor with Codex")}
-                  </Button>
-                  {beforeAgent && (
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        change(beforeAgent);
-                        setBeforeAgent(null);
-                      }}
-                    >
-                      {gt("Undo suggestion")}
-                    </Button>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {gt(
-                    "Codex receives the job posting, company, position, draft text, saved CV and professional background, including hidden entries and notes. Usage may incur charges. Review the suggestion before saving.",
-                  )}
-                </p>
-              </div>
+            {beforeAgent && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  change(beforeAgent);
+                }}
+              >
+                {gt("Undo suggestion")}
+              </Button>
             )}
           </fieldset>
           <div className="min-w-0 @min-[54rem]/application:sticky @min-[54rem]/application:top-4">
@@ -435,10 +499,24 @@ function Editor({
   );
 }
 
-export function ApplicationDocuments(target: Target) {
+export function ApplicationDocuments({
+  dirtyRef,
+  letter,
+  refreshLetters,
+  ...target
+}: Target & GuardProps & LetterProps) {
   return (
     <DocumentLibrary key={target.applicationId + target.kind} {...target}>
-      {(library, reload) => <Editor initial={library} target={target} reload={reload} />}
+      {(library, reload) => (
+        <Editor
+          letter={letter}
+          refreshLetters={refreshLetters}
+          dirtyRef={dirtyRef}
+          initial={library}
+          target={target}
+          reload={reload}
+        />
+      )}
     </DocumentLibrary>
   );
 }

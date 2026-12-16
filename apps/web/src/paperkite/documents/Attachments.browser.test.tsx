@@ -1,12 +1,11 @@
 import "~/index.css";
 import type { LibraryAttachment, SelectedAttachment } from "@paperkite/contracts/attachments";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { requestAttachment } from "./attachmentApi";
 import { ApplicationAttachments } from "./Attachments";
 import { AttachmentSettingsPanel } from "./AttachmentLibrary";
-import { searchSettings, settingsNavGroups } from "../../components/settings/settingsSearch";
 
 vi.mock(import("./attachmentApi"), () => ({ requestAttachment: vi.fn() }));
 vi.mock("./Controls", () => ({ Pdf: ({ filename }: { filename: string }) => <p>{filename}</p> }));
@@ -69,7 +68,7 @@ it("selects a library file, checks page ranges and saves them only for this appl
   });
 });
 
-it("opens the profile library and handles a file that became used after loading", async () => {
+it("opens the attachment library and handles a file that became used after loading", async () => {
   await page.viewport(1024, 800);
   using network = vi
     .mocked(requestAttachment)
@@ -79,7 +78,7 @@ it("opens the profile library and handles a file that became used after loading"
         : { type: "error", reason: "inUse" },
     );
   await using _screen = await render(<AttachmentSettingsPanel />, {
-    router: "/settings/profile",
+    router: "/settings/attachments",
   });
   await expect.element(page.getByText(document.name)).toBeVisible();
   expect(network).toHaveBeenCalledWith(
@@ -102,22 +101,15 @@ it("opens the profile library and handles a file that became used after loading"
   await expect.element(page.getByText(document.name)).toBeVisible();
 });
 
-it("finds the library inside the profile and filters and edits library metadata without reading originals", async () => {
+it("filters and edits library metadata without reading originals", async () => {
   await page.viewport(1040, 800);
-  const paths = settingsNavGroups(false).flatMap((group) => group.paths);
-  expect(paths).toContain("/settings/profile");
-  expect(paths).not.toContain("/settings/attachments");
-  expect(
-    searchSettings("Employment references").some(
-      (item) => item.to === "/settings/profile" && item.id === "attachment-library",
-    ),
-  ).toBe(true);
   let library: LibraryAttachment[] = [
     document,
     { ...document, name: "Degree.pdf", id: "degree", category: "education", usageCount: 1 },
   ];
   using network = vi.mocked(requestAttachment).mockImplementation(async (body) => {
     if (body.action === "list") return { type: "state", revision: 0, library, selection: [] };
+    if (body.action === "upload") return { type: "saved" };
     if (body.action === "edit") {
       library = library.map((file) =>
         file.id === body.id ? { ...file, name: body.name, category: body.category } : file,
@@ -127,7 +119,7 @@ it("finds the library inside the profile and filters and edits library metadata 
     return { type: "error", reason: "storage" };
   });
   await using _screen = await render(<AttachmentSettingsPanel />, {
-    router: "/settings/profile",
+    router: "/settings/attachments",
   });
   const search = page.getByRole("searchbox", { name: "Search files" });
   await search.fill("Degree");
@@ -149,6 +141,18 @@ it("finds the library inside the profile and filters and edits library metadata 
   await button("Category").click();
   await page.getByRole("menuitemradio", { name: "Employment references" }).click();
   await expect.element(page.getByText("Degree.pdf")).not.toBeInTheDocument();
+  const dataTransfer = new DataTransfer();
+  for (const name of ["Role.pdf", "Job.png"]) dataTransfer.items.add(new File([name], name));
+  const drop = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer });
+  page.getByRole("heading", { name: "Attachment library" }).element().dispatchEvent(drop);
+  expect(drop.defaultPrevented).toBe(true);
+  await vi.waitFor(() =>
+    expect(network.mock.calls.map(([r]) => r).filter((r) => r.action === "upload")).toMatchObject([
+      { name: "Role.pdf", category: "employment", applicationId: null },
+      { name: "Job.png", category: "employment", applicationId: null },
+    ]),
+  );
+  await expect.element(button("Choose files")).toBeEnabled();
   await search.fill("unrelated");
   await expect.element(page.getByText("No matching files")).toBeVisible();
   await button("Clear filters").click();
@@ -161,6 +165,10 @@ it("finds the library inside the profile and filters and edits library metadata 
   await name.fill("../bad");
   await expect.element(button("Save changes")).toBeDisabled();
   await name.fill("New reference");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("alertdialog")).toBeVisible();
+  await button("Keep editing").click();
+  await expect.element(name).toHaveValue("New reference");
   await page.getByRole("combobox", { name: "Category" }).click();
   await page.getByRole("option", { name: "Certificates" }).click();
   await button("Save changes").click();

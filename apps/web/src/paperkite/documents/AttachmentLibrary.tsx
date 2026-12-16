@@ -15,14 +15,22 @@ import {
   Copy,
   Download,
   Eye,
-  FolderOpen,
   HardDrive,
   Pencil,
   Plus,
   UploadCloud,
 } from "lucide-react";
 import { useState } from "react";
-import { SettingsSection } from "../../components/settings/settingsLayout";
+import { useSearchableSetting } from "../../components/settings/settingsSearch";
+import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
+import {
+  AlertDialog,
+  AlertDialogPopup,
+  AlertDialogTitle,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogAction,
+} from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -34,7 +42,7 @@ import {
   DialogFooter,
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
-import { DocumentDropZone } from "./DocumentDropZone";
+import { DocumentDropZone, DocumentUploadRow } from "./DocumentDropZone";
 import {
   DocumentList,
   DocumentListRow,
@@ -50,6 +58,7 @@ import { AttachmentViewer } from "./AttachmentViewer";
 import {
   DeleteFile,
   Summary,
+  attachmentAccept,
   UploadFiles,
   useAttachments,
   useCategoryLabels,
@@ -75,6 +84,12 @@ function EditFile({
   const [category, setCategory] = useState(file.category);
   const name = base.trim() + extension;
   const valid = validName(name);
+  const [discard, setDiscard] = useState(false);
+  const requestClose = () => {
+    if (controller.busy) return;
+    if (name !== file.name || category !== file.category) setDiscard(true);
+    else close();
+  };
   const save = async () => {
     if (
       await controller.mutate({
@@ -91,7 +106,7 @@ function EditFile({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !controller.busy) close();
+        if (!open) requestClose();
       }}
     >
       <DialogPopup>
@@ -146,7 +161,7 @@ function EditFile({
           )}
         </DialogPanel>
         <DialogFooter>
-          <Button variant="outline" disabled={controller.busy} onClick={close}>
+          <Button variant="outline" disabled={controller.busy} onClick={requestClose}>
             {gt("Cancel")}
           </Button>
           <Button
@@ -158,6 +173,21 @@ function EditFile({
             {gt("Save changes")}
           </Button>
         </DialogFooter>
+        <AlertDialog open={discard} onOpenChange={setDiscard}>
+          <AlertDialogPopup>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{gt("Discard changes to this attachment?")}</AlertDialogTitle>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogAction variant="outline" onClick={() => setDiscard(false)}>
+                {gt("Keep editing")}
+              </AlertDialogAction>
+              <Button variant="destructive" onClick={close}>
+                {gt("Discard changes")}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogPopup>
+        </AlertDialog>
       </DialogPopup>
     </Dialog>
   );
@@ -271,63 +301,56 @@ function Library({
     setSort("recent");
     void controller.upload(incoming, null, category === "all" ? "other" : category);
   };
+  const setting = useSearchableSetting();
   const filterLabel = applicationId ? gt("Selected only") : gt("Unused only");
-  return (
-    <div className="@container/documents space-y-3">
-      <DocumentDropZone disabled={busy || !state} onFiles={upload} className="gap-3 p-3">
-        <UploadCloud
-          className="hidden size-5 shrink-0 text-muted-foreground @min-[29rem]/documents:block"
-          aria-hidden="true"
-        />
-        <div className="min-w-0 flex-auto basis-44 space-y-1">
-          <p className="text-sm font-medium">{gt("Drop files here")}</p>
-          <p className="text-xs text-muted-foreground">
-            {gt("PDF, PNG or JPEG · 10 MiB per file · Up to 100 pages")}
-          </p>
-          {category !== "all" && (
-            <p className="text-xs">
-              {gt("New files will be added to {category}.", { category: labels[category] })}
-            </p>
-          )}
+  const categoryNotice =
+    category !== "all" &&
+    gt("New files will be added to {category}.", { category: labels[category] });
+  const contents = (
+    <>
+      <div className="space-y-2">
+        <div className="flex min-w-0 gap-2">
+          <DocumentSearch
+            label={gt("Search files")}
+            placeholder={gt("Search files")}
+            value={query}
+            onChange={setQuery}
+          />
+          <DocumentFilter
+            label={gt("Category")}
+            labels={labels}
+            value={category}
+            onChange={setCategory}
+          />
+          <DocumentSort
+            listLabel={gt("Application attachments")}
+            icons={{ recent: CalendarDays, name: ArrowDownAZ, size: HardDrive, uses: Copy }}
+            labels={sortLabels}
+            value={sort}
+            onChange={setSort}
+            filterLabel={filterLabel}
+            checked={limited}
+            onCheckedChange={setLimited}
+          />
         </div>
-        <UploadFiles controller={controller} applicationId={null} onFiles={upload} />
-      </DocumentDropZone>
-      <div className="flex min-w-0 gap-2">
-        <DocumentSearch label={gt("Search files")} value={query} onChange={setQuery} />
-        <DocumentFilter
-          label={gt("Category")}
-          labels={labels}
-          value={category}
-          onChange={setCategory}
-        />
-        <DocumentSort
-          listLabel={gt("Application attachments")}
-          icons={{ recent: CalendarDays, name: ArrowDownAZ, size: HardDrive, uses: Copy }}
-          labels={sortLabels}
-          value={sort}
-          onChange={setSort}
-          filterLabel={filterLabel}
-          checked={limited}
-          onCheckedChange={setLimited}
-        />
+        {(limited || category !== "all" || needle) && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>
+              {[
+                category !== "all" && labels[category],
+                limited && filterLabel,
+                state && files.length + " / " + state.library.length,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            <Button size="xs" variant="ghost" onClick={reset}>
+              {gt("Clear filters")}
+            </Button>
+          </div>
+        )}
+        {notice}
       </div>
-      {(limited || category !== "all" || needle) && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>
-            {[
-              category !== "all" && labels[category],
-              limited && filterLabel,
-              state && files.length + " / " + state.library.length,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-          <Button size="xs" variant="ghost" onClick={reset}>
-            {gt("Clear filters")}
-          </Button>
-        </div>
-      )}
-      {notice}
       {state && (
         <DocumentList
           label={gt("Attachment library")}
@@ -407,29 +430,57 @@ function Library({
           })}
         </DocumentList>
       )}
+    </>
+  );
+  return (
+    <>
+      {applicationId ? (
+        <div className="@container/documents space-y-3">
+          <DocumentDropZone disabled={busy || !state} onFiles={upload} className="gap-3 p-3">
+            <UploadCloud
+              className="hidden size-5 shrink-0 text-muted-foreground @min-[29rem]/documents:block"
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-auto basis-44 space-y-1">
+              <p className="text-sm font-medium">{gt("Drop files here")}</p>
+              <p className="text-xs text-muted-foreground">
+                {gt("PDF, PNG or JPEG · 10 MiB per file · Up to 100 pages")}
+              </p>
+              {categoryNotice && <p className="text-xs">{categoryNotice}</p>}
+            </div>
+            <UploadFiles controller={controller} applicationId={null} onFiles={upload} />
+          </DocumentDropZone>
+          {contents}
+        </div>
+      ) : (
+        <SettingsSection {...setting("attachment-library")}>
+          <DocumentUploadRow
+            title={gt("Attachment library")}
+            description={gt(
+              "Store certificates and other files here to reuse them across applications.",
+            )}
+            status={categoryNotice}
+            multiple
+            accept={attachmentAccept}
+            disabled={busy || !state}
+            onFiles={upload}
+          >
+            {contents}
+          </DocumentUploadRow>
+        </SettingsSection>
+      )}
       {view && <AttachmentViewer file={view} close={() => setView(undefined)} />}
       {edit && <EditFile file={edit} controller={controller} close={() => setEdit(undefined)} />}
-    </div>
+    </>
   );
 }
 
 export function AttachmentSettingsPanel() {
-  const gt = useGT();
   const controller = useAttachments(null);
   return (
-    <SettingsSection
-      id="attachment-library"
-      title={gt("Application attachments")}
-      icon={<FolderOpen className="size-4" />}
-      variant="plain"
-    >
-      <div className="space-y-4 px-3 sm:px-4">
-        <p className="text-sm text-muted-foreground">
-          {gt("Store certificates and other files here to reuse them across applications.")}
-        </p>
-        <Library controller={controller} applicationId={null} />
-      </div>
-    </SettingsSection>
+    <SettingsPageContainer>
+      <Library controller={controller} applicationId={null} />
+    </SettingsPageContainer>
   );
 }
 

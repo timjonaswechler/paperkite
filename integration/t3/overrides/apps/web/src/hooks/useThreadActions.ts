@@ -1,3 +1,4 @@
+import { isApplicationProject } from "@t3tools/contracts/single-server/applications";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import {
@@ -439,7 +440,11 @@ export function useThreadActions() {
     const currentRouteThreadRef = getCurrentRouteThreadRef();
     const shouldNavigateToFallback = currentRouteThreadRef?.threadId === threadRef.threadId;
     const fallbackThreadId = getFallbackThreadIdAfterDelete({
-      threads,
+      threads: isApplicationProject(thread.projectId)
+        ? threads.filter(
+            (entry) => entry.projectId === thread.projectId && !entry.lineage.parentThreadId,
+          )
+        : threads,
       deletedThreadId: threadRef.threadId,
       deletedThreadIds,
       sortOrder: sidebarThreadSortOrder,

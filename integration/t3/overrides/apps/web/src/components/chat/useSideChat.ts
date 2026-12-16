@@ -1,4 +1,5 @@
-import type { ModelSelection } from "@t3tools/contracts/single-server";
+import { EMPTY_APPLICATION_CHAT_TITLE } from "~/paperkite/applicationChatTitle";
+import type { ProjectId, ModelSelection } from "@t3tools/contracts/single-server";
 import type { RuntimeMode } from "@t3tools/contracts/single-server";
 import type { ThreadRef } from "@t3tools/contracts/single-server";
 import { msg } from "gt-react";
@@ -27,13 +28,15 @@ export type SideChatMessage = Pick<
 };
 
 /**
- * Starts side chats from `threadRef`, or offers none when it is null. `open` forks the
+ * Starts side chats from `threadRef`, or offers none when it is null. Outside applications, `open` forks the
  * thread's latest stable point, sends `message` there with `readSettings()`, the parent
  * composer's settings, and shows the tab. It resolves false when the side chat did not
  * start, or another one is still starting.
  */
 export function useSideChat(input: {
   readonly threadRef: ThreadRef | null;
+  /** Application chats are independent native threads. Never create a fork or a handoff. */
+  readonly application?: { projectId: ProjectId; modelSelection: ModelSelection } | undefined;
   readonly readSettings: () => {
     readonly runtimeMode: RuntimeMode;
     readonly modelSelection: ModelSelection | undefined;
@@ -41,6 +44,7 @@ export function useSideChat(input: {
   readonly onError: (message: string) => void;
 }) {
   const pendingRef = useRef(false);
+  const createThread = useAtomCommand(threadCommands.create, { reportFailure: false });
   const forkSideChat = useAtomCommand(threadCommands.forkSideChat, {
     reportFailure: false,
   });
@@ -69,13 +73,24 @@ export function useSideChat(input: {
   const start = async (threadRef: ThreadRef, message: SideChatMessage | undefined) => {
     const { runtimeMode, modelSelection } = input.readSettings();
     const targetThreadId = newThreadId();
-    const fork = await forkSideChat({
-      sourceThreadId: threadRef.threadId,
-      targetThreadId,
-      title: m(msg("Side chat")),
-    });
-    if (fork._tag === "Failure") {
-      reportFailure(fork, m(msg("Could not start a side chat.")));
+    const started = input.application
+      ? await createThread({
+          threadId: targetThreadId,
+          projectId: input.application.projectId,
+          title: EMPTY_APPLICATION_CHAT_TITLE,
+          modelSelection: modelSelection ?? input.application.modelSelection,
+          runtimeMode,
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        })
+      : await forkSideChat({
+          sourceThreadId: threadRef.threadId,
+          targetThreadId,
+          title: m(msg("Side chat")),
+        });
+    if (started._tag === "Failure") {
+      reportFailure(started, m(msg("Could not start a side chat.")));
       return false;
     }
     // Drops the empty side chat a failed start leaves behind; one that got its message stays.
@@ -91,9 +106,11 @@ export function useSideChat(input: {
       return false;
     }
     const sideChat = readThreadShell(targetRef);
-    if (sideChat === null) {
+    if (
+      sideChat === null ||
+      (input.application && sideChat.projectId !== input.application.projectId)
+    ) {
       input.onError(m(msg("The side chat is no longer available.")));
-      discard();
       return false;
     }
     if (runtimeMode !== sideChat.runtimeMode) {
@@ -133,7 +150,7 @@ export function useSideChat(input: {
         discard();
         return false;
       }
-    } else if (modelSelection !== undefined) {
+    } else if (!input.application && modelSelection !== undefined) {
       useComposerDraftStore.getState().setModelSelection(targetRef, modelSelection);
     }
     useRightPanelStore.getState().openThread(threadRef, targetThreadId);

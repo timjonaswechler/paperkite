@@ -69,6 +69,12 @@ export function texSpans(source: string, part: "main" | "body" | "header" = "mai
   return spans;
 }
 
+export function prefersXeTeX(text: string) {
+  return /\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^{}]*(?:fontspec|unicode-math|xeCJK)/.test(
+    text.replace(/%[^\n\r]*/g, ""),
+  );
+}
+
 export function tex(bytes: Uint8Array) {
   if (bytes.length > 300000) throw new Error("TeX size");
   const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -76,6 +82,7 @@ export function tex(bytes: Uint8Array) {
   const segments = spans.map((s) => s.text);
   return {
     segments,
+    xetex: prefersXeTeX(source),
     render: async (edits: Map<number, Edit[]>, image?: Signature) => {
       const changes: Edit[] = [];
       for (const [index, list] of edits) {

@@ -1,7 +1,9 @@
 import {
+  AnalysisSettings,
   Fields,
   ProfileFields,
   ImportDraft,
+  DocumentBuild,
   type ImportSummary,
   Mappings,
   type DocumentKind,
@@ -11,6 +13,7 @@ import {
   type Template,
 } from "@paperkite/contracts/documents";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -82,9 +85,85 @@ export const createTemplateVersions = Effect.gen(function* () {
   )`;
 });
 
+// NULL retains the original reader and renderer defaults for existing versions.
+export const addDocumentBuilds = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`ALTER TABLE paperkite_imports ADD COLUMN build TEXT`;
+  yield* sql`ALTER TABLE paperkite_template_checks ADD COLUMN build TEXT`;
+});
+export const createDocumentPreferences = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`CREATE TABLE paperkite_template_defaults (
+    kind TEXT PRIMARY KEY, templateId TEXT REFERENCES paperkite_templates(id)
+  )`;
+  yield* sql`INSERT INTO paperkite_template_defaults(kind) VALUES ('cv'), ('cover')`;
+  yield* sql`CREATE TABLE paperkite_application_templates (
+    applicationId TEXT REFERENCES paperkite_applications(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, templateId TEXT NOT NULL REFERENCES paperkite_templates(id),
+    PRIMARY KEY(applicationId,kind)
+  )`;
+  // Pin the exact versions in the application insert, even if its documents are first opened later.
+  yield* sql`CREATE TRIGGER paperkite_pin_templates AFTER INSERT ON paperkite_applications BEGIN
+    INSERT INTO paperkite_application_templates (applicationId,kind,templateId)
+    SELECT NEW.id,kind,templateId FROM paperkite_template_defaults WHERE templateId IS NOT NULL;
+  END`;
+  yield* sql`CREATE TABLE paperkite_analysis_settings (
+    id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, settings TEXT NOT NULL
+  )`;
+  yield* sql`INSERT INTO paperkite_analysis_settings VALUES (1,0,'{"enabled":true,"selection":null}')`;
+  yield* sql`ALTER TABLE paperkite_imports ADD COLUMN changedAt INTEGER`;
+  yield* sql`ALTER TABLE paperkite_templates ADD COLUMN changedAt INTEGER`;
+  yield* sql`ALTER TABLE paperkite_imports ADD COLUMN pageCount INTEGER`;
+  yield* sql`ALTER TABLE paperkite_templates ADD COLUMN pageCount INTEGER`;
+  yield* sql`ALTER TABLE paperkite_imports ADD COLUMN bytes INTEGER`;
+  yield* sql`ALTER TABLE paperkite_templates ADD COLUMN bytes INTEGER`;
+});
+export const createCoverLetters = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`CREATE TABLE paperkite_cover_settings (
+    id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, settings TEXT NOT NULL
+  )`;
+  yield* sql`INSERT INTO paperkite_cover_settings VALUES (1,0,'{"enabled":false,"selection":null}')`;
+  yield* sql`CREATE TABLE paperkite_cover_letters (
+    applicationId TEXT PRIMARY KEY REFERENCES paperkite_applications(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL, state TEXT NOT NULL, startedAt TEXT, body TEXT NOT NULL DEFAULT '',
+    selection TEXT
+  )`;
+  // Capture the opt-in and model in the same commit as the application and its chosen templates.
+  yield* sql`CREATE TRIGGER paperkite_prepare_cover AFTER INSERT ON paperkite_applications BEGIN
+    INSERT INTO paperkite_cover_letters(applicationId,revision,state,selection)
+      SELECT NEW.id,1,'queued',json_extract(settings,'$.selection')
+      FROM paperkite_cover_settings WHERE id=1 AND json_extract(settings,'$.enabled')=1;
+  END`;
+});
+
+const analysisJson = Schema.fromJsonString(
+  Schema.Struct({
+    instructions: AnalysisSettings.fields.instructions,
+    enabled: AnalysisSettings.fields.enabled,
+    selection: AnalysisSettings.fields.selection,
+  }),
+);
+const decodeAnalysis = Schema.decodeEffect(analysisJson);
+const encodeAnalysis = Schema.encodeEffect(analysisJson);
+const byteLength = (data: string) =>
+  (data.length / 4) * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+const buildJson = Schema.fromJsonString(DocumentBuild);
+const encodeBuild = Schema.encodeEffect(buildJson);
+const decodeBuild = (value: string | null) =>
+  value === null
+    ? Effect.succeed<{ build?: DocumentBuild }>({})
+    : Schema.decodeEffect(buildJson)(value).pipe(Effect.map((build) => ({ build })));
+
 type Ticket = Pick<ImportSummary, "id" | "revision">;
 type Pending = Ticket &
-  Original & { kind: DocumentKind; main: string | null; draft: ImportDraft; baseId: string | null };
+  Original & {
+    build?: DocumentBuild;
+    kind: DocumentKind;
+    main: string | null;
+    draft: ImportDraft;
+    baseId: string | null;
+  };
 const decodeDraft = Schema.decodeEffect(Schema.fromJsonString(ImportDraft));
 const encodeDraft = Schema.encodeEffect(Schema.fromJsonString(ImportDraft));
 const decodeFields = Schema.decodeEffect(Schema.fromJsonString(Fields));
@@ -95,6 +174,67 @@ const conflict = Effect.fail("conflict" as const);
 
 export const makeStore = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const settingsTable = (purpose?: "cover") =>
+    sql(purpose === "cover" ? "paperkite_cover_settings" : "paperkite_analysis_settings");
+  const analysisSettings = Effect.fn("Documents.analysisSettings")(function* (purpose?: "cover") {
+    const [row] = yield* sql<{
+      revision: number;
+      settings: string;
+    }>`SELECT revision,settings FROM ${settingsTable(purpose)} WHERE id=1`;
+    if (!row) return yield* conflict;
+    return { revision: row.revision, ...(yield* decodeAnalysis(row.settings)) };
+  });
+  const saveAnalysisSettings = Effect.fn("Documents.saveAnalysisSettings")(function* (
+    { revision, instructions, ...base }: AnalysisSettings,
+    purpose?: "cover",
+  ) {
+    const settings =
+      purpose === "cover" && instructions?.trim()
+        ? { ...base, instructions: instructions.trim() }
+        : base;
+    const encoded = yield* encodeAnalysis(settings);
+    const changed =
+      yield* sql`UPDATE ${settingsTable(purpose)} SET settings=${encoded},revision=revision+1 WHERE id=1 AND revision=${revision} RETURNING id`;
+    if (!changed.length) return yield* conflict;
+    return { ...settings, revision: revision + 1 };
+  });
+  const selectTemplate = Effect.fn("Documents.selectTemplate")(function* (
+    kind: DocumentKind,
+    id: string | null,
+    previous: string | null,
+  ) {
+    const changed = yield* sql`UPDATE paperkite_template_defaults SET templateId=${id}
+      WHERE kind=${kind} AND templateId IS ${previous}
+      AND (${id} IS NULL OR EXISTS (SELECT 1 FROM paperkite_templates WHERE kind=${kind} AND id=${id})) RETURNING kind`;
+    if (!changed.length) return yield* conflict;
+  });
+  const renameTemplate = Effect.fn("Documents.renameTemplate")(function* (
+    id: string,
+    previous: string,
+    name: string,
+  ) {
+    const changed =
+      yield* sql`UPDATE paperkite_templates SET name=${name},changedAt=CAST(unixepoch('subsec')*1000 AS INTEGER) WHERE id=${id} AND name=${previous} RETURNING id`;
+    if (!changed.length) return yield* conflict;
+  });
+  const deleteTemplate = Effect.fn("Documents.deleteTemplate")(function* (
+    id: string,
+    previous: string,
+  ) {
+    const [used] =
+      yield* sql`SELECT 1 WHERE EXISTS(SELECT 1 FROM paperkite_template_defaults WHERE templateId=${id})
+      OR EXISTS(SELECT 1 FROM paperkite_application_templates WHERE templateId=${id})
+      OR EXISTS(SELECT 1 FROM paperkite_documents WHERE templateId=${id})
+      OR EXISTS(SELECT 1 FROM paperkite_template_versions WHERE baseId=${id} OR seriesId=${id})
+      OR EXISTS(SELECT 1 FROM paperkite_revision_drafts WHERE baseId=${id})`;
+    if (used) return yield* Effect.fail("inUse" as const);
+    yield* sql`DELETE FROM paperkite_template_versions WHERE id=${id}`;
+    yield* sql`DELETE FROM paperkite_template_checks WHERE templateId=${id}`;
+    const removed =
+      yield* sql`DELETE FROM paperkite_templates WHERE id=${id} AND name=${previous} RETURNING id`;
+    if (!removed.length) return yield* conflict;
+    yield* sql`DELETE FROM paperkite_originals WHERE id=${id}`;
+  });
   const snapshot = Effect.fn("Documents.snapshot")(function* (
     applicationId: string,
     kind: DocumentKind,
@@ -148,8 +288,8 @@ export const makeStore = Effect.gen(function* () {
   const details = Effect.fn("Documents.details")(function* (id: string) {
     const [item] = yield* sql<Template>`${summaries} WHERE t.id=${id}`;
     if (!item) return yield* conflict;
-    const [check] = yield* sql<{ proof: string; main: string | null }>`
-      SELECT proof,main FROM paperkite_template_checks WHERE templateId=${id}`;
+    const [check] = yield* sql<{ proof: string; main: string | null; build: string | null }>`
+      SELECT proof,main,build FROM paperkite_template_checks WHERE templateId=${id}`;
     const [changed] = item.baseId
       ? yield* sql`SELECT 1 FROM paperkite_originals a, paperkite_originals b
       WHERE a.id=${id} AND b.id=${item.baseId} AND (a.format<>b.format OR a.data<>b.data)`
@@ -159,16 +299,19 @@ export const makeStore = Effect.gen(function* () {
       mappings: (yield* template(id)).mappings,
       fields: yield* examples(id),
       main: check?.main ?? null,
+      ...(yield* decodeBuild(check?.build ?? null)),
       proof: check?.proof ?? null,
       sourceChanged: !!changed,
     };
   });
   const original = Effect.fn("Documents.original")(function* (id: string) {
     const [row] = yield* sql<
-      Original & { main: string | null }
-    >`SELECT o.format,o.data,c.main FROM paperkite_originals o
+      Original & { main: string | null; build: string | null }
+    >`SELECT o.format,o.data,c.main,c.build FROM paperkite_originals o
       LEFT JOIN paperkite_template_checks c ON c.templateId=o.id WHERE o.id=${id}`;
-    return row ?? (yield* conflict);
+    if (!row) return yield* conflict;
+    const { build, ...source } = row;
+    return { ...source, ...(yield* decodeBuild(build)) };
   });
   const saveProfile = Effect.fn("Documents.saveProfile")(function* (profile: Library["profile"]) {
     if (!validProfile(profile.fields)) return yield* Effect.fail("invalid" as const);
@@ -178,25 +321,49 @@ export const makeStore = Effect.gen(function* () {
       yield* sql`UPDATE paperkite_profile SET fields=${yield* encodeProfile(fields)},revision=revision+1 WHERE id=1 AND revision=${profile.revision} RETURNING id`;
     if (!updated.length) return yield* conflict;
   });
-  const imports = (
-    kind: DocumentKind,
-  ) => sql<ImportSummary>`SELECT id, revision, json_extract(draft,'$.name') AS name
-    FROM paperkite_imports WHERE kind=${kind} ORDER BY rowid DESC`;
+  const catalog = Effect.fn("Documents.catalog")(function* (kind: DocumentKind) {
+    const [selected] = yield* sql<{
+      templateId: string | null;
+    }>`SELECT templateId FROM paperkite_template_defaults WHERE kind=${kind}`;
+    const items =
+      yield* sql<ImportSummary>`SELECT i.id,i.revision,json_extract(i.draft,'$.name') AS name,f.format,
+      COALESCE(i.changedAt,0) AS changedAt,COALESCE(i.bytes,0) AS bytes
+      FROM paperkite_imports i JOIN paperkite_import_files f ON i.id=f.id WHERE i.kind=${kind} ORDER BY i.rowid DESC`;
+    const released = yield* sql<
+      Template & { bytes: number; changedAt: number; pageCount: number }
+    >`SELECT t.id,t.name,t.kind,o.format,COALESCE(v.version,1) AS version,v.baseId,
+      COALESCE(t.changedAt,0) AS changedAt,COALESCE(t.bytes,0) AS bytes,COALESCE(t.pageCount,0) AS pageCount
+      FROM paperkite_templates t JOIN paperkite_originals o ON o.id=t.id
+      LEFT JOIN paperkite_template_versions v ON v.id=t.id WHERE t.kind=${kind} ORDER BY t.rowid DESC`;
+    return { selectedId: selected?.templateId ?? null, items, templates: released };
+  });
   const pending = Effect.fn("Documents.pending")(function* (id: string) {
     const [row] = yield* sql<
-      Omit<Pending, "draft"> & { draft: string; proof: string | null }
+      Omit<Pending, "draft" | "build"> & {
+        build: string | null;
+        pageCount: number | null;
+        draft: string;
+        proof: string | null;
+      }
     >`SELECT * FROM paperkite_imports JOIN paperkite_import_files USING(id)
       LEFT JOIN paperkite_revision_drafts USING(id) WHERE id=${id}`;
     if (!row) return yield* conflict;
-    return { ...row, draft: yield* decodeDraft(row.draft) };
+    const { build, ...entry } = row;
+    return { ...entry, ...(yield* decodeBuild(build)), draft: yield* decodeDraft(row.draft) };
   });
   const putImport = Effect.fn("Documents.putImport")(function* (entry: Pending) {
     const { id, revision, format, data, baseId, ...source } = entry;
-    const values = { ...source, draft: yield* encodeDraft(entry.draft) };
+    const values = {
+      ...source,
+      pageCount: null,
+      bytes: byteLength(data),
+      build: entry.build ? yield* encodeBuild(entry.build) : null,
+      draft: yield* encodeDraft(entry.draft),
+    };
     const changed =
       revision === 0
-        ? yield* sql`INSERT INTO paperkite_imports ${sql.insert({ id, ...values, revision: 1 })} ON CONFLICT(id) DO NOTHING RETURNING id`
-        : yield* sql`UPDATE paperkite_imports SET ${sql.update(values)}, revision=revision+1,proof=NULL WHERE id=${id} AND revision=${revision} RETURNING id`;
+        ? yield* sql`INSERT INTO paperkite_imports ${sql.insert({ id, ...values, revision: 1, changedAt: yield* Clock.currentTimeMillis })} ON CONFLICT(id) DO NOTHING RETURNING id`
+        : yield* sql`UPDATE paperkite_imports SET ${sql.update(values)}, changedAt=CAST(unixepoch('subsec')*1000 AS INTEGER),revision=revision+1,proof=NULL WHERE id=${id} AND revision=${revision} RETURNING id`;
     if (!changed.length) return yield* conflict;
     if (revision === 0 && baseId)
       yield* sql`INSERT INTO paperkite_revision_drafts ${sql.insert({ id, baseId })}`;
@@ -205,12 +372,20 @@ export const makeStore = Effect.gen(function* () {
   });
   const changeImport = Effect.fn("Documents.changeImport")(function* (
     { id, revision }: Ticket,
-    change: { draft: ImportDraft } | { proof: string },
+    change:
+      | { draft: ImportDraft }
+      | { proof: string; pageCount?: number | null; build?: DocumentBuild },
   ) {
     const values =
-      "draft" in change ? { draft: yield* encodeDraft(change.draft), proof: null } : change;
+      "draft" in change
+        ? { draft: yield* encodeDraft(change.draft), proof: null, pageCount: null }
+        : {
+            proof: change.proof,
+            pageCount: change.pageCount ?? null,
+            ...(change.build ? { build: yield* encodeBuild(change.build) } : {}),
+          };
     const changed =
-      yield* sql`UPDATE paperkite_imports SET ${sql.update(values)},revision=revision+1 WHERE id=${id} AND revision=${revision} RETURNING id`;
+      yield* sql`UPDATE paperkite_imports SET ${sql.update(values)},changedAt=CAST(unixepoch('subsec')*1000 AS INTEGER),revision=revision+1 WHERE id=${id} AND revision=${revision} RETURNING id`;
     if (!changed.length) return yield* conflict;
   });
   const discard = Effect.fn("Documents.discard")(function* ({ id, revision }: Ticket) {
@@ -244,8 +419,8 @@ export const makeStore = Effect.gen(function* () {
     const inserted =
       yield* sql`INSERT INTO paperkite_originals ${sql.insert({ id, format, data })} ON CONFLICT(id) DO NOTHING RETURNING id`;
     if (!inserted.length) return yield* conflict;
-    yield* sql`INSERT INTO paperkite_templates ${sql.insert({ id, kind, name, mappings: yield* encodeMappings(mappings) })}`;
-    yield* sql`INSERT INTO paperkite_template_checks ${sql.insert({ templateId: id, main, revision, fields: yield* encodeFields(fields), proof })}`;
+    yield* sql`INSERT INTO paperkite_templates ${sql.insert({ id, kind, name, pageCount: entry.pageCount, bytes: byteLength(data), changedAt: yield* Clock.currentTimeMillis, mappings: yield* encodeMappings(mappings) })}`;
+    yield* sql`INSERT INTO paperkite_template_checks ${sql.insert({ templateId: id, main, build: entry.build ? yield* encodeBuild(entry.build) : null, revision, fields: yield* encodeFields(fields), proof })}`;
     let version = 1;
     if (baseId) {
       const [base] = yield* sql<{
@@ -274,6 +449,8 @@ export const makeStore = Effect.gen(function* () {
         ? yield* sql`INSERT INTO paperkite_documents ${sql.insert({ applicationId, kind, templateId, revision: 1, fields })} ON CONFLICT(applicationId,kind) DO NOTHING RETURNING revision`
         : yield* sql`UPDATE paperkite_documents SET templateId=${templateId},revision=revision+1,fields=${fields} WHERE applicationId=${applicationId} AND kind=${kind} AND revision=${revision} RETURNING revision`;
     if (!updated.length) return yield* conflict;
+    if (revision === 0)
+      yield* sql`DELETE FROM paperkite_application_templates WHERE applicationId=${applicationId} AND kind=${kind}`;
   });
   return {
     library,
@@ -284,13 +461,20 @@ export const makeStore = Effect.gen(function* () {
     original,
     template,
     saveProfile,
-    imports,
+    catalog,
+    analysisSettings,
+    saveAnalysisSettings,
+    selectTemplate,
+    renameTemplate,
+    deleteTemplate: (id: string, previous: string) =>
+      sql.withTransaction(deleteTemplate(id, previous)),
     pending,
     putImport: (entry: Pending) => sql.withTransaction(putImport(entry)),
     changeImport,
     discard,
     approve: (ticket: Ticket & { comparedWith?: string }) => sql.withTransaction(approve(ticket)),
-    save,
+    save: (applicationId: string, kind: DocumentKind, document: Snapshot) =>
+      sql.withTransaction(save(applicationId, kind, document)),
     snapshot,
   };
 });

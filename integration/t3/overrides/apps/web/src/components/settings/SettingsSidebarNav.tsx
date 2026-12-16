@@ -4,6 +4,7 @@ import {
   FlaskConicalIcon,
   BotIcon,
   CalendarClockIcon,
+  FilesIcon,
   GitBranchIcon,
   GlobeIcon,
   InfoIcon,
@@ -14,6 +15,7 @@ import {
   KeyRoundIcon,
   MicIcon,
   PaletteIcon,
+  PaperclipIcon,
   SearchIcon,
   ServerIcon,
   Settings2Icon,
@@ -42,8 +44,8 @@ import {
   searchSettings,
   revealSettingsSearchTarget,
   settingsNavGroups,
+  settingsSearchSection,
   SETTINGS_NAV_LABELS,
-  SETTINGS_SECTION_LABELS,
   type SettingsPath,
   type SettingsSearchItem,
 } from "./settingsSearch";
@@ -59,6 +61,8 @@ const SETTINGS_SECTION_ICONS: Readonly<
 > = {
   "/settings/general": Settings2Icon,
   "/settings/profile": UserRoundIcon,
+  "/settings/document-templates": FilesIcon,
+  "/settings/attachments": PaperclipIcon,
   "/settings/diagnostics": WrenchIcon,
   "/settings/voice": MicIcon,
   "/settings/appearance": PaletteIcon,
@@ -323,7 +327,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                           {m(item.title)}
                         </span>
                         <span className="block truncate text-2xs text-sidebar-muted-foreground/75">
-                          {m(SETTINGS_SECTION_LABELS[item.to])}
+                          {m(settingsSearchSection(item))}
                         </span>
                       </span>
                     </SidebarMenuButton>

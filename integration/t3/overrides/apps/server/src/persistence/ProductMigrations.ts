@@ -1,11 +1,18 @@
 import { createPackages } from "@paperkite/core/PackageStore";
 import { addAttachmentMetadata, createAttachments } from "@paperkite/core/AttachmentStore";
 import {
+  addDocumentBuilds,
+  createDocumentPreferences,
+  createCoverLetters,
   createDocuments,
   createImports,
   createTemplateVersions,
 } from "@paperkite/core/DocumentStore";
-import { createApplications } from "../paperkite/integration/Applications.ts";
+import { createChatContext } from "../paperkite/integration/ChatContext.ts";
+import {
+  createApplications,
+  createPostingAnalyses,
+} from "../paperkite/integration/Applications.ts";
 import { coreMigrationEntries } from "./CoreMigrationCatalog.ts";
 import { createMigrationRunner } from "./MigrationRunner.ts";
 import Workflows from "./Migrations/SingleServerWorkflows.ts";
@@ -22,6 +29,11 @@ const binding = createMigrationRunner(
     [116, "Attachments", createAttachments] as const,
     [117, "ApplicationPackages", createPackages] as const,
     [118, "AttachmentMetadata", addAttachmentMetadata] as const,
+    [119, "DocumentBuilds", addDocumentBuilds] as const,
+    [120, "DocumentPreferences", createDocumentPreferences] as const,
+    [121, "ChatContext", createChatContext] as const,
+    [122, "PostingAnalyses", createPostingAnalyses] as const,
+    [123, "CoverLetters", createCoverLetters] as const,
   ].toSorted(([a], [b]) => a - b),
 );
 

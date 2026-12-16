@@ -342,9 +342,9 @@ export function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     createdBy: thread.providerSubagentOf ? "agent" : "user",
     creationSource: thread.providerSubagentOf ? "provider" : "web",
     latestRunId: latest?.id ?? null,
-    activeRunId: null,
+    activeRunId: latest?.status === "running" ? latest.id : null,
     // Idle reads as waiting on the user, which shows a per-second duration in the sidebar.
-    status: latest ? "completed" : "idle",
+    status: latest?.status === "running" ? "running" : latest ? "completed" : "idle",
     pendingRuntimeRequest: null,
     latestVisibleMessage: null,
     latestUserMessageAt: AT,
@@ -361,7 +361,7 @@ export function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
   };
 }
 
-function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
+export function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
   const shell = shellOf(thread);
   const visibleTurnItems: OrchestrationV2ProjectedTurnItem[] = thread.items.map(
     (item, position) => ({
@@ -433,6 +433,8 @@ export type ThreadEventInput = {
   [T in ThreadEvent["type"]]: Pick<Extract<ThreadEvent, { readonly type: T }>, "type" | "payload">;
 }[ThreadEvent["type"]];
 export interface FakeServerOptions {
+  readonly documentRequest?: (request: Request) => Promise<Response>;
+  readonly applicationRequest?: (request: Request) => Promise<Response>;
   readonly applications?: readonly Application[];
   readonly acceptCommands?: boolean;
   readonly serverBrowser?: boolean;
@@ -511,6 +513,19 @@ class FakeServer implements AsyncDisposable {
         throw new Error(`Unexpected external test request: ${url.origin}`);
       if (url.origin === window.location.origin) {
         this.httpRequests.push(url.pathname);
+        if (url.pathname === "/api/paperkite/documents" && options.documentRequest)
+          return options.documentRequest(new Request(url, init));
+        if (
+          url.pathname === "/api/paperkite/applications/preparations" &&
+          !options.applicationRequest
+        )
+          return json({ postings: [], letters: [] });
+        if (
+          options.applicationRequest &&
+          url.pathname.startsWith("/api/paperkite/applications") &&
+          (url.pathname !== "/api/paperkite/applications" || init?.method === "POST")
+        )
+          return options.applicationRequest(new Request(url, init));
         if (url.pathname === "/api/paperkite/applications" && options.applications)
           return json(options.applications);
         if (url.pathname === "/.well-known/t3/environment")
@@ -563,27 +578,43 @@ class FakeServer implements AsyncDisposable {
                 ),
               ]).pipe(Effect.as({ sequence: this.sequence }));
             }
-            if (command.type === "thread.fork" && command.sideChat) {
-              const fork: FakeThread = {
-                id: command.targetThreadId,
-                title: command.title ?? "Side chat",
-                sideChatOf: command.sourceThreadId,
-                runs: [],
-                items: [],
-              };
-              this.threads = [...this.threads, fork];
-              this.sequence += 1;
+            if (
+              command.type === "thread.create" ||
+              (command.type === "thread.fork" && command.sideChat)
+            ) {
+              const created: FakeThread =
+                command.type === "thread.create"
+                  ? {
+                      id: command.threadId,
+                      title: command.title,
+                      projectId: command.projectId,
+                      modelSelection: command.modelSelection,
+                      runs: [],
+                      items: [],
+                    }
+                  : {
+                      id: command.targetThreadId,
+                      title: command.title ?? "Side chat",
+                      sideChatOf: command.sourceThreadId,
+                      runs: [],
+                      items: [],
+                    };
+              return this.launch(created).pipe(Effect.map(({ sequence }) => ({ sequence })));
+            }
+            if (options.applications && command.type === "thread.delete") {
+              this.threads = this.threads.filter((entry) => entry.id !== command.threadId);
+              const sequence = ++this.sequence;
               return Effect.forEach(
                 this.shellSubscribers,
                 (queue) =>
                   Queue.offer(queue, {
-                    kind: "thread.updated",
-                    sequence: this.sequence,
+                    kind: "thread.removed",
+                    sequence,
                     location: "active",
-                    thread: shellOf(fork),
+                    threadId: command.threadId,
                   }),
                 { discard: true },
-              ).pipe(Effect.as({ sequence: this.sequence }));
+              ).pipe(Effect.as({ sequence }));
             }
             return Effect.succeed({ sequence: this.sequence + 1 });
           }

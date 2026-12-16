@@ -63,6 +63,7 @@ export function RightPanelSurfaceContent(props: {
           />
         </Suspense>
       );
+    case "application-chats":
     case "terminal":
       return null;
     case "diff":

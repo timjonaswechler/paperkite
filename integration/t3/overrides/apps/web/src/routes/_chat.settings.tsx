@@ -19,7 +19,6 @@ import {
 } from "../components/settings/settingsScopeNavigation";
 import {
   getSettingsSearchTargetScope,
-  getThreadAutoSettlementSearchAvailability,
   isSettingsSearchScopeAvailable,
   movedSettingsPath,
 } from "../components/settings/settingsSearch";
@@ -43,7 +42,7 @@ function RestoreDeviceDefaultsButton({ onRestored }: { onRestored: () => void })
   );
 }
 export function SettingsScopeBoundary({ children }: { children: ReactNode }) {
-  const { scope, server } = useSettingsScope();
+  const { scope } = useSettingsScope();
   const gt = useGT();
   const m = useMessages();
   const hash = useLocation({ select: (location) => location.hash });
@@ -55,17 +54,6 @@ export function SettingsScopeBoundary({ children }: { children: ReactNode }) {
           {scope.message}
         </p>
       </SettingsPageContainer>
-    );
-  const supported = searchTarget?.requiresThreadAutoSettlement
-    ? getThreadAutoSettlementSearchAvailability(server, scope).isTargetAvailable
-    : true;
-  if (searchTarget && !supported)
-    return (
-      <SettingsScopeNotice target="environment" targetId={hash}>
-        {gt("{title} requires server support. Update the server to continue.", {
-          title: m(searchTarget.title),
-        })}
-      </SettingsScopeNotice>
     );
   if (searchTarget && !isSettingsSearchScopeAvailable(searchTarget.scope, scope.kind))
     return (
@@ -147,6 +135,12 @@ export const Route = createFileRoute("/_chat/settings")({
   beforeLoad: async ({ location }) => {
     if (location.pathname === "/settings")
       throw redirect({ to: "/settings/general", replace: true });
+    if (location.pathname === "/settings/connections")
+      throw redirect({
+        to: "/settings/maintenance",
+        hash: "connections-environment",
+        replace: true,
+      });
     const moved = movedSettingsPath(location.pathname, location.hash);
     if (moved) throw redirect({ to: moved, search: true, hash: true, replace: true });
   },

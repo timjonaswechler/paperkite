@@ -1,3 +1,9 @@
+import { ChatDocumentProvider } from "./documents/ChatDocumentReview";
+import { useDiscardGuard } from "./documents/useDiscardGuard";
+import {
+  NewApplicationTemplates,
+  useApplicationTemplates,
+} from "./documents/NewApplicationTemplates";
 import { DocumentSetup } from "./documents/TemplateImport";
 import { Dialog, DialogPopup } from "../components/ui/dialog";
 import { projectRef } from "@t3tools/client-runtime/single-server/references";
@@ -5,7 +11,10 @@ import { ProjectId } from "@t3tools/contracts/single-server";
 import {
   Application,
   ApplicationInput,
-  PostingResult,
+  type ApplicationSave,
+  type AnalysisCommand,
+  type PostingDraft,
+  isAnalyzing,
   applicationProject,
   isApplicationProject,
 } from "@t3tools/contracts/single-server/applications";
@@ -15,7 +24,17 @@ import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { useGT } from "gt-react";
 import { ClipboardPenLineIcon, PencilIcon, PlusIcon } from "lucide-react";
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useState, type ReactNode } from "react";
+import { settlePromise } from "@t3tools/client-runtime/single-server/state/runtime";
+import { readLocalApi } from "../localApi";
+import { toastManager } from "../components/ui/toast";
+import { usePostingAnalyses } from "./usePostingAnalyses";
+import {
+  PostingPreparations,
+  PreparationControls,
+  PreparationIndicator,
+  Suggestion,
+} from "./PostingPreparations";
 import { ApplicationStages } from "./ApplicationStages";
 import { ApplicationNavigation } from "./ApplicationNavigation";
 import { ApplicationPicker, ApplicationSidebar } from "./ApplicationSidebar";
@@ -56,7 +75,7 @@ const load = HttpClient.get(endpoint).pipe(
   Effect.flatMap(HttpClientResponse.filterStatusOk),
   Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Array(Application))),
 );
-function save(record: ApplicationInput) {
+function save(record: ApplicationSave) {
   return runtime.runPromise(
     HttpClientRequest.post(endpoint).pipe(
       HttpClientRequest.bodyJson(record),
@@ -67,9 +86,9 @@ function save(record: ApplicationInput) {
   );
 }
 
-function blank(): ApplicationInput {
+function blank(id: string = randomUUID()): ApplicationInput {
   return {
-    id: randomUUID(),
+    id,
     revision: 0,
     company: "",
     position: "",
@@ -90,17 +109,31 @@ export function ApplicationWorkspace({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
-  const { isMobile, setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile, open, setOpen } = useSidebar();
   const [records, setRecords] = useState<readonly Application[] | null>(null);
   const [selection, setSelection] = useState(() =>
     getLocalStorageItem(selectionKey, Schema.String),
   );
+  const dirtyRef = useRef<boolean | null>(null);
+  const { guard, confirmation } = useDiscardGuard();
+  const editingGuard = useDiscardGuard();
   const postingUrlInput = useRef<HTMLInputElement>(null);
-  const [editing, setEditing] = useState<ApplicationInput | null>(null);
+  const analyses = usePostingAnalyses();
+  const review = analyses.current;
+  const [base, setEditing] = useState<ApplicationInput | null>(null);
+  const [changes, setChanges] = useState<PostingDraft>({});
+  const draft = { ...review?.draft, ...changes };
+  const editing = review && base ? { ...base, ...review.proposal, ...draft } : base;
+  const analyzing = review && isAnalyzing(review);
+  const canContinue =
+    !analyzing && !analyses.stale && !!editing?.company.trim() && !!editing.position.trim();
+  function change(patch: PostingDraft) {
+    if (review) setChanges({ ...changes, ...patch });
+    else if (editing) setEditing({ ...editing, ...patch });
+  }
+  const templates = useApplicationTemplates(editing?.revision === 0 ? editing.id : null);
   const [step, setStep] = useState<"position" | "details">("position");
   const [postingUrl, setPostingUrl] = useState("");
-  const [importRequest, setImportRequest] = useState<AbortController | null>(null);
-  const [imported, setImported] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const panelRequest = useRef<PanelRequest | null>(null);
@@ -141,7 +174,8 @@ export function ApplicationWorkspace({
         !thread.lineage.sideChat &&
         !thread.lineage.parentThreadId,
     )
-    .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    // A native panel layout belongs to one route. Sending in another tab must not change its host.
+    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const statuses = {
     draft: gt("Open", { $context: "application stage" }),
     saved: gt("Saved", { $context: "application stage" }),
@@ -166,72 +200,125 @@ export function ApplicationWorkspace({
     return () => controller.abort();
   }, [request]);
 
-  function select(id: string) {
-    setArea("overview");
-    panelRequest.current = null;
+  function rememberApplication(id: string) {
     setSelection(id);
     setLocalStorageItem(selectionKey, id, Schema.String);
+  }
+  function select(id: string, next = "overview") {
+    setArea(next);
+    panelRequest.current = null;
+    rememberApplication(id);
     setError("");
     if (target) void navigate({ to: "/" });
   }
-  async function fillFromPosting() {
-    if (!editing || busy || importRequest || !postingUrl.trim()) return;
-    const controller = new AbortController();
-    setImportRequest(controller);
+  function dismiss() {
+    analyses.setCurrent(null);
+    setChanges({});
+    setEditing(null);
+    setError("");
+  }
+  async function analyze(command: AnalysisCommand) {
+    if (busy) return;
+    if (command.action === "discard") {
+      const api = readLocalApi();
+      if (!api) return;
+      const confirmed = await settlePromise(() =>
+        api.dialogs.confirm(gt("Discard this preparation and all its details?"), {
+          variant: "destructive",
+        }),
+      );
+      if (confirmed._tag !== "Success" || !confirmed.value) return;
+    }
+    function fail(message: string) {
+      if (command.action === "read") toastManager.add({ type: "error", title: message });
+      else setError(message);
+    }
+    setBusy(true);
     setError("");
     try {
-      const result = await runtime.runPromise(
-        HttpClientRequest.post(endpoint + "/import").pipe(
-          HttpClientRequest.bodyJson({ url: postingUrl.trim() }),
-          Effect.flatMap(HttpClient.execute),
-          Effect.flatMap(HttpClientResponse.filterStatusOk),
-          Effect.flatMap(HttpClientResponse.schemaBodyJson(PostingResult)),
-        ),
-        { signal: controller.signal },
-      );
-      if (controller.signal.aborted) return;
-      if (result === "unavailable") {
-        setError(
-          gt(
-            "Could not read the posting. Check the public HTTPS link or enter the details manually.",
-          ),
-        );
-      } else if (result === "failed") {
-        setError(gt("Codex could not fill in the form. Try again or enter the details manually."));
+      const result = await analyses.execute(command);
+      if (result === "invalid") fail(gt("Enter a public HTTPS link."));
+      else if (result === "duplicate")
+        fail(gt("This link is already in preparation. Open it in the sidebar."));
+      else if (result === "stale")
+        fail(gt("This preparation changed. Reopen it from the sidebar."));
+      else if (result === "discarded") {
+        analyses.forget(command.id);
+        dismiss();
+      } else if (command.action === "read") {
+        analyses.setCurrent(result);
+        setStep("position");
+        templates.refresh();
+        setEditing(blank(result.id));
+        if (isMobile) setOpenMobile(false);
+      } else if (command.action === "cancel") {
+        analyses.setCurrent(result);
       } else {
-        setEditing({
-          ...editing,
-          company: editing.company.trim() ? editing.company : result.company,
-          position: editing.position.trim() ? editing.position : result.position,
-          contact: editing.contact.trim() ? editing.contact : result.contact,
-          deadline: editing.deadline || result.deadline,
-          posting: editing.posting.trim() ? editing.posting : result.posting,
-        });
-        setImported(true);
+        dismiss();
+        if ((isMobile || !open) && command.action !== "save") {
+          const toast = toastManager.add({
+            title: gt("In preparation"),
+            description: result.company || result.host,
+            data: { hideCopyButton: true },
+            actionProps: {
+              children: gt("Show sidebar"),
+              onClick: () => {
+                toastManager.close(toast);
+                if (isMobile) setOpenMobile(true);
+                else setOpen(true);
+              },
+            },
+          });
+        }
       }
     } catch {
-      if (!controller.signal.aborted)
-        setError(gt("Codex could not fill in the form. Try again or enter the details manually."));
+      fail(gt("Could not confirm the action. Check the sidebar and try again."));
     }
-    if (!controller.signal.aborted) setImportRequest(null);
+    setBusy(false);
   }
-  async function submit(record: ApplicationInput) {
+  function startAnalysis() {
+    if (!editing || !postingUrl.trim() || review) return;
+    const { company, position, posting, contact, deadline, notes, status } = editing;
+    void analyze({
+      action: "start",
+      id: editing.id,
+      url: postingUrl.trim(),
+      draft: {
+        ...(company.trim() && { company }),
+        ...(position.trim() && { position }),
+        ...(posting.trim() && { posting }),
+        ...(contact.trim() && { contact }),
+        ...(deadline && { deadline }),
+        ...(notes.trim() && { notes }),
+        status,
+      },
+    });
+  }
+  async function submit(record: ApplicationSave) {
     setBusy(true);
     setError("");
     try {
       const row = await save(record);
       if (!row) {
-        setError(gt("This application was changed elsewhere. Reload before saving."));
+        if (record.templates) {
+          templates.refresh();
+          setError(gt("Check your template selection and try again."));
+        } else setError(gt("This application was changed elsewhere. Reload before saving."));
       } else {
         setRecords((current) =>
           record.revision && current
             ? current.map((item) => (item.id === row.id ? row : item))
             : [row, ...(current ?? [])],
         );
-        setEditing(null);
+        if (record.analysisVersion !== undefined) analyses.forget(record.id);
+        else if (!record.revision) analyses.reload();
+        dismiss();
         if (!record.revision) {
-          setScopeId(null);
-          select(row.id);
+          if (dirtyRef.current && active) rememberApplication(active.id);
+          else {
+            setScopeId(null);
+            select(row.id);
+          }
         }
       }
     } catch {
@@ -263,11 +350,16 @@ export function ApplicationWorkspace({
     try {
       panelRequest.current = panel;
 
-      if (conversations[0]) {
+      const ref = projectRef(ProjectId.make(applicationProject(row.id)));
+      const draft = useComposerDraftStore.getState().getDraftThreadByProjectRef(ref);
+      if (draft && !draft.promotedTo && draft.projectId === ref.projectId) {
+        await navigate({ to: "/draft/$draftId", params: { draftId: draft.draftId } });
+      } else if (conversations[0]) {
         await navigate({ to: "/threads/$threadId", params: { threadId: conversations[0].id } });
       } else {
-        const ref = await ensureWorkspace(row);
-        if (!ref || !(await openDraft(ref))) setError(gt("Could not open the assistant."));
+        const workspace = await ensureWorkspace(row);
+        if (!workspace || !(await openDraft(workspace)))
+          setError(gt("Could not open the assistant."));
       }
     } catch {
       setError(gt("Could not open the assistant."));
@@ -278,47 +370,65 @@ export function ApplicationWorkspace({
     setError("");
     setStep("position");
     setPostingUrl("");
-    setImported(false);
+    templates.refresh();
     setEditing(blank());
     if (isMobile) setOpenMobile(false);
   }
   function cancelEditing() {
     if (busy) return;
-    importRequest?.abort();
-    setImportRequest(null);
-    setEditing(null);
-    setError("");
+    if (!editing) return;
+    const original = editing.revision === 0 ? blank(editing.id) : active;
+    const changed = review
+      ? Object.keys(changes).length > 0
+      : (editing.revision === 0 && !!postingUrl) ||
+        (Object.keys(editing) as (keyof ApplicationInput)[]).some(
+          (key) => editing[key] !== original?.[key],
+        );
+    editingGuard.guard(changed, dismiss);
   }
   const scope = active?.id === scopeId ? scopeId : null;
   const navigation = records && (
     <>
+      <PreparationIndicator rows={analyses.rows} offline={analyses.offline} />
       <ApplicationPicker
         records={records}
         disabled={busy || !!editing}
         scope={scope}
         onAdd={addApplication}
         onScope={(id) => {
-          setScopeId(id);
-          if (id && id !== active?.id) select(id);
-          if (id && isMobile) setOpenMobile(false);
+          guard(!!dirtyRef.current && !!id && id !== active?.id, () => {
+            setScopeId(id);
+            if (id && id !== active?.id) select(id);
+            if (id && isMobile) setOpenMobile(false);
+          });
         }}
       />
       <ApplicationSidebar>
         <SidebarGroup className="grow" role="navigation" aria-label={gt("Applications")}>
+          <PostingPreparations
+            rows={analyses.rows}
+            offline={analyses.offline}
+            disabled={busy || !!editing}
+            onOpen={(row) => void analyze({ action: "read", id: row.id })}
+            onReload={analyses.reload}
+          />
           <ApplicationStages
+            letters={analyses.letters}
+            offline={analyses.offline}
             records={scope ? records.filter((row) => row.id === scope) : records}
             labels={statuses}
             selected={active?.id}
             disabled={busy || !!editing}
-            onSelect={(id) => {
+            onSelect={(id, next) => {
               if (isMobile) setOpenMobile(false);
-              if (active?.id !== id || target) select(id);
+              if (active?.id !== id || target || (next && next !== area))
+                guard(!!dirtyRef.current, () => select(id, next));
             }}
             onChange={({ workspaceRoot: _, ...input }, status) => {
               void submit({ ...input, status });
             }}
           />
-          {records.length === 0 && (
+          {records.length === 0 && analyses.rows.length === 0 && (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
               <span>{gt("No applications yet")}</span>
               <button
@@ -344,12 +454,21 @@ export function ApplicationWorkspace({
       className={creating ? "flex min-h-0 flex-col" : "space-y-6"}
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || importRequest || !editing.company.trim() || !editing.position.trim()) return;
+        if (busy || !canContinue) return;
         if (firstStep) {
           setStep("details");
           return;
         }
-        void submit(editing);
+        if (creating && !templates.options) return;
+        void submit(
+          creating && templates.options
+            ? {
+                ...editing,
+                ...(review && { analysisVersion: review.version }),
+                templates: templates.options.picks,
+              }
+            : editing,
+        );
       }}
     >
       <div
@@ -369,11 +488,23 @@ export function ApplicationWorkspace({
                 : editing.position + " · " + editing.company}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {firstStep
-                ? gt(
-                    "Paste a job link for Codex to fill in missing details, or enter them manually.",
-                  )
-                : gt("These details are optional. You can add them later.")}
+              {analyses.stale
+                ? gt("This preparation changed. Reopen it from the sidebar.")
+                : !firstStep
+                  ? gt("These details are optional. You can add them later.")
+                  : !review
+                    ? gt(
+                        "Start a background analysis with Codex or enter the details yourself. Analysis may incur costs.",
+                      )
+                    : analyzing
+                      ? gt(
+                          "You can edit these details or close the dialog. The analysis will continue.",
+                        )
+                      : review.state === "review"
+                        ? gt("Check the suggested details in both steps before saving.")
+                        : gt(
+                            "Retry the link, analyze pasted job text or enter the details manually.",
+                          )}
             </p>
           </header>
         ) : (
@@ -384,7 +515,23 @@ export function ApplicationWorkspace({
             {error}
           </p>
         )}
-        {firstStep && (
+        {firstStep && review && (
+          <fieldset disabled={busy || analyses.stale} className="min-w-0">
+            <PreparationControls
+              job={review}
+              offline={analyses.offline}
+              hasText={!!editing.posting.trim()}
+              onAction={(action) =>
+                void analyze(
+                  action === "cancel" || action === "discard"
+                    ? { action, id: review.id, version: review.version }
+                    : { action, id: review.id, version: review.version, draft },
+                )
+              }
+            />
+          </fieldset>
+        )}
+        {firstStep && !review && (
           <div className="grid gap-2 border-b pb-4">
             <label htmlFor="posting-url" className="text-sm">
               {gt("Job posting link")}
@@ -397,17 +544,16 @@ export function ApplicationWorkspace({
                   inputMode="url"
                   placeholder="https://…"
                   maxLength={4096}
-                  disabled={!!importRequest}
+                  disabled={busy}
                   value={postingUrl}
                   onChange={(event) => {
                     setPostingUrl(event.target.value);
-                    setImported(false);
                     setError("");
                   }}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" && !imported) {
+                    if (event.key === "Enter") {
                       event.preventDefault();
-                      void fillFromPosting();
+                      startAnalysis();
                     }
                   }}
                 />
@@ -415,22 +561,17 @@ export function ApplicationWorkspace({
               <Button
                 type="button"
                 variant="outline"
-                disabled={!postingUrl.trim() || !!importRequest || imported}
-                onClick={() => void fillFromPosting()}
+                disabled={!postingUrl.trim() || busy}
+                onClick={() => startAnalysis()}
               >
-                {importRequest ? <Spinner /> : <ClipboardPenLineIcon />}
-                {importRequest ? gt("Reading posting…") : gt("Fill with AI")}
+                {busy ? <Spinner /> : <ClipboardPenLineIcon />}
+                {gt("Start analysis")}
               </Button>
             </div>
-            {imported && (
-              <p role="status" className="text-xs text-muted-foreground">
-                {gt("Check the suggested details in both steps before saving.")}
-              </p>
-            )}
           </div>
         )}
         <fieldset
-          disabled={busy || !!importRequest}
+          disabled={busy || analyses.stale}
           className={
             creating ? "grid min-w-0 gap-3 text-sm sm:grid-cols-2" : "grid min-w-0 gap-4 text-sm"
           }
@@ -439,24 +580,33 @@ export function ApplicationWorkspace({
             const required = key === "company" || key === "position";
             if (creating && required !== firstStep) return null;
             return (
-              <label key={key} className="grid gap-2">
-                {
+              <div key={key} className="grid min-w-0 content-start gap-1">
+                <label className="grid gap-2">
                   {
-                    company: gt("Company"),
-                    position: gt("Position"),
-                    contact: gt("Contact person"),
-                    deadline: gt("Application deadline"),
-                  }[key]
-                }
-                <Input
-                  type={key === "deadline" ? "date" : "text"}
-                  required={required}
-                  autoFocus={creating && key === "contact"}
-                  maxLength={key === "contact" ? 300 : 160}
-                  value={editing[key]}
-                  onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
-                />
-              </label>
+                    {
+                      company: gt("Company"),
+                      position: gt("Position"),
+                      contact: gt("Contact person"),
+                      deadline: gt("Application deadline"),
+                    }[key]
+                  }
+                  <Input
+                    type={key === "deadline" ? "date" : "text"}
+                    required={required}
+                    autoFocus={creating && key === "contact"}
+                    maxLength={key === "contact" ? 300 : 160}
+                    value={editing[key]}
+                    onChange={(event) => change({ [key]: event.target.value })}
+                  />
+                </label>
+                {review && (
+                  <Suggestion
+                    value={editing[key]}
+                    proposal={review.proposal?.[key]}
+                    apply={(value) => change({ [key]: value })}
+                  />
+                )}
+              </div>
             );
           })}
           {!firstStep && (
@@ -465,7 +615,7 @@ export function ApplicationWorkspace({
               <Select
                 value={editing.status}
                 onValueChange={(value) => {
-                  if (value) setEditing({ ...editing, status: value });
+                  if (value) change({ status: value });
                 }}
               >
                 <SelectTrigger aria-label={gt("Status")}>
@@ -481,18 +631,28 @@ export function ApplicationWorkspace({
               </Select>
             </div>
           )}
+          {creating && !firstStep && <NewApplicationTemplates {...templates} />}
           {(["posting", "notes"] as const).map((key) => {
             if (creating && (key === "posting") !== firstStep) return null;
             return (
-              <label key={key} className="col-span-full grid gap-2">
-                {key === "posting" ? gt("Job posting") : gt("Notes")}
-                <Textarea
-                  rows={key === "posting" ? (creating ? 4 : 6) : 3}
-                  maxLength={key === "posting" ? 24000 : 12000}
-                  value={editing[key]}
-                  onChange={(event) => setEditing({ ...editing, [key]: event.target.value })}
-                />
-              </label>
+              <div key={key} className="col-span-full grid min-w-0 gap-1">
+                <label className="grid gap-2">
+                  {key === "posting" ? gt("Job posting") : gt("Notes")}
+                  <Textarea
+                    rows={key === "posting" ? (creating ? 4 : 6) : 3}
+                    maxLength={key === "posting" ? 24000 : 12000}
+                    value={editing[key]}
+                    onChange={(event) => change({ [key]: event.target.value })}
+                  />
+                </label>
+                {review && (
+                  <Suggestion
+                    value={editing[key]}
+                    proposal={key === "posting" ? review.proposal?.posting : undefined}
+                    apply={(value) => change({ [key]: value })}
+                  />
+                )}
+              </div>
             );
           })}
         </fieldset>
@@ -525,14 +685,28 @@ export function ApplicationWorkspace({
           disabled={busy}
           onClick={cancelEditing}
         >
-          {gt("Cancel")}
+          {review ? gt("Close") : gt("Cancel")}
         </Button>
-        <Button
-          type="submit"
-          disabled={busy || !!importRequest || !editing.company.trim() || !editing.position.trim()}
-        >
-          {firstStep ? gt("Continue") : creating ? gt("Create application") : gt("Save")}
-        </Button>
+        {firstStep && review && Object.keys(changes).length > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy || analyses.stale}
+            onClick={() =>
+              void analyze({ action: "save", id: review.id, version: review.version, draft })
+            }
+          >
+            {gt("Save and close")}
+          </Button>
+        )}
+        {!analyzing && (
+          <Button
+            type="submit"
+            disabled={(creating && !firstStep && !templates.options) || busy || !canContinue}
+          >
+            {firstStep ? gt("Continue") : creating ? gt("Create application") : gt("Save")}
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -545,12 +719,13 @@ export function ApplicationWorkspace({
     >
       <DialogPopup
         aria-label={gt("New application")}
-        initialFocus={postingUrlInput}
+        initialFocus={review ? false : postingUrlInput}
         showCloseButton={false}
         bottomStickOnMobile={false}
         className="max-w-xl overflow-hidden"
       >
         {creating ? form : null}
+        {creating && editingGuard.confirmation}
       </DialogPopup>
     </Dialog>
   );
@@ -580,89 +755,92 @@ export function ApplicationWorkspace({
         )}
       </div>
     );
-  const overview = (
-    <main className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-      <div
-        className={
-          active && (!editing || creating)
-            ? "h-full"
-            : "mx-auto max-w-3xl space-y-6 px-5 pt-14 pb-5 lg:px-9"
-        }
-      >
-        {editing && !creating ? (
-          form
-        ) : active ? (
-          <ApplicationNavigation
-            applicationId={active.id}
-            key={active.id}
-            selected={area}
-            setSelected={setArea}
-            controls={
-              mounted ? (
-                <span className="w-8 shrink-0" />
-              ) : (
-                <ApplicationPanelControls
-                  available={ready && !busy}
-                  open={(request) => void openPanel(active, request)}
-                />
-              )
-            }
-            company={active.company}
-            position={active.position}
-            error={creating ? "" : error}
-          >
-            <section className="space-y-3 rounded-xl border bg-card p-5 text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold">{gt("Overview")}</h3>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={gt("Edit")}
-                  title={gt("Edit")}
-                  disabled={busy}
-                  onClick={() => {
-                    const { workspaceRoot: _, ...input } = active;
-                    setEditing(input);
-                  }}
-                >
-                  <PencilIcon />
-                </Button>
-              </div>
-              {[
-                [gt("Status"), statuses[active.status]],
-                [gt("Application deadline"), active.deadline],
-                [gt("Contact person"), active.contact],
-              ].map(([label, value]) => (
-                <div key={label} className="flex flex-wrap justify-between gap-2">
-                  <span className="text-muted-foreground">{label}</span>
-                  <span>{value || gt("Not set")}</span>
-                </div>
-              ))}
-            </section>
-            {[
-              [gt("Job posting"), active.posting],
-              [gt("Notes"), active.notes],
-            ].map(([label, value]) => (
-              <section key={label} className="space-y-2">
-                <h3 className="font-semibold">{label}</h3>
-                <p className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground wrap-anywhere">
-                  {value || gt("Not set")}
-                </p>
-              </section>
-            ))}
-          </ApplicationNavigation>
-        ) : (
-          <div className="space-y-3 py-20 text-center">
-            <h2 className="text-xl font-semibold">{gt("Applications")}</h2>
-            <p className="text-sm text-muted-foreground">
-              {gt("Create an application for each position you want to apply for.")}
-            </p>
-            <div className="pt-6 text-left">
-              <DocumentSetup />
+  const overview = (details: ReactNode) => (
+    <main className="min-h-0 min-w-0 flex-1">
+      {active && (!editing || creating) ? (
+        <ApplicationNavigation
+          letter={analyses.letters.get(active.id)}
+          refreshLetters={analyses.reload}
+          applicationId={active.id}
+          key={active.id}
+          selected={area}
+          dirtyRef={dirtyRef}
+          setSelected={(next) => {
+            if (next !== area) guard(!!dirtyRef.current, () => setArea(next));
+          }}
+          controls={
+            mounted ? (
+              details
+            ) : (
+              <ApplicationPanelControls
+                available={ready && !busy}
+                open={(request) => guard(!!dirtyRef.current, () => void openPanel(active, request))}
+              />
+            )
+          }
+          company={active.company}
+          position={active.position}
+          error={creating ? "" : error}
+        >
+          <section className="space-y-3 rounded-xl border bg-card p-5 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold">{gt("Overview")}</h3>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={gt("Edit")}
+                title={gt("Edit")}
+                disabled={busy}
+                onClick={() => {
+                  const { workspaceRoot: _, ...input } = active;
+                  setEditing(input);
+                }}
+              >
+                <PencilIcon />
+              </Button>
             </div>
+            {[
+              [gt("Status"), statuses[active.status]],
+              [gt("Application deadline"), active.deadline],
+              [gt("Contact person"), active.contact],
+            ].map(([label, value]) => (
+              <div key={label} className="flex flex-wrap justify-between gap-2">
+                <span className="text-muted-foreground">{label}</span>
+                <span>{value || gt("Not set")}</span>
+              </div>
+            ))}
+          </section>
+          {[
+            [gt("Job posting"), active.posting],
+            [gt("Notes"), active.notes],
+          ].map(([label, value]) => (
+            <section key={label} className="space-y-2">
+              <h3 className="font-semibold">{label}</h3>
+              <p className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground wrap-anywhere">
+                {value || gt("Not set")}
+              </p>
+            </section>
+          ))}
+        </ApplicationNavigation>
+      ) : (
+        <div className="h-full overflow-y-auto scrollbar-gutter-both">
+          <div className="mx-auto max-w-3xl space-y-6 px-5 pt-14 pb-5 lg:px-9">
+            {editing && !creating ? (
+              form
+            ) : (
+              <div className="space-y-3 py-20 text-center">
+                <h2 className="text-xl font-semibold">{gt("Applications")}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {gt("Create an application for each position you want to apply for.")}
+                </p>
+                <div className="pt-6 text-left">
+                  <DocumentSetup />
+                </div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </main>
   );
   return (
@@ -671,28 +849,34 @@ export function ApplicationWorkspace({
       inert={background}
     >
       {navigation}
+      {confirmation}
+      {!creating && editingGuard.confirmation}
       {createDialog}
-      {mounted && target ? (
-        <ApplicationPanel
-          value={{
-            overview,
-            contextTitle:
-              active.company +
-              " · " +
-              active.position +
-              " · " +
-              gt("Saved CV and professional background, including hidden entries and notes"),
-            takeRequest: () => {
-              const request = panelRequest.current;
-              panelRequest.current = null;
-              return request;
-            },
-          }}
-        >
-          <ThreadRouteView target={target} background={background} />
-        </ApplicationPanel>
+      {mounted && target && active ? (
+        <ChatDocumentProvider key={active.id}>
+          <ApplicationPanel
+            value={{
+              projectId: applicationProject(active.id),
+              guardNavigation: (action) =>
+                guard(!!dirtyRef.current, () => {
+                  // A direct link need not match the last sidebar selection. Keep the
+                  // current application when deleting its last chat returns to the index.
+                  rememberApplication(active.id);
+                  action();
+                }),
+              overview,
+              takeRequest: () => {
+                const request = panelRequest.current;
+                panelRequest.current = null;
+                return request;
+              },
+            }}
+          >
+            <ThreadRouteView target={target} background={background} />
+          </ApplicationPanel>
+        </ChatDocumentProvider>
       ) : (
-        overview
+        overview(null)
       )}
     </div>
   );

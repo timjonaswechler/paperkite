@@ -64,7 +64,8 @@ export function ThreadDetailsCard({
           compact: 0,
         };
   const height = placement?.height ?? Math.max(0, (canvas?.container.height ?? 0) - 52);
-  const density = resolveThreadDetailsCardDensity(height, contentHeights);
+  // The application header hosts the native popover outside the chat canvas.
+  const density = canvas ? resolveThreadDetailsCardDensity(height, contentHeights) : "full";
   const measureDetailsCard = canvas?.measureDetailsCard;
   const cardWidth = preferredPlacement?.width;
   // The mode derives from canvas measurements, the preview frame and the

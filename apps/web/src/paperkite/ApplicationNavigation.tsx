@@ -1,8 +1,10 @@
+import type { LetterStatus } from "@paperkite/contracts/documents";
+import { ApplicationHeaderRef } from "./ApplicationPanel";
 import { ApplicationAttachments } from "./documents/Attachments";
 import { ApplicationDocuments } from "./documents/ApplicationDocuments";
 import { useGT } from "gt-react";
 import { FolderDown, LayoutDashboard, Mail, Paperclip, UserRound } from "lucide-react";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useContext, type ReactNode, type Ref } from "react";
 import { Spinner } from "../components/ui/spinner";
 import { ProjectMonogram } from "../components/ProjectMonogram";
 import {
@@ -20,6 +22,9 @@ import { deriveProjectIdentity } from "../projectIdentity";
 const ApplicationPackage = lazy(() => import("./documents/ApplicationPackage"));
 
 export function ApplicationNavigation({
+  letter,
+  refreshLetters,
+  dirtyRef,
   applicationId,
   controls,
   selected,
@@ -29,6 +34,9 @@ export function ApplicationNavigation({
   children,
   error,
 }: {
+  dirtyRef: Ref<boolean>;
+  letter: LetterStatus | undefined;
+  refreshLetters: () => void;
   applicationId: string;
   controls: ReactNode;
   selected: string;
@@ -39,6 +47,7 @@ export function ApplicationNavigation({
   error: string;
 }) {
   const gt = useGT();
+  const headerRef = useContext(ApplicationHeaderRef);
   const areas = [
     { id: "overview", label: gt("Overview"), icon: LayoutDashboard },
     {
@@ -62,25 +71,27 @@ export function ApplicationNavigation({
   const identity = deriveProjectIdentity(company);
   return (
     <div className="@container/application flex h-full min-w-0 flex-col">
-      <WorkspacePageHeader>
-        <WorkspaceBreadcrumb ariaLabel={gt("Application navigation")} className="flex-1">
-          <WorkspaceBreadcrumbItem className="shrink gap-1.5">
-            <ProjectMonogram text={identity.monogram} color={identity.color} />
-            <WorkspaceBreadcrumbText title={company}>{company}</WorkspaceBreadcrumbText>
-          </WorkspaceBreadcrumbItem>
-          <WorkspaceBreadcrumbSeparator />
-          <WorkspaceBreadcrumbItem className="shrink">
-            <WorkspaceBreadcrumbText title={position}>{position}</WorkspaceBreadcrumbText>
-          </WorkspaceBreadcrumbItem>
-          <WorkspaceBreadcrumbSeparator />
-          <WorkspaceBreadcrumbItem current className="max-w-[40%] shrink-0">
-            <h1 className="min-w-0">
-              <WorkspaceBreadcrumbText title={area.label}>{area.label}</WorkspaceBreadcrumbText>
-            </h1>
-          </WorkspaceBreadcrumbItem>
-        </WorkspaceBreadcrumb>
-        {controls}
-      </WorkspacePageHeader>
+      <div ref={headerRef} className="shrink-0">
+        <WorkspacePageHeader className="pr-(--workspace-controls-right)">
+          <WorkspaceBreadcrumb ariaLabel={gt("Application navigation")} className="flex-1">
+            <WorkspaceBreadcrumbItem className="shrink gap-1.5">
+              <ProjectMonogram text={identity.monogram} color={identity.color} />
+              <WorkspaceBreadcrumbText title={company}>{company}</WorkspaceBreadcrumbText>
+            </WorkspaceBreadcrumbItem>
+            <WorkspaceBreadcrumbSeparator />
+            <WorkspaceBreadcrumbItem className="shrink">
+              <WorkspaceBreadcrumbText title={position}>{position}</WorkspaceBreadcrumbText>
+            </WorkspaceBreadcrumbItem>
+            <WorkspaceBreadcrumbSeparator />
+            <WorkspaceBreadcrumbItem current className="max-w-[40%] shrink-0">
+              <h1 className="min-w-0">
+                <WorkspaceBreadcrumbText title={area.label}>{area.label}</WorkspaceBreadcrumbText>
+              </h1>
+            </WorkspaceBreadcrumbItem>
+          </WorkspaceBreadcrumb>
+          {controls}
+        </WorkspacePageHeader>
+      </div>
       <div className="shrink-0 border-b p-3">
         <div className="min-w-0 @min-[45rem]/application:hidden">
           <Select
@@ -140,7 +151,13 @@ export function ApplicationNavigation({
           {area.id === "overview" ? (
             children
           ) : area.id === "cv" || area.id === "cover" ? (
-            <ApplicationDocuments applicationId={applicationId} kind={area.id} />
+            <ApplicationDocuments
+              letter={letter}
+              refreshLetters={refreshLetters}
+              dirtyRef={dirtyRef}
+              applicationId={applicationId}
+              kind={area.id}
+            />
           ) : area.id === "attachments" ? (
             <ApplicationAttachments key={applicationId} applicationId={applicationId} />
           ) : (

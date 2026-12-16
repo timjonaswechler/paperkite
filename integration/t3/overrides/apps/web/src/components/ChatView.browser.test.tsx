@@ -1,3 +1,10 @@
+import type { Letter, LetterRequest } from "@paperkite/contracts/documents";
+import type {
+  AnalysisCommand,
+  PostingAnalysis,
+  ApplicationSave,
+} from "@t3tools/contracts/single-server/applications";
+import { readLocalApi } from "~/localApi";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { projectRef, threadRef } from "@t3tools/client-runtime/single-server/references";
 import type { CDPSession } from "vite-plus/test/browser-playwright";
@@ -57,6 +64,7 @@ import {
   emitThreadEvent,
   hasPendingAssetUrl,
   installFakeServer,
+  projectionOf,
   shellOf,
   type FakeThread,
   type RpcHandler,
@@ -927,6 +935,10 @@ it("selecting a side-chat tab focuses that side chat's composer", async () => {
   const mainEditor = screen.getByRole("textbox", { name: `Message ${parent.title}`, exact: true });
   const sideEditor = screen.getByRole("textbox", { name: `Message ${side.title}`, exact: true });
   await expect.element(sideEditor).toBeVisible();
+  const pane = page.getByTestId("side-thread-pane");
+  await expect.element(pane.getByRole("button", { name: "Delete side chat" })).toBeVisible();
+  await expect.element(pane.getByRole("button", { name: "Close side chat" })).toBeVisible();
+  await expect.element(pane.getByRole("button", { name: "Add to chat" })).not.toBeInTheDocument();
   await userEvent.click(mainEditor);
   await userEvent.keyboard("main draft");
 
@@ -1331,7 +1343,8 @@ it("opens the new application dialog from the sidebar and dismisses it without n
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false });
   const dialog = page.getByRole("dialog", { name: "New application" });
-  await page.getByRole("button", { name: "New application", exact: true }).click();
+  const openDialog = page.getByRole("button", { name: "New application", exact: true });
+  await openDialog.click();
   await expect.element(dialog).toBeVisible();
   const backdrop = document.querySelector<HTMLElement>('[data-slot="dialog-backdrop"]');
   expect(backdrop).toBeVisible();
@@ -1342,7 +1355,254 @@ it("opens the new application dialog from the sidebar and dismisses it without n
   await dialog.getByRole("button", { name: "Back" }).click();
   await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
   await userEvent.keyboard("{Escape}");
+  const confirmation = page.getByRole("alertdialog", { name: "Unsaved changes" });
+  await expect.element(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "Keep editing" }).click();
+  await expect.element(confirmation).not.toBeInTheDocument();
+  await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
+  await expect.element(dialog.getByLabelText("Position")).toHaveValue("Design");
+
+  await userEvent.keyboard("{Escape}");
+  await confirmation.getByRole("button", { name: "Discard changes" }).click();
   await expect.element(dialog).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/");
+
+  await openDialog.click();
+  await expect.element(dialog.getByLabelText("Company")).toHaveValue("");
+  await expect.element(dialog.getByLabelText("Position")).toHaveValue("");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/");
+});
+
+it("opens the letter status from the sidebar and preserves typing when the generated text arrives", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const { application } = applicationFixture("913b122e-5d1b-4258-afbc-20a3652d811c", "Nordlicht");
+  let letter: Letter = {
+    applicationId: application.id,
+    state: "running",
+    revision: 1,
+    startedAt: null,
+    body: "",
+  };
+  await using _server = installFakeServer([], {
+    applications: [application],
+    documentRequest: async () =>
+      Response.json({
+        type: "library",
+        library: { profile: { revision: 0, fields: [] }, document: null, templates: [] },
+      }),
+    applicationRequest: async (request) => {
+      if (request.method === "GET") {
+        const { applicationId, state, revision, startedAt } = letter;
+        return Response.json({
+          postings: [],
+          letters: state === "saved" ? [] : [{ applicationId, state, revision, startedAt }],
+        });
+      }
+      const command: LetterRequest = await request.json();
+      if (command.applicationId !== application.id) return Response.json("missing");
+      if (command.action === "save") {
+        if (command.revision !== letter.revision) return Response.json("conflict");
+        letter = { ...letter, state: "saved", revision: letter.revision + 1, body: command.body };
+      }
+      return Response.json(letter);
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const sidebar = page.getByRole("navigation", { name: "Applications" });
+  await sidebar.getByRole("button", { name: /Cover letter.*Writing/ }).click();
+  const editor = page.getByRole("textbox", { name: "Cover letter draft" });
+  await editor.fill("My own opening");
+  letter = { ...letter, state: "review", revision: 2, body: "A generated suggestion" };
+  window.dispatchEvent(new Event("online"));
+  await expect.element(sidebar.getByRole("button", { name: /Cover letter.*Review/ })).toBeVisible();
+  await expect.element(editor).toHaveValue("My own opening");
+  await expect.element(editor).toHaveFocus();
+  await page.getByText("Show saved text").click();
+  await expect.element(page.getByText("A generated suggestion")).toBeVisible();
+  await page.getByRole("button", { name: "Save text", exact: true }).click();
+  await expect
+    .element(sidebar.getByRole("button", { name: /Cover letter.*Review/ }))
+    .not.toBeInTheDocument();
+  expect(letter).toMatchObject({ state: "saved", body: "My own opening" });
+});
+
+it("continues a posting analysis in the sidebar and preserves manual changes until review and confirmation", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const existing = applicationFixture("913b122e-5d1b-4258-afbc-20a3652d811c", "Hafenwerk");
+  const url = "https://example.org/jobs/123";
+  let job: PostingAnalysis | undefined;
+  let saved: ApplicationSave | undefined;
+  await using _server = installFakeServer([], {
+    applications: [existing.application],
+    applicationRequest: async (request) => {
+      if (request.method === "GET")
+        return Response.json({ postings: job ? [job] : [], letters: [] });
+      if (request.url.endsWith("/applications")) {
+        const input: ApplicationSave = await request.json();
+        saved = input;
+        job = undefined;
+        return Response.json({ ...input, revision: 1, workspaceRoot: "/workspace/new" });
+      }
+      const command: AnalysisCommand = await request.json();
+      if (command.action === "start" && command.url !== url) return Response.json("invalid");
+      if (command.action === "start")
+        job = {
+          id: command.id,
+          version: 1,
+          url: command.url,
+          host: "example.org",
+          state: "running",
+          startedAt: "2026-01-01T00:00:00.000Z",
+          company: "",
+          position: "",
+          draft: command.draft,
+          proposal: null,
+        };
+      return Response.json(job);
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const dialog = page.getByRole("dialog", { name: "New application" });
+  const sidebar = page.getByRole("navigation", { name: "Applications" });
+  await page.getByRole("button", { name: "New application", exact: true }).click();
+  await dialog.getByLabelText("Job posting link").fill("invalid");
+  await dialog.getByRole("button", { name: "Start analysis" }).click();
+  await expect.element(dialog.getByRole("alert")).toBeVisible();
+  await expect.element(dialog.getByLabelText("Job posting link")).toHaveValue("invalid");
+  await dialog.getByLabelText("Job posting link").fill(url);
+  expect(job).toBeUndefined();
+  await dialog.getByRole("button", { name: "Start analysis" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(page.getByRole("main").getByText("Hafenwerk")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/");
+  const group = sidebar.getByRole("button", { name: /In preparation/ });
+  await group.click();
+  await expect.element(group.getByText("Analysis", { exact: false })).toBeVisible();
+  await group.click();
+  const toggle = page.getByRole("button", { name: "Toggle main sidebar" });
+  await toggle.click();
+  await userEvent.unhover(toggle);
+  await userEvent.hover(toggle);
+  const tooltip = page.getByRole("tooltip");
+  await expect.element(tooltip).toBeVisible();
+  await expect.element(tooltip).toMatchTextContent(/example\.org.*Analysis/);
+  await toggle.click();
+  await sidebar.getByRole("button", { name: /example.org/ }).click();
+  await dialog.getByLabelText("Position").fill("My role");
+  if (!job) throw new Error("Missing preparation");
+  const proposal = {
+    company: "Nordlicht",
+    position: "Designer",
+    posting: "Text",
+    contact: "",
+    deadline: "",
+  };
+  job = { ...job, ...proposal, state: "review", proposal };
+  window.dispatchEvent(new Event("online"));
+  await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
+  await expect.element(dialog.getByLabelText("Position")).toHaveValue("My role");
+  await dialog.getByText("Show suggestion").click();
+  await expect.element(dialog.getByText("Designer")).toBeVisible();
+  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+  expect(saved).toBeUndefined();
+  await dialog.getByRole("button", { name: "Continue without templates" }).click();
+  await dialog.getByRole("button", { name: "Create application" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(saved).toMatchObject({
+    company: "Nordlicht",
+    position: "My role",
+    analysisVersion: 1,
+    templates: { cv: null, cover: null },
+  });
+  await expect.element(group).not.toBeInTheDocument();
+  await expect.element(sidebar.getByText("My role")).toBeVisible();
+  await toggle.click();
+  await userEvent.unhover(toggle);
+  await userEvent.hover(toggle);
+  await expect.element(tooltip).toMatchTextContent(/^Toggle main sidebar/);
+  await toggle.click();
+});
+
+it("reopens a phone preparation, asks for text and starts a retry only on explicit request", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await page.viewport(360, 820);
+  let job: PostingAnalysis = {
+    id: "913b122e-5d1b-4258-afbc-20a3652d811c",
+    version: 1,
+    url: "https://example.org/jobs/456",
+    host: "example.org",
+    state: "input",
+    startedAt: null,
+    company: "",
+    position: "",
+    draft: {},
+    proposal: null,
+  };
+  const running = {
+    ...job,
+    id: "132e5361-07aa-40de-a6bc-1ef09d13703d",
+    host: "other.example.org",
+    url: "https://other.example.org/1",
+    company: "Hafenwerk",
+    state: "running" as const,
+  };
+  await using _server = installFakeServer([], {
+    applications: [],
+    applicationRequest: async (request) => {
+      if (request.method === "GET") return Response.json({ postings: [running, job], letters: [] });
+      const command: AnalysisCommand = await request.json();
+      if (command.action === "analyzeText")
+        job = { ...job, draft: command.draft, version: 2, state: "queued" };
+      return Response.json(job);
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const toggle = page.getByRole("button", { name: "Toggle main sidebar" });
+  await act(() => toggle.element().focus());
+  await userEvent.tab({ shift: true });
+  await userEvent.tab();
+  await expect.element(toggle).toHaveFocus();
+  const tooltip = page.getByRole("tooltip");
+  await expect.element(tooltip).toBeVisible();
+  await expect.element(toggle).toHaveAccessibleDescription(/example\.org.*Input.*Job 913b12/);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(tooltip).not.toBeInTheDocument();
+  await expect.element(toggle).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await page.getByRole("button", { name: /example.org/ }).click();
+  const dialog = page.getByRole("dialog", { name: "New application" });
+  const retry = dialog.getByRole("button", { name: "Analyze pasted text" });
+  await expect.element(retry).toBeDisabled();
+  await dialog.getByLabelText("Job posting", { exact: true }).fill("Manual job text");
+  expect(job.state).toBe("input");
+  await retry.click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(job.draft.posting).toBe("Manual job text");
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await expect.element(page.getByRole("button", { name: /example.org.*Waiting/ })).toBeVisible();
   expect(router.state.location.pathname).toBe("/");
 });
 
@@ -1386,7 +1646,8 @@ it("keeps the first application send in its tab through draft promotion", async 
   drafts.setProjectDraftThreadId(projectRef(projectId), draftId, { threadId: thread.id });
   drafts.setPrompt(draftId, "application-send: question 0");
   useRightPanelStore.getState().open(threadRef(thread.id), "assistant");
-  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, () => server.launch(thread));
+  const launch = vi.fn(() => server.launch(thread));
+  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
   const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false });
@@ -1394,15 +1655,534 @@ it("keeps the first application send in its tab through draft promotion", async 
   await expect.element(editor).toHaveTextContent("application-send: question 0");
   await expect.element(page.getByRole("button", { name: /GPT-5\.4/ })).toBeVisible();
   expect(document.querySelector('[data-testid="sidebar-draft-row"]')).toBeNull();
-  await expect.element(page.getByText("Context from", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Application context" })).toBeVisible();
+  const details = page.getByRole("button", { name: "Toggle thread details panel" });
+  const headerInset = (control: Element) => {
+    const column = control.closest("[data-chat-column]");
+    if (!column) throw new Error("Missing application column");
+    return column.getBoundingClientRect().right - control.getBoundingClientRect().right;
+  };
+  await vi.waitFor(() => expect(headerInset(details.element())).toBeCloseTo(12, 0));
+  const dialog = page.getByRole("dialog", { name: "Thread details" });
+  await details.click();
+  await expect.element(dialog).toBeVisible();
+  expect(dialog.element().getBoundingClientRect().width).toBeGreaterThan(240);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(editor).toHaveTextContent("application-send: question 0");
+  expect(launch).not.toHaveBeenCalled();
   await editor.click();
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/threads/" + thread.id), {
     timeout: 4000,
   });
   await expect.element(editor).toBeVisible();
-  await expect
-    .element(page.getByText("Nordlicht · Design", { exact: false }).first())
-    .toBeVisible();
+  const context = page.getByRole("button", { name: "Application context" });
+  await expect.element(context).toBeVisible();
+  expect(context.element().textContent).not.toContain("Nordlicht");
+  expect(context.element().textContent).not.toContain("Design");
+  await expect.element(page.getByText("Nordlicht", { exact: true }).first()).toBeVisible();
+  await expect.element(page.getByText("Design", { exact: true }).first()).toBeVisible();
+  expect(launch).toHaveBeenCalledOnce();
+  const messages = () =>
+    dispatchedCommands().filter((command) => command.type === "message.dispatch");
+  const sent = messages();
+  await _app.unmount();
+  const path = "/threads/" + thread.id;
+  const reopened = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await reopened.load();
+  // AppRoot owns the router for the restored thread.
+  await using _restored = await render(<AppRoot router={reopened} />, { router: false });
+  await expect.element(editor).toBeVisible();
+  await expect.element(context).toBeVisible();
+  expect(reopened.state.location.pathname).toBe(path);
+  expect(launch).toHaveBeenCalledOnce();
+  expect(messages()).toEqual(sent);
+
+  await page.getByRole("button", { name: "Toggle right panel" }).click();
+  await expect.element(context).not.toBeInTheDocument();
+  const right = page.getByRole("button", { name: "Toggle right panel" });
+  await vi.waitFor(() => expect(headerInset(right.element())).toBeCloseTo(12, 0));
+  const gap =
+    right.element().getBoundingClientRect().left - details.element().getBoundingClientRect().right;
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(8);
+  await details.click();
+  await expect.element(dialog).toBeVisible();
+  expect(dialog.element().getBoundingClientRect().width).toBeGreaterThan(240);
+  await expect.element(context).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
   expect(document.querySelector('[data-sidebar-row="application-send"]')).toBeNull();
+});
+
+function applicationFixture(id: string, company: string) {
+  const projectId = ProjectId.make("application-" + id);
+  const thread = { ...threadWithHistory(company, 1), projectId };
+  return {
+    project: { id: projectId, title: company },
+    thread,
+    application: {
+      id,
+      company,
+      position: "Design",
+      revision: 1,
+      posting: "Test",
+      status: "draft" as const,
+      deadline: "",
+      notes: "",
+      contact: "",
+      workspaceRoot: "/workspace/" + id,
+    },
+  };
+}
+
+async function revealClosedChats() {
+  const recent = page.getByRole("button", { name: /^Recently closed/ });
+  await expect.element(recent).toBeVisible();
+  if (recent.element().getAttribute("aria-expanded") === "false") await recent.click();
+}
+
+async function deleteChat(title: string) {
+  await page.getByRole("button", { name: "More actions for " + title, exact: true }).click();
+  await page.getByRole("menuitem", { name: 'Delete chat "' + title + '"', exact: true }).click();
+}
+
+it("creates an independent application chat and keeps its draft across tab close, reopen and confirmed deletion", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8111", "Designers");
+  const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8112", "Writers");
+  await using server = installFakeServer([a.thread, b.thread], {
+    acceptCommands: true,
+    extraProjects: [a.project, b.project],
+    applications: [a.application, b.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  useRightPanelStore.getState().open(threadRef(a.thread.id), "assistant");
+  const path = "/threads/" + a.thread.id;
+  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await router.load();
+  // AppRoot owns the router for the application.
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  const add = screen.getByRole("button", { name: "Add panel surface" });
+  await expect.element(add).toBeVisible();
+  await add.click();
+  await page.getByRole("menuitem", { name: /New chat/ }).click();
+  const pane = page.getByTestId("side-thread-pane");
+  await expect.element(pane.getByRole("button", { name: "Application context" })).toBeVisible();
+  const create = dispatchedCommands().find((c) => c.type === "thread.create");
+  expect(create).toMatchObject({ projectId: a.project.id, title: "New thread" });
+  expect(
+    dispatchedCommands().some((c) => c.type === "thread.fork" || c.type === "message.dispatch"),
+  ).toBe(false);
+  const editor = pane.getByTestId("composer-editor");
+  await editor.click();
+  await insertText("Local draft");
+  await expect.element(editor).toHaveTextContent("Local draft");
+  await page.getByRole("button", { name: "Close Draft", exact: true }).click();
+  await expect.element(pane).not.toBeInTheDocument();
+  expect(dispatchedCommands().some((c) => c.type === "thread.delete")).toBe(false);
+  await add.click();
+  await page.getByRole("menuitem", { name: /Chats and subagents/ }).click();
+  const chats = page.getByRole("region", { name: "Chats", exact: true });
+  await expect.element(chats).toBeVisible();
+  await expect.element(chats.getByText(b.thread.title, { exact: true })).not.toBeInTheDocument();
+  await revealClosedChats();
+  const draft = chats.getByRole("button", { name: /^Draft.*Unsent draft.*Local draft/ });
+  await expect.element(draft.getByRole("img", { name: "Unsent draft" })).toBeVisible();
+  await draft.click();
+  await expect.element(editor).toHaveTextContent("Local draft");
+  await page.getByRole("button", { name: "Chats and subagents", exact: true }).click();
+  using confirmation = vi
+    .spyOn(readLocalApi()!.dialogs, "confirm")
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true);
+  await deleteChat("Draft");
+  expect(confirmation).toHaveBeenCalledOnce();
+  expect(server.threads.some((t) => t.id === create?.threadId)).toBe(true);
+  await deleteChat("Draft");
+  await expect
+    .element(chats.getByRole("button", { name: "More actions for Draft" }))
+    .not.toBeInTheDocument();
+  await vi.waitFor(() =>
+    expect(server.threads.map((t) => t.id)).toEqual([a.thread.id, b.thread.id]),
+  );
+  expect(router.state.location.pathname).toBe(path);
+});
+
+it("groups running and settled subagents by chat and keeps applications separate", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8121", "Nordsee");
+  const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8122", "Ostsee");
+  const second = { ...threadWithHistory("Second", 1), projectId: a.project.id };
+  const history = threadWithHistory("Researcher", 1);
+  const running = {
+    ...history,
+    runs: history.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null })),
+    projectId: a.project.id,
+    providerSubagentOf: second.id,
+  };
+  const agent = {
+    ...threadWithHistory("Inspector", 1),
+    projectId: a.project.id,
+    providerSubagentOf: second.id,
+    olderSettled: true as const,
+  };
+  const other = { ...threadWithHistory("Private", 1), projectId: b.project.id };
+  await using _server = installFakeServer([a.thread, b.thread, second, running, agent, other], {
+    acceptCommands: true,
+    extraProjects: [a.project, b.project],
+    applications: [a.application, b.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] }));
+  await router.load();
+  // AppRoot owns the router for application switching.
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  const details = screen.getByRole("button", { name: "Toggle thread details panel" });
+  await expect.element(details).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Thread details" });
+  const agents = page.getByRole("group", { name: second.title, exact: true });
+  const pane = page.getByTestId("side-thread-pane");
+  await details.click();
+  await dialog.getByRole("button", { name: "All chats and subagents", exact: true }).click();
+  await revealClosedChats();
+  const inspector = agents.getByRole("button", { name: /^Thread Inspector/ });
+  await expect
+    .element(agents.getByRole("button", { name: "More actions for Thread Inspector" }))
+    .toBeVisible();
+  await expect.element(inspector).toBeVisible();
+  const group = page.getByRole("button", { name: /2 subagents in Thread Second/ });
+  await group.click();
+  await expect.element(inspector).not.toBeInTheDocument();
+  await expect.element(group.getByText("Working")).toBeVisible();
+  await group.click();
+  const search = page.getByRole("searchbox", { name: "Search chats and subagents" });
+  await expect.element(agents.getByText(running.title, { exact: true })).toBeVisible();
+  await search.fill("Inspector");
+  await expect.element(agents.getByText(running.title, { exact: true })).not.toBeInTheDocument();
+  await expect.element(inspector).toBeVisible();
+  await expect
+    .element(
+      page
+        .getByRole("region", { name: "Chats", exact: true })
+        .getByText(a.thread.title, { exact: true }),
+    )
+    .not.toBeInTheDocument();
+  await inspector.click();
+  await expect.element(pane.getByText("Runs on its own")).toBeVisible();
+  await expect.element(pane.getByRole("heading", { name: agent.title })).toBeVisible();
+  await expect.element(pane.getByText("Started in chat")).toBeVisible();
+  await expect.element(pane.getByRole("heading", { name: "Task", exact: true })).toBeVisible();
+  await expect.element(pane.getByRole("heading", { name: "Result", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Close .*Inspector/ }).click();
+  await revealClosedChats();
+  await expect.element(inspector).toBeVisible();
+  await inspector.click();
+  await expect.element(pane.getByText("Runs on its own")).toBeVisible();
+  await pane.getByRole("button", { name: "Back to chat", exact: true }).click();
+  await expect.element(pane).toHaveAttribute("data-side-chat-pane", second.id);
+  expect(router.state.location.pathname).toBe("/threads/" + a.thread.id);
+  await pane.getByRole("button", { name: /Subagents in this chat/ }).click();
+  await pane.getByRole("button", { name: /Thread Inspector/ }).click();
+  await expect.element(pane).toHaveAttribute("data-side-chat-pane", agent.id);
+  await page.getByRole("button", { name: /Close Thread Second/ }).click();
+  await details.click();
+  await expect
+    .element(
+      dialog.getByRole("group", { name: second.title }).getByText(agent.title, { exact: true }),
+    )
+    .toBeVisible();
+  await details.click();
+  await act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: b.thread.id } }));
+  await expect.element(pane).not.toBeInTheDocument();
+  await details.click();
+  await revealClosedChats();
+  await expect.element(dialog.getByText(other.title, { exact: true })).toBeVisible();
+  await expect.element(dialog.getByText(a.thread.title, { exact: true })).not.toBeInTheDocument();
+  await expect.element(dialog.getByText(agent.title, { exact: true })).not.toBeInTheDocument();
+  await expect.element(dialog.getByText(running.title, { exact: true })).not.toBeInTheDocument();
+  expect(
+    dispatchedCommands().filter(
+      (c) =>
+        c.type === "thread.delete" || c.type === "message.dispatch" || c.type === "thread.fork",
+    ),
+  ).toEqual([]);
+});
+
+it("leaves a running application chat active when its tab closes and reopens", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8131", "Harbor");
+  const history = threadWithHistory("Research", 1);
+  const running = {
+    ...history,
+    projectId: a.project.id,
+    runs: history.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null })),
+  };
+  await using _server = installFakeServer([a.thread, running], {
+    acceptCommands: true,
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const host = threadRef(a.thread.id);
+  useRightPanelStore.getState().open(host, "application-chats");
+  useRightPanelStore.getState().openThread(host, running.id);
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] }));
+  await router.load();
+  // AppRoot owns the router for the application.
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  const pane = page.getByTestId("side-thread-pane");
+  await expect.element(pane).toBeVisible();
+  await screen.getByRole("button", { name: "Close Thread Research", exact: true }).click();
+  await expect.element(pane).not.toBeInTheDocument();
+  const chats = page.getByRole("region", { name: "Chats", exact: true });
+  await revealClosedChats();
+  await expect.element(chats.getByRole("button", { name: /Research.*Working/ })).toBeVisible();
+  await expect
+    .element(chats.getByRole("button", { name: 'Delete chat "Thread Research"' }))
+    .not.toBeInTheDocument();
+  await chats.getByRole("button", { name: "More actions for Thread Research" }).click();
+  await expect.element(page.getByRole("menuitem", { name: /Delete chat/ })).not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: "Open chat" }).click();
+  await expect.element(pane).toBeVisible();
+  expect(
+    dispatchedCommands().filter(
+      (c) =>
+        c.type === "thread.delete" ||
+        c.type === "run.interrupt" ||
+        c.type === "thread.stop" ||
+        c.type === "provider-session.detach" ||
+        c.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+});
+
+it("keeps the application selected when deleting its original chat and then its last chat", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8141", "Coast");
+  const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8142", "Ocean");
+  const second = { ...threadWithHistory("SecondCoast", 1), projectId: a.project.id };
+  await using server = installFakeServer([b.thread, a.thread, second], {
+    acceptCommands: true,
+    extraProjects: [b.project, a.project],
+    applications: [b.application, a.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  // Deleting an existing conversation checks for provider sessions to detach.
+  using _projection = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, ({ threadId }) => {
+    const thread = server.threads.find((entry) => entry.id === threadId);
+    if (!thread) throw new Error("Missing test thread");
+    return Effect.succeed(projectionOf(thread));
+  });
+  useRightPanelStore.getState().open(threadRef(a.thread.id), "application-chats");
+  useRightPanelStore.getState().open(threadRef(second.id), "application-chats");
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] }));
+  await router.load();
+  // AppRoot owns the router for both deletions.
+  await using _screen = await render(<AppRoot router={router} />, { router: false });
+  await revealClosedChats();
+  using confirmation = vi.spyOn(readLocalApi()!.dialogs, "confirm").mockResolvedValue(true);
+  await deleteChat("Thread Coast");
+  expect(confirmation).toHaveBeenCalledOnce();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands().map((c) => c.type)).toContain("thread.delete"),
+  );
+  expect(server.threads.map((t) => t.id)).toEqual([b.thread.id, second.id]);
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/threads/" + second.id), {
+    timeout: 4000,
+  });
+  await revealClosedChats();
+  await deleteChat("Thread SecondCoast");
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  await expect
+    .element(page.getByRole("main").getByText("Coast", { exact: true }).first())
+    .toBeVisible();
+  expect(server.threads.map((t) => t.id)).toEqual([b.thread.id]);
+});
+
+it("keeps an unsent first application draft separate when starting a chat from details", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8151", "Pier");
+  await using _server = installFakeServer([], {
+    acceptCommands: true,
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const draftId = DraftId.make("application-local-draft");
+  const drafts = useComposerDraftStore.getState();
+  drafts.setProjectDraftThreadId(projectRef(a.project.id), draftId, { threadId: a.thread.id });
+  drafts.setPrompt(draftId, "Only in the original draft");
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/draft/" + draftId] }));
+  await router.load();
+  // AppRoot owns the router for the draft.
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  const details = screen.getByRole("button", { name: "Toggle thread details panel" });
+  const dialog = page.getByRole("dialog", { name: "Thread details" });
+  await details.click();
+  await dialog.getByRole("button", { name: "New chat", exact: true }).click();
+  const pane = page.getByTestId("side-thread-pane");
+  await expect.element(pane.getByTestId("composer-editor")).toHaveTextContent("");
+  expect(dispatchedCommands().filter((c) => c.type === "thread.create")).toHaveLength(1);
+  expect(
+    dispatchedCommands().some((c) => c.type === "thread.fork" || c.type === "message.dispatch"),
+  ).toBe(false);
+  await details.click();
+  await revealClosedChats();
+  await dialog
+    .getByRole("button", { name: /^Draft.*Unsent draft.*Only in the original draft/ })
+    .click();
+  await expect.element(pane).not.toBeInTheDocument();
+  await expect
+    .element(page.getByTestId("composer-editor"))
+    .toHaveTextContent("Only in the original draft");
+  expect(router.state.location.pathname).toBe("/draft/" + draftId);
+  await details.click();
+  const local = dialog.getByRole("button", {
+    name: /^Draft.*Unsent draft.*Only in the original draft/,
+  });
+  await expect.element(local).toHaveAttribute("aria-current", "true");
+  await local.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Close tab", exact: true }).click();
+  await revealClosedChats();
+  await expect
+    .element(
+      dialog.getByRole("button", { name: /^Draft.*Unsent draft.*Only in the original draft$/ }),
+    )
+    .toBeVisible();
+  await dialog
+    .getByRole("button", { name: /^Draft.*Unsent draft.*Only in the original draft$/ })
+    .click();
+  await expect
+    .element(page.getByTestId("composer-editor"))
+    .toHaveTextContent("Only in the original draft");
+});
+
+it("lists every open application tab in order and manages drafts from the row menu", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8161", "Delta");
+  const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8162", "Lake");
+  const root = threadRef(a.thread.id);
+  const others = ["Alpha", "Beta", "Gamma", "Older", "Empty"].map((id) => ({
+    ...threadWithHistory(id, id === "Empty" ? 0 : 1),
+    title: id === "Empty" ? "New thread" : id,
+    projectId: a.project.id,
+    ...(id === "Older" ? { olderSettled: true as const } : {}),
+  }));
+  const closed = { ...threadWithHistory("Closed", 1), projectId: a.project.id };
+  await using _server = installFakeServer([closed, a.thread, b.thread, ...others], {
+    acceptCommands: true,
+    extraProjects: [a.project, b.project],
+    applications: [a.application, b.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const panels = useRightPanelStore.getState();
+  panels.open(root, "assistant");
+  for (const chat of others) panels.openThread(root, chat.id);
+  const prompt = threadRef(ThreadId.make("Beta"));
+  useComposerDraftStore.getState().setPrompt(prompt, "My pending reply\nSecond line");
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] }));
+  await router.load();
+  // AppRoot owns the router for the application.
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  const details = screen.getByRole("button", { name: "Toggle thread details panel" });
+  await details.click();
+  const dialog = page.getByRole("dialog", { name: "Thread details" });
+  const chats = dialog.getByRole("region", { name: "Chats", exact: true });
+  await expect.element(chats.getByText("Older", { exact: true })).toBeVisible();
+  await expect.element(dialog.getByRole("region", { name: "Workspace" })).not.toBeInTheDocument();
+  await expect.element(dialog.getByText(b.thread.title, { exact: true })).not.toBeInTheDocument();
+  const order = Array.from(chats.element().querySelectorAll("button[title]")).map((node) =>
+    node.getAttribute("title"),
+  );
+  expect(order).toEqual([a.thread.title, "Alpha", "Beta", "Gamma", "Older", "Draft"]);
+  const empty = chats.getByRole("button", { name: "Draft", exact: true });
+  await expect.element(empty).toHaveAttribute("aria-current", "true");
+  await expect.element(empty.getByRole("img", { name: "Unsent draft" })).not.toBeInTheDocument();
+  const beta = chats.getByRole("button", { name: /^Beta.*Unsent draft.*My pending reply/ });
+  await expect.element(beta.getByRole("img", { name: "Unsent draft" })).toBeVisible();
+  await expect.element(chats.getByText("Second line")).not.toBeInTheDocument();
+  await beta.click({ button: "right" });
+  await expect.element(page.getByRole("menuitem", { name: "Switch to tab" })).toBeVisible();
+  await expect.element(page.getByText("Show in thread details")).not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: "Close tab", exact: true }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Close Beta", exact: true }))
+    .not.toBeInTheDocument();
+  expect(useComposerDraftStore.getState().getComposerDraft(prompt)?.prompt).toBe(
+    "My pending reply\nSecond line",
+  );
+  await revealClosedChats();
+  await expect.element(chats.getByText(closed.title, { exact: true })).toBeVisible();
+  await expect
+    .element(chats.getByRole("button", { name: /^Beta.*Unsent draft.*My pending reply/ }))
+    .toBeVisible();
+  await chats.getByRole("button", { name: "All chats and subagents", exact: true }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  const list = page.getByRole("region", { name: "Chats", exact: true });
+  await revealClosedChats();
+  await expect
+    .element(list.getByRole("button", { name: /^Beta.*Unsent draft.*My pending reply/ }))
+    .toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search chats and subagents" });
+  await search.fill("Second line");
+  await expect.element(list.getByText("Beta", { exact: true })).toBeVisible();
+  await expect.element(list.getByText("Alpha", { exact: true })).not.toBeInTheDocument();
+  await search.fill("");
+  await list.getByRole("button", { name: "More actions for Gamma" }).click();
+  await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ type: "thread.pin", threadId: "Gamma" }),
+    ),
+  );
+  await list.getByRole("button", { name: "More actions for Alpha" }).click();
+  await page.getByRole("menuitem", { name: "Rename chat" }).click();
+  const rename = page.getByRole("dialog", { name: "Rename chat" });
+  await rename.getByRole("textbox", { name: "Chat name" }).fill("Documents");
+  await rename.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.element(rename).not.toBeInTheDocument();
+  expect(dispatchedCommands()).toContainEqual(
+    expect.objectContaining({
+      type: "thread.metadata.update",
+      threadId: "Alpha",
+      title: "Documents",
+    }),
+  );
+  await list.getByRole("button", { name: "More actions for Beta" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Close tab" })).not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: "Open chat", exact: true }).click();
+  await expect
+    .element(page.getByTestId("side-thread-pane").getByTestId("composer-editor"))
+    .toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Close Beta", exact: true })).toBeVisible();
+  expect(
+    dispatchedCommands().filter(
+      (c) =>
+        c.type === "thread.delete" || c.type === "thread.stop" || c.type === "message.dispatch",
+    ),
+  ).toEqual([]);
 });

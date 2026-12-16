@@ -1,8 +1,10 @@
+import { usePreparationSignalTargets } from "../paperkite/ApplicationSidebar";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import * as Schema from "effect/Schema";
 import {
   useEffect,
+  useId,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -285,6 +287,9 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
   const { toggleSidebar } = useSidebar();
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   const isSidebarVisible = useSidebarVisibility();
+  const preparation = usePreparationSignalTargets();
+  const tooltipId = useId();
+  const [tooltipOpen, setTooltipOpen] = useState(false);
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
   const shortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.toggle", {
@@ -355,20 +360,23 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       data-sidebar-control=""
     >
       {showSidebar ? (
-        <Tooltip>
+        <Tooltip onOpenChange={setTooltipOpen}>
           <TooltipTrigger
             render={
               <SidebarTrigger
+                ref={isSidebarVisible ? null : preparation?.trigger}
                 variant={isSidebarVisible && stageBackdropVariant ? "media-navigation" : "ghost"}
                 className={cn(
                   "pointer-events-auto",
                   isSidebarVisible && stageBackdropVariant && "relative top-auto translate-y-0",
                 )}
                 aria-label={gt("Toggle main sidebar")}
+                aria-describedby={tooltipOpen ? tooltipId : undefined}
               />
             }
           />
-          <TooltipPopup side="bottom">
+          <TooltipPopup side="bottom" role="tooltip" id={tooltipId}>
+            {!isSidebarVisible && <span ref={preparation?.tooltip} />}
             {shortcutLabel
               ? gt("Toggle main sidebar ({shortcut})", {
                   shortcut: shortcutLabel,

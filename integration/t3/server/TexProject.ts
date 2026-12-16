@@ -6,12 +6,12 @@ import * as Yauzl from "yauzl";
 import { dependencies, ProjectQuestion } from "./TexDependencies.ts";
 import { cvLayout } from "./TexCv.ts";
 import type { Signature } from "./Signature.ts";
-import { splice, texEdit, texSpans, withGraphics } from "./TexSource.ts";
+import { prefersXeTeX, splice, texEdit, texSpans, withGraphics } from "./TexSource.ts";
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const encoder = new TextEncoder();
 const layoutFile = /\.(?:tex|cls|sty|def)$/i;
-const assetFile = /\.(?:png|jpe?g|pdf)$/i;
+const assetFile = /\.(?:png|jpe?g|pdf|otf|ttf)$/i;
 const dataFile =
   /(?:^|\/)(?:profile\/(?:personal|education)|profiles\/general|lua\/formatter)\.lua$/;
 
@@ -53,7 +53,13 @@ async function projectFiles(bytes: Buffer) {
         parts.some((p) => p.startsWith(".") || /^(?:__MACOSX|build|archive|out)$/i.test(p))
       )
         continue;
-      if (!layoutFile.test(name) && !assetFile.test(name) && !name.endsWith(".lua")) continue;
+      if (
+        !layoutFile.test(name) &&
+        !assetFile.test(name) &&
+        !name.endsWith(".lua") &&
+        parts.at(-1) !== "build.sh"
+      )
+        continue;
       if (
         parts.some(
           (part) => !/^[\p{L}\p{N}_][\p{L}\p{N}_ .-]*$/u.test(part) || /[ .]$/.test(part),
@@ -118,7 +124,7 @@ function projectLayout(main: string, sources: ReadonlyMap<string, string>): Layo
       if (!input[1] || (part === "main" && input.index > end)) continue;
       const relative = input[1].trim().replace(/^\.\//, "");
       const file = relative.endsWith(".tex") ? relative : relative + ".tex";
-      if (!sources.has(file)) throw new Error("Missing project input");
+      if (!sources.has(file)) continue; // Missing inputs were collected during dependency resolution.
       while (offset < positions.length && positions[offset]!.start < input.index)
         spans.push({ path, ...positions[offset++]! });
       while (offset < positions.length && positions[offset]!.start < input.index + input[0].length)
@@ -154,7 +160,11 @@ function projectLayout(main: string, sources: ReadonlyMap<string, string>): Layo
   };
 }
 
-export async function texProject(bytes: Buffer, selected?: string | null) {
+export async function texProject(
+  bytes: Buffer,
+  selected: string | null | undefined,
+  { partial, script, styles }: { partial: boolean; script: boolean; styles: Set<string> },
+) {
   const files = await projectFiles(bytes);
   const read = (name: string) => {
     const data = files.get(name);
@@ -196,7 +206,7 @@ export async function texProject(bytes: Buffer, selected?: string | null) {
   }
   const main = choice.slice(folder.length);
   const source = sources.get(main)!;
-  const missing = dependencies(main, sources, new Set(files.keys()));
+  const missing = dependencies(main, sources, new Set(files.keys()), styles);
   const custom = source.includes("\\begin{luacode}");
   if (custom)
     for (const file of ["profile/personal.lua", "profile/education.lua", "profiles/general.lua"])
@@ -208,7 +218,15 @@ export async function texProject(bytes: Buffer, selected?: string | null) {
       files: paths,
       missing: names.map((name) => folder + name),
     });
-  if (missing.length) throw question(missing);
+  // A confirmed script may generate a referenced file before running TeX.
+  if (missing.length && ((!partial && !script) || custom)) throw question(missing);
+  const scriptText = files.has("build.sh") ? read("build.sh") : undefined;
+  if (
+    scriptText !== undefined &&
+    (scriptText.length > 16384 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(scriptText))
+  )
+    throw new Error("Unsupported build script");
+  if (script && !scriptText?.trim()) throw new Error("Missing build script");
   const cv = custom ? cvLayout(source, files, read, question) : undefined;
   const layout: Layout = cv
     ? {
@@ -228,24 +246,26 @@ export async function texProject(bytes: Buffer, selected?: string | null) {
         },
       }
     : projectLayout(main, sources);
-  const xetex =
-    !!cv ||
-    Array.from(sources.values()).some((text) =>
-      /\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^{}]*(?:fontspec|unicode-math|xeCJK)/.test(
-        text,
-      ),
-    );
+  const xetex = !!cv || Array.from(sources.values()).some(prefersXeTeX);
   return {
     main: choice,
     roots,
     files: paths,
+    missing: missing.map((name) => folder + name),
+    script: scriptText,
+    xetex,
     segments: layout.segments,
     mappings: layout.mappings,
     render(edits: Map<number, Edit[]>, image?: Signature) {
       const archive = new JSZip();
+      if (script && scriptText) {
+        archive.file("build.sh", scriptText);
+        archive.file("paperkite-entry", main);
+      }
       if (image) archive.file("paperkite-signature.png", image.bytes);
       for (const [name, text] of layout.render(edits)) {
-        const path = name === main ? (xetex ? "paperkite-xe.tex" : "paperkite-main.tex") : name;
+        const path =
+          name === main && !script ? (xetex ? "paperkite-xe.tex" : "paperkite-main.tex") : name;
         archive.file(path, encoder.encode(name === main && image ? withGraphics(text) : text), {
           createFolders: false,
         });

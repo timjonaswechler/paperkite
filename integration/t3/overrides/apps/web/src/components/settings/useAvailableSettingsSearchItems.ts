@@ -6,10 +6,7 @@ import { useServer } from "~/state/environments";
 
 import { useServerScope } from "~/state/session";
 
-import {
-  filterAvailableSettingsSearchItems,
-  getThreadAutoSettlementSearchAvailability,
-} from "./settingsSearch";
+import { filterAvailableSettingsSearchItems } from "./settingsSearch";
 /** Any environment whose server enables secret providers; gates the Secrets page, nav and search. */
 export function useHasSecretProvidersEnvironment() {
   const currentServer = useServer();
@@ -26,8 +23,6 @@ export function useAvailableSettingsSearchItems() {
     hasEnvironment &&
     currentServer.serverConfig?.managedPolicy?.limits?.providers?.allowedDrivers === undefined;
   const hasSecretProvidersEnvironment = useHasSecretProvidersEnvironment();
-  const hasThreadAutoSettlement =
-    getThreadAutoSettlementSearchAvailability(currentServer).available;
   const canMaintain = useServerScope(AuthEnvironmentMaintainScope);
   const localEnvironmentDisabled = isLocalEnvironmentDisabled() === true;
   const canManageLocalBackend = !localEnvironmentDisabled && canMaintain;
@@ -39,7 +34,6 @@ export function useAvailableSettingsSearchItems() {
     hasProviderSettingsEnvironment,
     canManageLocalBackend,
     isWslSettingsRowVisible: wslSettingsRowVisible,
-    hasThreadAutoSettlement,
     managedTunnelActive: false,
     hasPeerLinkHost: false,
     hasFastWorktreeCheckoutEnvironment,

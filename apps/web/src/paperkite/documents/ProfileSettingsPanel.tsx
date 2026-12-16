@@ -1,16 +1,27 @@
+import { entryText } from "@paperkite/core/Documents";
+import { Pencil, PenLine } from "lucide-react";
+import {
+  Dialog,
+  DialogHeader,
+  DialogTitle,
+  DialogPanel,
+  DialogPopup,
+  DialogFooter,
+} from "../../components/ui/dialog";
 import type { Library } from "@paperkite/contracts/documents";
 import { useGT } from "gt-react";
-import { Files } from "lucide-react";
 import { useState } from "react";
 import { useAppRouteModalCloseGuard } from "../../components/AppRouteModal";
-import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
+import {
+  SettingsPageContainer,
+  SettingsRow,
+  SettingsSection,
+} from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
-import { DocumentSetup } from "./TemplateImport";
 import { DocumentLibrary } from "./Controls";
-import { AttachmentSettingsPanel } from "./AttachmentLibrary";
 import { ProfileCv } from "./ProfileCv";
-import { ProfileFields, profileSections, useProfileForm } from "./ProfileEditor";
+import { ProfileFields, useProfileForm } from "./ProfileEditor";
 
 function ProfileSettings({ initial, reload }: { initial: Library["profile"]; reload: () => void }) {
   const gt = useGT();
@@ -18,6 +29,21 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
   const form = useProfileForm(profile);
   useAppRouteModalCloseGuard(form.requestLeave);
   const { busy, dirty, error, labels } = form;
+  const [editing, setEditing] = useState<{
+    section: "personal" | "signature";
+    before: typeof form.fields;
+  } | null>(null);
+  const cancel = () => {
+    if (editing) form.setFields(editing.before);
+    setEditing(null);
+  };
+  const value = (key: string) =>
+    entryText(form.fields.find((f) => f.key === key)?.entries[0] ?? "");
+  const name = value("name") || [value("firstName"), value("lastName")].filter(Boolean).join(" ");
+  const signature = form.fields.find((f) => f.key === "signature")?.signature;
+  const signed = !!signature;
+  const signatureChanged =
+    signature !== profile.fields.find((f) => f.key === "signature")?.signature;
   const save = async () => {
     const fields = await form.save();
     if (fields) setProfile({ fields, revision: profile.revision + 1 });
@@ -25,31 +51,75 @@ function ProfileSettings({ initial, reload }: { initial: Library["profile"]; rel
   return (
     <>
       <SettingsPageContainer>
-        {profileSections
-          .filter(({ key }) => key === "personal" || key === "signature")
-          .map(({ key, icon: Icon }) => (
-            <SettingsSection
-              key={key}
-              id={`profile-${key}`}
-              title={labels[key]}
-              icon={<Icon className="size-4" />}
-              variant="plain"
-            >
-              <ProfileFields section={key} form={form} />
-            </SettingsSection>
-          ))}
-        <ProfileCv form={form} />
-        <SettingsSection
-          id="document-templates"
-          title={gt("Document templates")}
-          icon={<Files className="size-4" />}
-          variant="plain"
-        >
-          <fieldset disabled={busy || dirty}>
-            <DocumentSetup onSaved={reload} />
-          </fieldset>
+        <SettingsSection title={gt("My profile")}>
+          <SettingsRow
+            id="profile-personal"
+            title={labels.personal}
+            description={
+              [name, value("email")].filter(Boolean).join(" · ") ||
+              gt("Name, contact details, address and professional summary")
+            }
+            className="wrap-anywhere"
+            control={
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setEditing({ section: "personal", before: form.fields })}
+              >
+                <Pencil />
+                {gt("Edit")}
+              </Button>
+            }
+          />
+          <SettingsRow
+            id="profile-signature"
+            title={labels.signature}
+            description={
+              signatureChanged
+                ? gt("Unsaved changes")
+                : signed
+                  ? gt("Signature saved")
+                  : gt("Draw your signature or upload an image.")
+            }
+            control={
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setEditing({ section: "signature", before: form.fields })}
+              >
+                <PenLine />
+                {signed ? gt("Change") : gt("Add signature")}
+              </Button>
+            }
+          />
+          <ProfileCv form={form} />
         </SettingsSection>
-        <AttachmentSettingsPanel />
+        {editing && (
+          <Dialog
+            open
+            disablePointerDismissal
+            onOpenChange={(open) => {
+              if (!open) cancel();
+            }}
+          >
+            <DialogPopup>
+              <DialogHeader>
+                <DialogTitle>{labels[editing.section]}</DialogTitle>
+              </DialogHeader>
+              <DialogPanel>
+                <ProfileFields section={editing.section} form={form} />
+              </DialogPanel>
+              <DialogFooter>
+                <Button variant="outline" onClick={cancel}>
+                  {gt("Cancel")}
+                </Button>
+                <Button onClick={() => setEditing(null)}>{gt("Apply")}</Button>
+              </DialogFooter>
+            </DialogPopup>
+          </Dialog>
+        )}
       </SettingsPageContainer>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3">
         {error ? (

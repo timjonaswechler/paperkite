@@ -1,6 +1,8 @@
 import {
   sources,
   addressParts,
+  type DocumentProposal,
+  type Snapshot,
   type Field,
   type FieldSource,
   type Mapping,
@@ -12,8 +14,45 @@ export function isList(key: string) {
   return key === "experience" || key === "education" || key === "skills";
 }
 
-export function canTailor(field: Field) {
-  return ["experience", "skills", "summary"].includes(field.key) || field.key.startsWith("text:");
+function editableInChat(field: Field) {
+  return isList(field.key) || field.key === "summary" || field.key.startsWith("text:");
+}
+
+// A draft share contains only visible, editable text. Indices in a proposal count visible entries.
+export function chatDocument(document: Snapshot): Snapshot {
+  return {
+    templateId: document.templateId,
+    revision: document.revision,
+    fields: document.fields.filter(editableInChat).map((field) => ({
+      key: field.key,
+      label: field.label,
+      entries: visibleEntries(field),
+    })),
+  };
+}
+
+export function withDocumentProposal(document: Snapshot, proposal: DocumentProposal) {
+  if (document.revision !== proposal.revision || document.templateId !== proposal.templateId)
+    return null;
+  let applied = 0;
+  const fields = document.fields.map((field) => {
+    if (!editableInChat(field)) return field;
+    const edits = proposal.changes.filter((change) => change.key === field.key);
+    if (!edits.length) return field;
+    let visible = 0;
+    const entries = field.entries.map((entry, index) => {
+      if (field.hidden?.includes(index)) return entry;
+      const slot = visible++;
+      const edit = edits.find((change) => change.index === slot && change.original === entry);
+      if (!edit) return entry;
+      applied++;
+      return edit.text;
+    });
+    return { ...field, entries };
+  });
+  return applied === proposal.changes.length && validFields(fields)
+    ? { ...document, fields }
+    : null;
 }
 
 export function isProfile(key: string) {
@@ -130,6 +169,20 @@ export function checkMappings(segments: readonly string[], mappings: readonly Ma
     occupied.set(mapping.index, spans);
   }
   return true;
+}
+
+// A corrected project can add passages before an assigned field. Preserve
+// the draft only if every match still identifies one unambiguous location.
+export function relocateMappings(segments: readonly string[], mappings: readonly Mapping[]) {
+  if (!mappings.length) return null;
+  const result: Mapping[] = [];
+  for (const mapping of mappings) {
+    const index = segments.findIndex((text) => text.includes(mapping.match));
+    if (index < 0 || segments.findLastIndex((text) => text.includes(mapping.match)) !== index)
+      return null;
+    result.push({ ...mapping, index });
+  }
+  return checkMappings(segments, result) ? result.toSorted((a, b) => a.index - b.index) : null;
 }
 
 export function validFields(fields: readonly Field[], expected?: readonly Field[]) {

@@ -1,11 +1,16 @@
-import { createContext, type ReactNode } from "react";
+import { createContext, type ReactNode, type Ref } from "react";
 import { PanelLayoutControls } from "../components/chat/PanelLayoutControls";
 
-export type PanelRequest = "panel";
+export type PanelRequest = "panel" | "details";
+
+export const ApplicationSubagentContext = createContext<"running" | "finished" | null>(null);
+
+export const ApplicationHeaderRef = createContext<Ref<HTMLDivElement>>(null);
 
 export const ApplicationPanel = createContext<{
-  overview: ReactNode;
-  contextTitle: string;
+  projectId: string;
+  guardNavigation: (action: () => void) => void;
+  overview: (details: ReactNode) => ReactNode;
   takeRequest: () => PanelRequest | null;
 } | null>(null);
 
@@ -19,11 +24,11 @@ export function ApplicationPanelControls({
 }) {
   return (
     <PanelLayoutControls
-      showThreadPanelControl={false}
+      showThreadPanelControl={available}
       threadPanelOpen={false}
       threadPanelPresentation="inline"
       threadPanelShortcutLabel={null}
-      onToggleThreadPanel={() => {}}
+      onToggleThreadPanel={() => open("details")}
       showTerminalControl={false}
       terminalAvailable={false}
       terminalOpen={false}

@@ -1,3 +1,5 @@
+import type { LetterStatus } from "@paperkite/contracts/documents";
+import { LetterSignal } from "./LetterSignal";
 import { settlePromise } from "@t3tools/client-runtime/single-server/state/runtime";
 import type { Application } from "@t3tools/contracts/single-server/applications";
 import { BriefcaseBusinessIcon } from "lucide-react";
@@ -10,6 +12,8 @@ import { readLocalApi } from "../localApi";
 type Stage = Application["status"];
 
 export function ApplicationStages({
+  letters,
+  offline,
   records,
   labels,
   selected,
@@ -21,7 +25,9 @@ export function ApplicationStages({
   labels: Record<Stage, string>;
   selected: string | undefined;
   disabled: boolean;
-  onSelect: (id: string) => void;
+  letters: ReadonlyMap<string, LetterStatus>;
+  offline: boolean;
+  onSelect: (id: string, area?: "cover") => void;
   onChange: (row: Application, stage: Stage) => void;
 }) {
   const [collapsed, setCollapsed] = useState<Partial<Record<Stage, boolean>>>({});
@@ -139,13 +145,19 @@ export function ApplicationStages({
                   onClick={() => onSelect(row.id)}
                 >
                   <BriefcaseBusinessIcon />
-                  <span className="min-w-0">
+                  <span className={cn("min-w-0 flex-1", letters.has(row.id) && "pr-24")}>
                     <span className="block truncate">{row.company}</span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {row.position}
                     </span>
                   </span>
                 </SidebarMenuButton>
+                <LetterSignal
+                  letter={letters.get(row.id)}
+                  offline={offline}
+                  disabled={disabled}
+                  onOpen={() => onSelect(row.id, "cover")}
+                />
               </SidebarMenuItem>
             ))}
           </SidebarMenu>

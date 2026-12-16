@@ -34,14 +34,29 @@ const Register = createContext<((node: HTMLDivElement | null) => void) | null>(n
 const PickerHost = createContext<HTMLDivElement | null>(null);
 const RegisterPicker = createContext<((node: HTMLDivElement | null) => void) | null>(null);
 
+const SignalHost = createContext<{
+  trigger: HTMLButtonElement | null;
+  tooltip: HTMLSpanElement | null;
+} | null>(null);
+const RegisterSignal = createContext<{
+  trigger: (node: HTMLButtonElement | null) => void;
+  tooltip: (node: HTMLSpanElement | null) => void;
+} | null>(null);
+
 export function ApplicationSidebarProvider({ children }: { children: ReactNode }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+  const [tooltip, setTooltip] = useState<HTMLSpanElement | null>(null);
   const [picker, setPicker] = useState<HTMLDivElement | null>(null);
   return (
     <RegisterPicker value={setPicker}>
       <PickerHost value={picker}>
         <Register value={setHost}>
-          <Host value={host}>{children}</Host>
+          <RegisterSignal value={{ trigger: setTrigger, tooltip: setTooltip }}>
+            <SignalHost value={{ trigger, tooltip }}>
+              <Host value={host}>{children}</Host>
+            </SignalHost>
+          </RegisterSignal>
         </Register>
       </PickerHost>
     </RegisterPicker>
@@ -178,5 +193,26 @@ export function ApplicationPicker({
       </SidebarHeaderIconButton>
     </>,
     host,
+  );
+}
+
+export function usePreparationSignalTargets() {
+  return useContext(RegisterSignal);
+}
+
+export function PreparationSignal({
+  children,
+  tooltip,
+}: {
+  children: ReactNode;
+  tooltip: ReactNode;
+}) {
+  const host = useContext(SignalHost);
+  if (!host?.trigger) return null;
+  return (
+    <>
+      {createPortal(children, host.trigger)}
+      {host.tooltip && createPortal(tooltip, host.tooltip)}
+    </>
   );
 }

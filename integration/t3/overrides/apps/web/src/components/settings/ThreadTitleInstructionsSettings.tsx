@@ -1,7 +1,8 @@
 import { useGT } from "gt-react";
 import { useRef } from "react";
+
 import { Textarea } from "../ui/textarea";
-import { SettingResetButton, SettingsRow } from "./settingsLayout";
+import { SettingsRow, SettingResetButton } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { useSearchableSetting } from "./settingsSearch";
 import {
@@ -9,6 +10,7 @@ import {
   useScopedSettingsMixed,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
+
 export function ThreadTitleInstructionsSettings() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
@@ -18,12 +20,16 @@ export function ThreadTitleInstructionsSettings() {
   const edited = useRef(false);
   const updateSettings = useUpdateScopedSettings();
   const mixed = useScopedSettingsMixed(["threadTitleInstructions"]);
+
   return (
     <SettingsRow
+      className="rounded-none"
       serverScoped
       settingKeys={["threadTitleInstructions"]}
       {...searchableSetting("thread-title-instructions")}
-      description={gt("Appended to the prompt for new and regenerated thread titles.")}
+      description={gt(
+        "Your instructions take precedence when they conflict with the built-in prompt.",
+      )}
       resetAction={
         mixed || settings.threadTitleInstructions !== "" ? (
           <SettingResetButton

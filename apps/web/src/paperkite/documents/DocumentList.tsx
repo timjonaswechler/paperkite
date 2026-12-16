@@ -18,23 +18,25 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "../../components/u
 
 export function DocumentSearch({
   label,
+  placeholder,
   value,
   onChange,
 }: {
   label: string;
+  placeholder?: string;
   value: string;
   onChange: (value: string) => void;
 }) {
   const gt = useGT();
   return (
     <InputGroup className="min-w-0 flex-1">
-      <InputGroupAddon>
+      <InputGroupAddon className="@max-[14rem]/documents:hidden">
         <Search aria-hidden="true" />
       </InputGroupAddon>
       <InputGroupInput
         type="search"
         aria-label={label}
-        placeholder={gt("Search")}
+        placeholder={placeholder ?? gt("Search")}
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
       />
@@ -45,9 +47,11 @@ export function DocumentSearch({
 export function DocumentListRow({ summary, actions }: { summary: ReactNode; actions: ReactNode }) {
   return (
     <li className="p-3">
-      <div className="flex flex-col gap-2.5 @min-[32.5rem]/documents:flex-row @min-[32.5rem]/documents:items-center @min-[32.5rem]/documents:gap-4">
+      <div className="flex flex-col gap-2.5 @min-[32.5rem]/documents:flex-row @min-[32.5rem]/documents:items-start @min-[32.5rem]/documents:gap-4">
         {summary}
-        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">{actions}</div>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5 @min-[32.5rem]/documents:max-w-[66%]">
+          {actions}
+        </div>
       </div>
     </li>
   );
@@ -167,7 +171,7 @@ export function DocumentList({
 }) {
   return (
     <div
-      className="max-h-96 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/60"
+      className="max-h-96 overflow-y-auto rounded-lg border border-border/60"
       role="region"
       aria-label={label}
       tabIndex={0}

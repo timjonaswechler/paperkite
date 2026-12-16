@@ -1,7 +1,9 @@
 import * as SqlClient from "effect/sql/SqlClient";
-import type { ApplicationInput } from "@t3tools/contracts/single-server/applications";
-import { readApplicantBackground } from "../paperkite/integration/ApplicantBackground.ts";
-import { applicationContext, readApplication } from "../paperkite/integration/Applications.ts";
+import {
+  prepareContext,
+  stillEnabled,
+  acceptedContext,
+} from "../paperkite/integration/ChatContext.ts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { projectComposerContextForProvider } from "@t3tools/shared/single-server/composerContextReferences";
@@ -282,8 +284,6 @@ export const layer: Layer.Layer<
   ProviderTurnStartServiceV2,
   Effect.gen(function* () {
     const database = yield* Effect.serviceOption(SqlClient.SqlClient);
-    // Only successful deliveries count. Eviction or a new provider conversation gets a fresh snapshot.
-    const applicationSnapshots = new Map<string, ApplicationInput>();
     const eventSink = yield* EventSink.EventSinkV2;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
     const contextHandoffService = yield* ContextHandoffService.ContextHandoffServiceV2;
@@ -695,20 +695,28 @@ export const layer: Layer.Layer<
           });
         },
       );
-      let application: ApplicationInput | null = null;
-      let background = "";
-      if (projection.thread.projectId.startsWith("application-")) {
+      const appProject = projection.thread.projectId;
+      let application: Effect.Success<ReturnType<typeof prepareContext>> = null;
+      if (
+        appProject.startsWith("application-") &&
+        providerMessage.createdBy === "user" &&
+        providerMessage.creationSource === "web" &&
+        providerMessage.scheduledTaskId === undefined &&
+        !projection.thread.lineage.parentThreadId &&
+        !projection.thread.lineage.sideChat &&
+        !isSlashCommandMessage(providerMessage) &&
+        (!manualResume || !!unsentResumeMessage)
+      ) {
         const loaded = Option.isNone(database)
           ? null
-          : yield* Effect.gen(function* () {
-              const record = yield* readApplication(projection.thread.projectId);
-              if (!record) return null;
-              const facts =
-                isSlashCommandMessage(providerMessage) || (manualResume && !unsentResumeMessage)
-                  ? ""
-                  : yield* readApplicantBackground(record.id);
-              return { record, facts };
-            }).pipe(
+          : yield* prepareContext(
+              {
+                applicationId: appProject.slice("application-".length),
+                threadId: projection.thread.id,
+              },
+              !projection.providerTurns.some(isDeliveredProviderTurn),
+            ).pipe(
+              Effect.map((value) => ({ value })),
               Effect.provideService(SqlClient.SqlClient, database.value),
               Effect.orElseSucceed(() => null),
             );
@@ -723,12 +731,11 @@ export const layer: Layer.Layer<
           });
           return;
         }
-        application = loaded.record;
-        background = loaded.facts;
+        application = loaded.value;
         if (
-          background &&
+          application &&
           withInlineContext(
-            applicationContext(application) + "\n\n" + background,
+            application.text,
             expandAssistantCitationsForProvider(providerMessage.text),
           ).length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS
         ) {
@@ -2123,7 +2130,6 @@ export const layer: Layer.Layer<
       let promptDroppedOnTerminal = false;
       const inlineDeliveryLock = yield* Semaphore.make(1);
       const retryHandoffIds = new Set(retryHandoff.handoffs.map((handoff) => handoff.id));
-      const snapshotKey = `${runningProviderThread.id.length}:${runningProviderThread.id}${providerSessionId}`;
       const startWithHandoffs = Effect.fn("ProviderTurnStartService.startWithHandoffs")(
         function* (turnInput: Parameters<typeof session.startTurn>[0], compact = false) {
           const delivery = yield* deliverContextHandoffs({
@@ -2160,12 +2166,7 @@ export const layer: Layer.Layer<
             ...(sideChatContext === "" || sideChatHandoff === undefined ? [] : [sideChatHandoff]),
           ];
           const snapshot = compact || slashCommand || turnInput.resume ? null : application;
-          const applicationData = snapshot
-            ? background
-              ? applicationContext(snapshot) + "\n\n" + background
-              : applicationContext(snapshot, applicationSnapshots.get(snapshotKey))
-            : "";
-          const context = [delivery.context, sideChatContext, restartNote, applicationData]
+          const context = [delivery.context, sideChatContext, restartNote, snapshot?.text ?? ""]
             .filter((part) => part !== "")
             .join("\n\n");
           const { restartContinuationOfRunId: _resumedRunId, ...promptedInput } = turnInput;
@@ -2199,6 +2200,23 @@ export const layer: Layer.Layer<
               cause: new Error(
                 "Application context and conversation exceed the input limit. Shorten the message or profile and retry.",
               ),
+            });
+          }
+          if (
+            snapshot &&
+            (Option.isNone(database) ||
+              !(yield* stillEnabled(snapshot).pipe(
+                Effect.provideService(SqlClient.SqlClient, database.value),
+                Effect.orElseSucceed(() => false),
+              )))
+          ) {
+            return yield* new ProviderAdapter.ProviderAdapterTurnStartError({
+              driver: session.driver,
+              threadId: projection.thread.id,
+              providerThreadId: providerThread.id,
+              runId,
+              refusedBeforePrompt: true,
+              cause: new Error("Application context changed. Nothing was sent. Try again."),
             });
           }
           const operation =
@@ -2237,13 +2255,13 @@ export const layer: Layer.Layer<
                 : Effect.void,
             ),
           );
-          if (compact || promptDroppedOnTerminal) applicationSnapshots.delete(snapshotKey);
-          else if (snapshot) {
-            if (applicationSnapshots.size >= 64) {
-              const oldest = applicationSnapshots.keys().next().value;
-              if (oldest !== undefined) applicationSnapshots.delete(oldest);
-            }
-            applicationSnapshots.set(snapshotKey, snapshot);
+          if (snapshot && !promptDroppedOnTerminal && Option.isSome(database)) {
+            yield* acceptedContext(snapshot).pipe(
+              Effect.provideService(SqlClient.SqlClient, database.value),
+              Effect.catchCause(() =>
+                Effect.logWarning("Could not record application context delivery", { runId }),
+              ),
+            );
           }
           // Serialize acceptance writes against dropped-terminal restoration so neither overwrites the other.
           yield* inlineDeliveryLock.withPermits(1)(
@@ -2336,7 +2354,6 @@ export const layer: Layer.Layer<
           inlineDeliveryLock.withPermits(1)(
             Effect.sync(() => {
               promptDroppedOnTerminal = true;
-              if (application) applicationSnapshots.delete(snapshotKey);
               return inlineDeliveredHandoffs;
             }),
           ),

@@ -1,3 +1,4 @@
+import { manageContext } from "../paperkite/integration/ChatContext.ts";
 import { makeStore } from "@paperkite/core/DocumentStore";
 import * as SqlClient from "effect/sql/SqlClient";
 import { applicationContext, saveApplication } from "../paperkite/integration/Applications.ts";
@@ -76,6 +77,7 @@ const isDomainEvent = Schema.is(OrchestrationV2DomainEvent);
 
 function makeLocalCommandHarness(input: {
   readonly applicationId?: string;
+  readonly chatId?: string;
   readonly generalChat?: boolean;
   readonly text: string;
   readonly manualContinuation?: boolean;
@@ -130,7 +132,7 @@ function makeLocalCommandHarness(input: {
 }) {
   const settledRuns: Array<string> = [];
   const now = DateTime.makeUnsafe("2026-09-04T12:00:00Z");
-  const threadId = ThreadId.make("thread-native-account-command");
+  const threadId = ThreadId.make(input.chatId ?? "thread-native-account-command");
   const runId = RunId.make("run-native-account-command");
   const rootNodeId = NodeId.make("root-native-account-command");
   const attemptId = RunAttemptId.make("attempt-native-account-command");
@@ -2714,6 +2716,63 @@ const secondRole = {
   note: "Nur intern-77",
 };
 
+effectIt.effect("keeps application context pending when opening the provider is interrupted", () =>
+  Effect.gen(function* () {
+    const app = applicationForBackground;
+    yield* saveApplication(app);
+    const target = { applicationId: app.id, chatId: "interrupted-application-chat" };
+    const aborted = makeLocalCommandHarness({ ...target, text: "Cancel" });
+    aborted.open.mockReturnValue(Effect.interrupt);
+    const exit = yield* Effect.exit(aborted.start);
+    expect(exit._tag).toBe("Failure");
+    if (exit._tag === "Failure") {
+      expect(Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+    }
+    expect(aborted.startTurn).not.toHaveBeenCalled();
+    const context = yield* manageContext({
+      action: "chatContext",
+      applicationId: app.id,
+      threadId: target.chatId,
+      mode: "read",
+    });
+    expect(context.receipt).toBeNull();
+
+    const retry = makeLocalCommandHarness({ ...target, text: "Try again" });
+    yield* retry.start;
+    expect(retry.startTurn.mock.calls[0]?.[0].message.text).toContain(app.posting);
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+effectIt.effect("never injects application data into opted-out, scheduled or system prompts", () =>
+  Effect.gen(function* () {
+    const app = applicationForBackground;
+    yield* saveApplication(app);
+    const target = {
+      action: "chatContext",
+      applicationId: app.id,
+      threadId: "private-chat",
+    } as const;
+    yield* manageContext({ ...target, mode: "off" });
+    for (const options of [
+      { chatId: target.threadId },
+      { chatId: "automatic", scheduledTaskId: ScheduledTaskId.make("task") },
+      { chatId: "system", createdBy: "system" as const },
+    ]) {
+      const harness = makeLocalCommandHarness({
+        text: "Just the message",
+        applicationId: app.id,
+        ...options,
+      });
+      yield* harness.start;
+      const text = harness.startTurn.mock.calls[0]?.[0].message.text;
+      expect(text).toContain("Just the message");
+      expect(text).not.toContain(app.posting);
+      expect(text).not.toContain("savedCV");
+    }
+    expect((yield* manageContext({ ...target, mode: "read" })).receipt).toBeNull();
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
 effectIt.effect(
   "applicant background reaches only the correct provider, including PDF exclusions",
   () =>
@@ -2770,6 +2829,21 @@ effectIt.effect(
         expect(prompt?.includes("Masked-33")).toBe(app === first);
         expect(harness.projection().messages[0]?.text).toBe("Help me");
       }
+      const settings = {
+        action: "chatContext",
+        applicationId: first.id,
+        threadId: "thread-native-account-command",
+      } as const;
+      const receipt = yield* manageContext({ ...settings, mode: "read" });
+      expect(receipt.receipt?.sources.cv).toBe(1);
+      expect(receipt.receipt?.sources.cover).toBe(0);
+      const continued = makeLocalCommandHarness({ text: "Continue", applicationId: first.id });
+      yield* continued.start;
+      expect(continued.startTurn.mock.calls[0]?.[0].message.text).toBe("Continue");
+      yield* manageContext({ ...settings, mode: "off" });
+      const off = makeLocalCommandHarness({ text: "Without context", applicationId: first.id });
+      yield* off.start;
+      expect(off.startTurn.mock.calls[0]?.[0].message.text).toBe("Without context");
       const general = makeLocalCommandHarness({ text: "Other chat", generalChat: true });
       yield* general.start;
       expect(general.startTurn.mock.calls[0]?.[0].message.text).toBe("Other chat");
@@ -2786,7 +2860,26 @@ effectIt.effect(
           },
         ],
       });
-      const updated = makeLocalCommandHarness({ text: "Again", applicationId: first.id });
+      yield* store.save(first.id, "cover", {
+        revision: 0,
+        templateId: first.id,
+        fields: [
+          { key: "text:Letter", label: "Letter", entries: ["Cover-92"] },
+          { key: "recipientAddress", label: "Address", entries: ["Private-11"] },
+        ],
+      });
+      yield* manageContext({ ...settings, mode: "next" });
+      const refresh = makeLocalCommandHarness({ text: "Refresh", applicationId: first.id });
+      yield* refresh.start;
+      expect(refresh.startTurn.mock.calls[0]?.[0].message.text).toContain("New-44");
+      expect(refresh.startTurn.mock.calls[0]?.[0].message.text).toContain("Cover-92");
+      expect(refresh.startTurn.mock.calls[0]?.[0].message.text).not.toContain("Private-11");
+      expect((yield* manageContext({ ...settings, mode: "read" })).receipt?.sources.cover).toBe(1);
+      const updated = makeLocalCommandHarness({
+        text: "Again",
+        applicationId: first.id,
+        chatId: "another-application-chat",
+      });
       yield* updated.start;
       const prompt = updated.startTurn.mock.calls[0]?.[0].message.text;
       expect(prompt).toContain("New-44");

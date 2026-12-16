@@ -7,7 +7,7 @@ import type { DraftId } from "../../composerDraftStore";
 import type { EnvMode } from "../../paperkite/WorkspacePresentation";
 
 import { T, useGT } from "gt-react";
-import { useState, type ComponentProps } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
@@ -34,6 +34,7 @@ interface ThreadDetailsPanelProps extends Pick<
   ComponentProps<typeof ThreadDetailsCard>,
   "anchor" | "handle"
 > {
+  applicationChats?: ReactNode;
   forceNewWorktree?: boolean;
   threadId: ThreadId;
   projectId: ProjectId;
@@ -80,6 +81,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         .map((item) => item.id)
         .join(",")}
       onContextMenu={(event) => {
+        if (props.applicationChats) return;
         // Popups the card opens bubble here through React; they, fields, links, and selected text
         // keep their own menus.
         const target = event.target;
@@ -105,11 +107,16 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         // Section flags follow the rows that will render, so no empty section steals the divider rule.
         const show = {
           environment: false,
-          openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
+          openIn:
+            !props.applicationChats &&
+            density !== "essential" &&
+            visible.openIn &&
+            props.showOpenInPicker,
         };
         return (
           <>
             <div className="group/details-items">
+              {props.applicationChats}
               {show.environment || show.openIn ? (
                 <ThreadDetailsSection
                   headingId="thread-details-workspace-heading"
@@ -139,7 +146,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 <ThreadAutomationsPanel threadId={props.threadId} />
               ) : null}
 
-              {density === "full" && !props.draftId && (visible.lineage || visible.sideChats) ? (
+              {!props.applicationChats &&
+              density === "full" &&
+              !props.draftId &&
+              (visible.lineage || visible.sideChats) ? (
                 <ThreadRelationshipsPanel
                   threadId={props.threadId}
                   showLineage={visible.lineage}

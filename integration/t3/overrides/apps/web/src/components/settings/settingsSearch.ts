@@ -1,4 +1,3 @@
-import type { ConnectionState } from "@t3tools/client-runtime/single-server/connection";
 import type { SourceControlDefinition } from "@t3tools/client-runtime/source-control-clients";
 import {
   STATIC_KEYBINDING_COMMANDS,
@@ -21,6 +20,8 @@ export type SettingsPath =
   | "/settings/projects"
   | "/settings/general"
   | "/settings/profile"
+  | "/settings/document-templates"
+  | "/settings/attachments"
   | "/settings/diagnostics"
   | "/settings/voice"
   | "/settings/appearance"
@@ -69,7 +70,6 @@ export interface SettingsSearchItem {
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
-  readonly requiresThreadAutoSettlement?: boolean;
 }
 export interface SettingsSearchAvailability {
   readonly localEnvironmentDisabled?: boolean;
@@ -78,7 +78,6 @@ export interface SettingsSearchAvailability {
   readonly hasProviderSettingsEnvironment: boolean;
   readonly canManageLocalBackend: boolean;
   readonly isWslSettingsRowVisible: boolean;
-  readonly hasThreadAutoSettlement: boolean;
   readonly managedTunnelActive?: boolean;
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
@@ -92,11 +91,13 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
   "/settings/profile": msg("My profile"),
+  "/settings/document-templates": msg("Document templates"),
+  "/settings/attachments": msg("Application attachments"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
   "/settings/keybindings": msg("Keybindings"),
   "/settings/providers": msg("Providers"),
-  "/settings/threads": msg("Threads"),
+  "/settings/threads": msg("Assistant"),
   "/settings/browser": msg("Browser"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/source-control": msg("Unavailable"),
@@ -119,6 +120,10 @@ type SettingsNavGroup = {
   readonly headingHidden?: true;
   readonly paths: ReadonlyArray<SettingsPath>;
 };
+export const APPLICATION_SETTINGS_GROUP: SettingsNavGroup = {
+  heading: msg("Application"),
+  paths: ["/settings/profile", "/settings/document-templates", "/settings/attachments"],
+};
 /** Sidebar order. A group with a hidden heading is set apart on screen by space alone. */
 const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
@@ -126,13 +131,12 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     headingHidden: true,
     paths: [
       "/settings/general",
-      "/settings/profile",
       "/settings/appearance",
-      "/settings/chat",
       "/settings/keybindings",
       "/settings/voice",
     ],
   },
+  APPLICATION_SETTINGS_GROUP,
   {
     heading: msg("Agents"),
     paths: [
@@ -143,12 +147,12 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     ],
   },
   {
-    heading: msg("Code"),
+    heading: msg("Workspace"),
     paths: ["/settings/projects"],
   },
   {
     heading: msg("Connections"),
-    paths: ["/settings/connections", "/settings/secrets"],
+    paths: ["/settings/secrets"],
   },
   {
     heading: msg("More"),
@@ -156,15 +160,20 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
   },
 ];
-const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.map((group) => ({
-  ...group,
-  paths: group.paths.filter((path) => path !== "/settings/secrets"),
-}));
+const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.filter(
+  (group) => !group.paths.includes("/settings/secrets"),
+);
 /** Sidebar groups; Secrets shows only when some environment's server enables secret providers. */
 export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
   return hasSecretProvidersEnvironment
     ? ALL_SETTINGS_NAV_GROUPS
     : SETTINGS_NAV_GROUPS_WITHOUT_SECRETS;
+}
+export function settingsSearchSection(item: SettingsSearchItem) {
+  const section = SETTINGS_SECTION_LABELS[item.to];
+  return section === item.title && APPLICATION_SETTINGS_GROUP.paths.includes(item.to)
+    ? APPLICATION_SETTINGS_GROUP.heading
+    : section;
 }
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
   return `keybinding-${command}` as const;
@@ -205,6 +214,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Personal details"),
     to: "/settings/profile",
     searchTerms: [
+      APPLICATION_SETTINGS_GROUP.heading,
       msg("Cover letter"),
       msg("Full name"),
       msg("First name"),
@@ -222,16 +232,54 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "template-analysis-model",
+    title: msg("AI suggestions for template fields"),
+    to: "/settings/document-templates",
+    searchTerms: [msg("Document analysis model"), msg("Import templates")],
+  },
+  {
+    id: "template-cv",
+    title: msg("Import CV"),
+    to: "/settings/document-templates",
+    searchTerms: [msg("Default template"), "DOCX", "ODT", "LaTeX", "ZIP", "TEX"],
+  },
+  {
+    id: "template-cover",
+    title: msg("Import cover letter"),
+    to: "/settings/document-templates",
+    searchTerms: [msg("Default template"), "DOCX", "ODT", "LaTeX", "ZIP", "TEX"],
+  },
+  {
+    id: "automatic-cover-letters",
+    targetId: "template-cover",
+    title: msg("Draft cover letters for new applications"),
+    to: "/settings/document-templates",
+    searchTerms: [msg("Draft automatically for new applications")],
+  },
+  {
+    id: "cover-letter-instructions",
+    title: msg("Cover letter instructions"),
+    to: "/settings/document-templates",
+    searchTerms: [
+      APPLICATION_SETTINGS_GROUP.heading,
+      msg("Prompt preview"),
+      msg("Show prompt"),
+      msg("Your instructions"),
+    ],
+  },
+  {
     id: "document-templates",
     title: msg("Document templates"),
-    to: "/settings/profile",
-    searchTerms: [msg("Import CV"), msg("Import cover letter")],
+    to: "/settings/document-templates",
+    searchTerms: [APPLICATION_SETTINGS_GROUP.heading],
   },
   {
     id: "attachment-library",
     title: msg("Application attachments"),
-    to: "/settings/profile",
+    to: "/settings/attachments",
     searchTerms: [
+      APPLICATION_SETTINGS_GROUP.heading,
+      msg("Attachment"),
       msg("Attachment library"),
       msg("Employment references"),
       msg("Degrees"),
@@ -283,7 +331,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "project-overview",
     title: msg("Project overview"),
     to: "/settings/projects",
-    searchTerms: [msg("name icon emoji image checkout remove delete")],
+    searchTerms: [msg("Workspace"), msg("name icon emoji image model folder remove delete")],
   },
   {
     id: "default-model",
@@ -453,26 +501,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("sort projects sidebar manual created recent")],
   },
   {
-    id: "snooze-options",
-    title: msg("Snooze options"),
-    to: "/settings/threads",
-    searchTerms: [msg("snooze presets times later tonight tomorrow next week remind")],
-    environmentOnly: true,
-    scope: "environment-defaults",
-  },
-  {
-    id: "snooze-limited-threads",
-    title: msg("Snooze until limits reset"),
-    to: "/settings/threads",
-    searchTerms: [msg("usage quota rate limit reset wake recover continue")],
-  },
-  {
-    id: "auto-resume-limited-threads",
-    title: msg("Resume after usage limits"),
-    to: "/settings/threads",
-    searchTerms: [msg("usage quota rate limit reset recover continue")],
-  },
-  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",
@@ -495,7 +523,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "tool-call-visibility",
     title: msg("Tool calls in chat"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [
       msg(
         "hide tool calls commands edits searches work log activity quiet chat zen final answers only",
@@ -505,7 +533,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "screen-reader-announcements",
     title: msg("Screen reader announcements"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [
       msg(
         "accessibility a11y screen reader nvda jaws voiceover orca narrator speech announce read aloud messages activity steps",
@@ -515,7 +543,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "screen-reader-window-title",
     title: msg("Screen reader window title"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [
       msg(
         "accessibility a11y screen reader nvda jaws voiceover orca narrator window title tab title alt tab taskbar thread status order working approval",
@@ -669,28 +697,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("test voice speech model transcription recognition")],
   },
   {
-    id: "auto-settle-inactive-threads",
-    title: msg("Auto-settle inactive threads"),
-    to: "/settings/threads",
-    searchTerms: [msg("sidebar inactivity days no activity automatically")],
-    requiresThreadAutoSettlement: true,
-    scope: "project-defaults",
-  },
-  {
     id: "compact-idle-threads",
     title: msg("Compact idle threads"),
     to: "/settings/providers",
     scope: "environment-defaults",
     searchTerms: [msg("claude context compaction idle cache tokens usage summary resume")],
-  },
-  {
-    id: "days-before-auto-settle",
-    title: msg("Days of inactivity before auto-settle"),
-    to: "/settings/threads",
-    targetId: "auto-settle-inactive-threads",
-    searchTerms: [msg("thread timeout activity sidebar")],
-    requiresThreadAutoSettlement: true,
-    scope: "project-defaults",
   },
   {
     id: "thread-notifications",
@@ -730,31 +741,31 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "skills-in-slash-menu",
     title: msg("Show skills in slash menu"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [msg("command menu dollar $ slash /")],
   },
   {
     id: "composer-rich-text",
     title: msg("Rich text composer"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [msg("composer rich text tiptap bold italic markdown styled wysiwyg")],
   },
   {
     id: "send-shortcut",
     title: msg("Send shortcut"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [msg("enter return command ctrl multiline prompt new line composer")],
   },
   {
     id: "follow-up-behavior",
     title: msg("Follow-up behavior"),
-    to: "/settings/chat",
+    to: "/settings/threads",
     searchTerms: [msg("queue steer running turn send default behavior composer")],
   },
   {
     id: "side-thread-open-target",
-    title: msg("Open subagents and side chats in"),
-    to: "/settings/chat",
+    title: msg("Open side chats in"),
+    to: "/settings/threads",
     searchTerms: [
       msg(
         "subagent side chat linked thread click right panel side panel main view command ctrl middle click",
@@ -801,15 +812,16 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "new-threads",
-    title: msg("New threads"),
+    title: msg("New conversations"),
     to: "/settings/threads",
+    targetId: "project-defaults",
     scope: "project-defaults",
-    searchTerms: [msg("default workspace mode draft local worktree")],
+    searchTerms: [msg("Chat"), msg("Threads"), msg("Assistant")],
   },
   {
     id: "add-project-starts-in",
     title: msg("Add project starts in"),
-    to: "/settings/threads",
+    to: "/settings/projects",
     scope: "environment-defaults",
     searchTerms: [msg("base directory folder browser path home")],
   },
@@ -850,7 +862,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Thread title instructions"),
     to: "/settings/threads",
     scope: "project-defaults",
-    searchTerms: [msg("generated thread titles prompt custom style naming rename regenerate")],
+    searchTerms: [
+      msg("Text generation"),
+      msg("generated thread titles prompt custom style naming rename regenerate"),
+    ],
   },
   {
     id: "app-version",
@@ -949,6 +964,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "scheduled-tasks",
+    searchTerms: [msg("Job search")],
     title: msg("Scheduled tasks"),
     to: "/settings/scheduled-tasks",
   },
@@ -1143,9 +1159,13 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "connections-environment",
-    title: msg("This machine"),
-    to: "/settings/connections",
-    searchTerms: [msg("server backend local device")],
+    title: msg("External apps"),
+    to: "/settings/maintenance",
+    searchTerms: [
+      msg("Use Paperkite in another app (MCP)"),
+      msg("This device"),
+      msg("Connections"),
+    ],
   },
   {
     id: "linked-environments",
@@ -1195,6 +1215,7 @@ export const SETTINGS_SEARCH_ITEMS = [
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
 // Excluded native panels still typecheck their row labels, but these labels offer no route or search result.
 const NON_NAVIGABLE_SETTINGS = [
+  { id: "snooze-options", title: msg("Snooze options") },
   { id: "auto-settle-merged-threads", title: msg("Auto-settle merged threads") },
   { id: "storage-worktree-keep-when", title: msg("Keep worktrees with local changes") },
   { id: "storage-worktrees", title: msg("Worktree cleanup") },
@@ -1227,6 +1248,8 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/projects": "project",
   "/settings/general": null,
   "/settings/profile": null,
+  "/settings/document-templates": null,
+  "/settings/attachments": null,
   "/settings/voice": null,
   "/settings/appearance": null,
   "/settings/chat": null,
@@ -1245,6 +1268,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/archived": "project-defaults",
 };
 const RENAMED_SETTINGS_PATHS: Readonly<Record<string, SettingsPath>> = {
+  "/settings/chat": "/settings/threads",
   "/settings/integrations": "/settings/browser",
   "/settings/diffs": "/settings/appearance",
   "/settings/storage": "/settings/maintenance",
@@ -1252,6 +1276,8 @@ const RENAMED_SETTINGS_PATHS: Readonly<Record<string, SettingsPath>> = {
 };
 const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/general",
+  "/settings/profile",
+  "/settings/threads",
   "/settings/appearance",
   "/settings/source-control",
   "/settings/connections",
@@ -1259,6 +1285,7 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
 ]);
 // Section anchors that moved but are not search results themselves.
 const MOVED_SECTION_ANCHORS: Readonly<Record<string, SettingsPath>> = {
+  "new-projects": "/settings/projects",
   "text-generation": "/settings/threads",
   about: "/settings/about",
 };
@@ -1282,22 +1309,8 @@ export function getSettingsSearchTargetScope(targetId: string) {
     ? {
         title: item.title,
         scope: item.scope ?? SETTINGS_CATEGORY_SCOPES[item.to],
-        ...(item.requiresThreadAutoSettlement ? { requiresThreadAutoSettlement: true } : {}),
       }
     : null;
-}
-interface AutoSettlementSearchEnvironment {
-  readonly connection: {
-    readonly phase: ConnectionState["phase"];
-  };
-  readonly serverConfig: object | null;
-}
-export function getThreadAutoSettlementSearchAvailability(
-  server: AutoSettlementSearchEnvironment,
-  scope?: Pick<ResolvedSettingsScope, "kind">,
-) {
-  const available = server.connection.phase === "connected" && server.serverConfig !== null;
-  return { available, isTargetAvailable: available && scope?.kind !== "unavailable" };
 }
 export function isSettingsSearchScopeAvailable(
   requiredScope: SettingsSearchScope | null,
@@ -1339,7 +1352,7 @@ export function filterAvailableSettingsSearchItems(
   const items: ReadonlyArray<SettingsSearchItem> = SETTINGS_SEARCH_ITEMS;
   return items.filter(
     (item) =>
-      (item.to !== "/settings/connections" || item.id === "connections-environment") &&
+      item.to !== "/settings/connections" &&
       item.to !== "/settings/access" &&
       item.id !== "guest-links" &&
       ![
@@ -1366,7 +1379,6 @@ export function filterAvailableSettingsSearchItems(
       (!item.localEnvironmentOnly || !availability.localEnvironmentDisabled) &&
       (!item.primaryEnvironmentOnly || availability.hasPrimaryEnvironment === true) &&
       (!item.wslAvailableOnly || availability.isWslSettingsRowVisible) &&
-      (!item.requiresThreadAutoSettlement || availability.hasThreadAutoSettlement) &&
       (!item.managedTunnelOnly || availability.managedTunnelActive === true) &&
       (!item.peerLinksOnly || availability.hasPeerLinkHost === true) &&
       (!item.fastWorktreeCheckoutOnly ||

@@ -1,11 +1,17 @@
 import "~/index.css";
 import type { ImportSession } from "@paperkite/contracts/documents";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
+import { makeServerConfig } from "../../../test/fakeServer";
+import { SettingsScopeProvider } from "../../components/settings/SettingsScopeContext";
+import { useServerScope } from "../../state/session";
+import { readServer, useServer, useServerProviders } from "../../state/environments";
 import { render } from "../../../test/render";
 import { requestDocument } from "./documentApi";
-import { TemplateImport } from "./TemplateImport";
+import { TemplateImport, TemplateSettingsPanel } from "./TemplateImport";
 
+vi.mock(import("../../state/session"), { spy: true });
+vi.mock(import("../../state/environments"), { spy: true });
 vi.mock(import("./documentApi"), () => ({ requestDocument: vi.fn() }));
 
 function drop(target: Element, ...names: string[]) {
@@ -48,12 +54,16 @@ it("rejects blocked and ambiguous drops, then imports and corrects only the targ
       <fieldset disabled>
         <TemplateImport kind="cv" />
       </fieldset>
-      <TemplateImport kind="cover" />
+      <TemplateSettingsPanel />
     </>,
+    { router: "/settings/document-templates" },
   );
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   drop(page.getByText("or drop a file here").first().element(), "Blocked.tex");
-  const cover = button("Import cover letter").element();
+  const cover = page
+    .getByRole("group", { name: "Cover letter" })
+    .getByText("Drop a file here")
+    .element();
   drop(cover, "One.tex", "Two.tex");
   await expect.element(page.getByRole("alert")).toHaveTextContent("Import one file at a time.");
   drop(cover, "Document.pdf");
@@ -62,7 +72,11 @@ it("rejects blocked and ambiguous drops, then imports and corrects only the targ
   await expect.element(page.getByText("logo.png")).toBeVisible();
   drop(button("Upload corrected file").element(), "Fixed.zip");
   await expect.element(page.getByText("signature.png")).toBeVisible();
-  expect(network.mock.calls.map(([r]) => r).filter((r) => r.action !== "imports")).toEqual([
+  expect(
+    network.mock.calls
+      .map(([r]) => r)
+      .filter((r) => r.action !== "imports" && r.action !== "analysisSettings"),
+  ).toEqual([
     {
       action: "beginImport",
       id: expect.any(String),
@@ -77,6 +91,141 @@ it("rejects blocked and ambiguous drops, then imports and corrects only the targ
       original: { format: "zip", data: btoa("Fixed.zip") },
     },
   ]);
+});
+
+it("allows retrying the same CV from the file picker after a failed import", async () => {
+  using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
+    if (request.action === "imports") return { type: "imports", templates: [], items: [] };
+    return { type: "error", reason: "invalid" };
+  });
+  await using _screen = await render(<TemplateSettingsPanel />, {
+    router: "/settings/document-templates",
+  });
+  const row = page.getByRole("group", { name: "CV", exact: true });
+  const input = row.element().querySelector<HTMLInputElement>('input[type="file"]')!;
+  const file = new File(["Example"], "Example.odt");
+  expect(input.multiple).toBe(false);
+  for (const attempt of [1, 2]) {
+    await userEvent.upload(input, file);
+    await vi.waitFor(() => {
+      const imports = network.mock.calls.map(([r]) => r).filter((r) => r.action === "beginImport");
+      expect(imports).toHaveLength(attempt);
+      expect(imports.at(-1)).toMatchObject({ kind: "cv", original: { format: "odt" } });
+    });
+    await expect.element(row.getByRole("button", { name: "Choose file" })).toBeEnabled();
+    expect(input.value).toBe("");
+  }
+});
+
+it("keeps the existing assignments and a private, optional chat question after failed field detection", async () => {
+  await page.viewport(375, 812);
+  const existing = {
+    index: 0,
+    match: "Private name",
+    source: "firstName",
+    label: "Personal field",
+  } as const;
+  const session: ImportSession = {
+    type: "session",
+    id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    revision: 1,
+    baseId: null,
+    format: "odt",
+    main: null,
+    files: [],
+    roots: [],
+    unavailableFonts: [],
+    missing: [],
+    segments: [existing.match, "Private job"],
+    proof: null,
+    profile: {
+      revision: 0,
+      fields: [{ key: "firstName", label: "First name", entries: ["Private profile"] }],
+    },
+    draft: { name: "Private file", mappings: [existing], reviewing: false, profile: null },
+  };
+  let attempts = 0;
+  using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
+    switch (request.action) {
+      case "imports":
+        return { type: "imports", templates: [], items: [] };
+      case "beginImport":
+        return session;
+      case "previewImport":
+        return { type: "pdf", data: proof(["72 50 2 2 re f"]) };
+      case "analyze":
+        attempts++;
+        return attempts === 1
+          ? { type: "error", reason: "agent" }
+          : { type: "analysis", mappings: [] };
+      case "editImport":
+        return { type: "saved" };
+      default:
+        return { type: "error", reason: "invalid" };
+    }
+  });
+  await using _screen = await render(<TemplateImport kind="cv" />);
+  using copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  drop(page.getByText("or drop a file here").element(), "Private file.odt");
+  const detect = button("Detect fields with Codex");
+  await expect.element(detect).toBeVisible();
+  const prepare = button("Prepare a question for chat");
+  await expect.element(prepare).not.toBeInTheDocument();
+  await detect.click();
+  await expect.element(prepare).toBeVisible();
+  await expect.element(page.getByText("Field detection failed.")).toBeVisible();
+  await expect.element(button("Upload corrected file")).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("textbox", { name: "Field label" }))
+    .toHaveValue(existing.label);
+  await expect.element(page.getByText("Private job")).not.toBeInTheDocument();
+  expect(attempts).toBe(1);
+  const before = network.mock.calls.length;
+  await prepare.click();
+  const question = page.getByRole("textbox", { name: "Question for chat" });
+  await expect.element(question).toHaveFocus();
+  const original = (question.element() as HTMLTextAreaElement).value;
+  expect(original).toContain("ODT");
+  expect(original).toContain("field detection");
+  expect(original).not.toContain("Private");
+  expect(original).not.toContain(existing.label);
+  expect(original).not.toContain(session.id);
+  await question.fill("Unsaved question");
+  await button("Discard").click();
+  await expect.element(question).not.toBeInTheDocument();
+  expect(copy).not.toHaveBeenCalled();
+  await prepare.click();
+  await expect.element(question).toHaveValue(original);
+  await question.fill("   ");
+  await expect.element(button("Copy question")).toBeDisabled();
+  await question.fill("Help me match a job title.");
+  await button("Copy question").click();
+  await vi.waitFor(() => expect(copy).toHaveBeenCalledWith("Help me match a job title."));
+  expect(copy).toHaveBeenCalledTimes(1);
+  await expect.element(button("Copied")).toBeVisible();
+  await button("Discard").click();
+  await button("Assign manually").click();
+  await expect.element(prepare).not.toBeInTheDocument();
+  await expect.element(page.getByText("Private job")).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Editable fields (1)" })).toHaveFocus();
+  expect(network.mock.calls).toHaveLength(before);
+  await detect.click();
+  await expect.element(prepare).toBeVisible();
+  await expect
+    .element(page.getByRole("textbox", { name: "Text to replace" }))
+    .toHaveValue(existing.match);
+  await expect.element(page.getByText("No template fields detected.")).toBeVisible();
+  expect(network.mock.calls.slice(before).map(([r]) => r.action)).toEqual(["analyze"]);
+  await button("Assign manually").click();
+  await button("Add field").last().click();
+  await vi.waitFor(() =>
+    expect(network.mock.calls.at(-1)?.[0]).toMatchObject({
+      action: "editImport",
+      draft: { mappings: [existing, { index: 1, match: "Private job" }] },
+    }),
+  );
+  expect(attempts).toBe(2);
 });
 
 it("resumes a project, saves field edits and retries the check without any model request", async () => {
@@ -105,7 +254,14 @@ it("resumes a project, saves field edits and retries the check without any model
         return {
           type: "imports",
           templates: [],
-          items: [{ id: session.id, revision: session.revision, name: session.draft.name }],
+          items: [
+            {
+              id: session.id,
+              revision: session.revision,
+              name: session.draft.name,
+              format: session.format,
+            },
+          ],
         };
       case "resumeImport":
         return session;
@@ -149,7 +305,7 @@ it("resumes a project, saves field edits and retries the check without any model
   expect(actions.filter((a) => a === "checkImport")).toHaveLength(2);
   expect(actions).not.toContain("approveImport");
   expect(actions).not.toContain("analyze");
-  expect(actions).not.toContain("tailor");
+  expect(actions).not.toContain("shareDraft");
 });
 
 // Serve the PDF worker as a raw blob to avoid Vite's inline worker source map.
@@ -214,7 +370,7 @@ it("compares all pages of a resumed revision, locates a half-point change and re
         return {
           type: "imports",
           templates: [template],
-          items: [{ id, revision: 3, name: "Atlas" }],
+          items: [{ id, revision: 3, name: "Atlas", format: "tex" }],
         };
       case "resumeImport":
         return session;
@@ -255,4 +411,245 @@ it("compares all pages of a resumed revision, locates a half-point change and re
     revision: 3,
     comparedWith: baseId,
   });
+});
+it("requires a user action for each package download and for build.sh, then retries the preview", async () => {
+  const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  let session: ImportSession = {
+    type: "session",
+    id,
+    revision: 1,
+    baseId: null,
+    format: "zip",
+    main: "main.tex",
+    roots: ["main.tex"],
+    files: ["main.tex", "build.sh"],
+    missing: [],
+    unavailableFonts: [],
+    proof: null,
+    segments: ["Alex"],
+    script: 'pdflatex "$1"',
+    build: { engine: "pdflatex", release: "2025", packages: [] },
+    profile: { revision: 0, fields: [] },
+    draft: { name: "Example", mappings: [], reviewing: false, profile: null },
+  };
+  using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
+    if (request.action === "imports") return { type: "imports", templates: [], items: [] };
+    if (request.action === "beginImport") return session;
+    if (request.action === "previewImport")
+      return {
+        type: "question",
+        roots: [],
+        missing: session.revision === 1 ? ["tcrm1000"] : ["private.cls"],
+      };
+    if (request.action === "installTex" || request.action === "enableScript") {
+      session = {
+        ...session,
+        revision: session.revision + 1,
+        build: {
+          release: "2025",
+          engine: request.action === "enableScript" ? "script" : "pdflatex",
+          packages: ["cm-super"],
+        },
+      };
+      return session;
+    }
+    return { type: "error", reason: "invalid" };
+  });
+  await using _screen = await render(<TemplateSettingsPanel />, {
+    router: "/settings/document-templates",
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  drop(page.getByRole("heading", { name: "CV", exact: true }).element(), "Example.zip");
+  await expect.element(page.getByText("cm-super (64.6 MB)")).toBeVisible();
+  expect(network.mock.calls.find(([r]) => r.action === "beginImport")?.[0]).toMatchObject({
+    kind: "cv",
+    name: "Example",
+  });
+  expect(
+    network.mock.calls.some(([r]) => r.action === "installTex" || r.action === "enableScript"),
+  ).toBe(false);
+  await button("Download and retry").click();
+  await expect.element(page.getByText("private.cls")).toBeVisible();
+  await expect.element(button("Download and retry")).not.toBeInTheDocument();
+  await page.getByText("PDF settings", { exact: false }).click();
+  await expect.element(page.getByText('pdflatex "$1"')).toBeVisible();
+  await button("Allow build.sh for this version and retry").click();
+  await expect
+    .poll(() =>
+      network.mock.calls
+        .map(([r]) => r)
+        .filter((r) => ["previewImport", "installTex", "enableScript"].includes(r.action)),
+    )
+    .toEqual([
+      { action: "previewImport", id, revision: 1 },
+      { action: "installTex", id, revision: 1, packages: ["cm-super"], confirmed: true },
+      { action: "previewImport", id, revision: 2 },
+      { action: "enableScript", id, revision: 2, confirmed: true },
+      { action: "previewImport", id, revision: 3 },
+    ]);
+});
+
+it("keeps CV and letter searches independent and previews and saves cover instructions", async () => {
+  await page.viewport(950, 820);
+  const serverConfig = makeServerConfig();
+  const server = readServer();
+  using _scope = vi.mocked(useServerScope).mockReturnValue(true);
+  using _server = vi.mocked(useServer).mockReturnValue({
+    ...server,
+    serverConfig,
+    connection: { ...server.connection, phase: "connected" },
+  });
+  using _providers = vi.mocked(useServerProviders).mockReturnValue(serverConfig.providers);
+  const defaults: { cv: string | null; cover: string | null } = { cv: null, cover: "classic" };
+  const template = { format: "docx", version: 1, baseId: null } as const;
+  let enabled = true;
+  let automatic = false;
+  let instructions = "";
+  using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
+    if (request.action === "analysisSettings")
+      return {
+        type: "settings",
+        settings: {
+          revision: 1,
+          enabled: request.purpose ? automatic : enabled,
+          selection: null,
+          ...(request.purpose && { instructions }),
+        },
+      };
+    if (request.action === "saveAnalysisSettings") {
+      if (request.purpose) {
+        automatic = request.settings.enabled;
+        instructions = request.settings.instructions ?? "";
+      } else enabled = request.settings.enabled;
+      return {
+        type: "settings",
+        settings: { ...request.settings, revision: request.settings.revision + 1 },
+      };
+    }
+    if (request.action === "imports") {
+      const { kind } = request;
+      return {
+        type: "imports",
+        templates:
+          kind === "cv"
+            ? [
+                { ...template, id: "compact", name: "Compact", kind },
+                { ...template, id: "project", name: "Projects", kind, format: "zip" },
+              ]
+            : [{ ...template, id: "classic", name: "Classic", kind }],
+        items: [],
+        selectedId: defaults[kind],
+      };
+    }
+    if (request.action === "selectTemplate" && request.previous === defaults[request.kind]) {
+      defaults[request.kind] = request.id;
+      return { type: "saved" };
+    }
+    return { type: "error", reason: "invalid" };
+  });
+  await using _screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      <TemplateSettingsPanel />
+    </SettingsScopeProvider>,
+    { router: "/settings/document-templates" },
+  );
+  const cv = page.getByRole("group", { name: "CV", exact: true });
+  const letter = page.getByRole("group", { name: "Cover letter", exact: true });
+  const toggle = page.getByRole("switch", { name: "AI suggestions for template fields" });
+  await expect.element(toggle).toBeChecked();
+  await page.getByText("Codex (default)").click();
+  await page.getByRole("option", { name: /GPT-5[.]5/ }).click();
+  await expect
+    .poll(() => network.mock.calls.map(([r]) => r).find((r) => r.action === "saveAnalysisSettings"))
+    .toMatchObject({
+      settings: { enabled: true, selection: { instanceId: "codex", model: "gpt-5.5" } },
+    });
+  await toggle.click();
+  await expect.element(toggle).not.toBeChecked();
+  expect(enabled).toBe(false);
+  expect(
+    network.mock.calls
+      .map(([r]) => r)
+      .filter((r) => r.action === "saveAnalysisSettings")
+      .at(-1),
+  ).toMatchObject({
+    settings: { revision: 2, enabled: false, selection: { instanceId: "codex", model: "gpt-5.5" } },
+  });
+  await toggle.click();
+  await expect.element(toggle).toBeChecked();
+  await expect.element(page.getByRole("button", { name: /GPT-5[.]5/ })).toBeVisible();
+  const auto = page.getByRole("switch", { name: "Draft automatically for new applications" });
+  const advanced = page.getByRole("button", { name: "Advanced", exact: true });
+  await expect.element(auto).not.toBeChecked();
+  await expect.element(advanced).not.toBeInTheDocument();
+  await auto.click();
+  await expect.element(auto).toBeChecked();
+  expect(automatic).toBe(true);
+  await expect.element(advanced).toHaveAttribute("aria-expanded", "false");
+  await advanced.click();
+  const field = page.getByRole("textbox", { name: "Cover letter instructions" });
+  const preview = page.getByRole("region", { name: "Prompt preview" });
+  await expect.element(preview).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Show prompt", exact: true }).click();
+  await expect.element(preview).toBeVisible();
+  expect(preview.element().textContent).toContain("{{posting}}");
+  expect(preview.element().textContent).toContain("{{qualifications}}");
+  expect(preview.element().querySelector("textarea, input, [contenteditable]")).toBeNull();
+  const preference = "Keep the letter short. Mention React where relevant.";
+  await field.fill(preference);
+  await vi.waitFor(() => expect(preview.element().textContent).toContain(preference));
+  expect(instructions).toBe("");
+  await advanced.click();
+  await expect.element(field).not.toBeInTheDocument();
+  await advanced.click();
+  await expect.element(field).toHaveValue(preference);
+  await auto.click();
+  const guard = page.getByRole("alertdialog", { name: "Unsaved changes" });
+  await guard.getByRole("button", { name: "Keep editing" }).click();
+  await expect.element(auto).toBeChecked();
+  await expect.element(field).toHaveValue(preference);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Reset cover letter instructions" }))
+    .toBeVisible();
+  expect(instructions).toBe(preference);
+  await auto.click();
+  await expect.element(advanced).not.toBeInTheDocument();
+  await auto.click();
+  await advanced.click();
+  await expect.element(field).toHaveValue(preference);
+  await page.viewport(375, 820);
+  await expect.element(cv.getByRole("searchbox")).toHaveAttribute("placeholder", "Search");
+  await expect.element(preview).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Show prompt", exact: true }).click();
+  await expect.element(preview).toBeVisible();
+  expect(preview.element().scrollWidth).toBeLessThanOrEqual(preview.element().clientWidth);
+  expect(preview.element().scrollHeight).toBeLessThanOrEqual(preview.element().clientHeight);
+  expect(_screen.container.scrollWidth).toBeLessThanOrEqual(375);
+  await page.getByRole("button", { name: "Reset cover letter instructions" }).click();
+  await expect.element(field).toHaveValue("");
+  expect(preview.element().textContent).not.toContain(preference);
+  expect(instructions).toBe("");
+  await advanced.click();
+  await page.viewport(950, 820);
+  await _screen.router!.navigate({ hash: "cover-letter-instructions" });
+  await expect.element(field).toBeVisible();
+  await expect.element(advanced).toHaveAttribute("aria-expanded", "true");
+  await advanced.click();
+  await expect.element(toggle).toBeChecked();
+  await cv.getByRole("searchbox").fill("projects");
+  await expect.element(cv.getByText("Compact")).not.toBeInTheDocument();
+  await expect.element(letter.getByText("Classic")).toBeVisible();
+  await cv.getByRole("button", { name: "Set as default", exact: true }).click();
+  await expect.element(cv.getByRole("button", { name: "Default", exact: true })).toBeDisabled();
+  await expect.element(letter.getByRole("button", { name: "Default", exact: true })).toBeDisabled();
+  expect(defaults).toEqual({ cv: "project", cover: "classic" });
+  await cv.getByRole("button", { name: "More actions · Projects" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Download", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Clear default" }).click();
+  await expect
+    .element(cv.getByRole("button", { name: "Set as default", exact: true }))
+    .toBeEnabled();
+  expect(defaults).toEqual({ cv: null, cover: "classic" });
+  expect(network.mock.calls.some(([r]) => r.action === "analyze")).toBe(false);
 });

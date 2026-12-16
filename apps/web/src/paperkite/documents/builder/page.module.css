@@ -1,0 +1,138 @@
+/* Paper dimensions follow the page width in both print and preview, independent of the app theme. */
+.example {
+  --ink: #232e59;
+  min-height: 141.4cqw;
+  padding: 8cqw;
+  color: #334155;
+  background: white;
+  font-size: 2.24cqw;
+  line-height: 1.52;
+  & header {
+    border-top: 0.5cqw solid var(--ink);
+    padding-top: 4.5cqw;
+  }
+  & h2 {
+    color: var(--ink);
+    font-size: 2.85em;
+    line-height: 1.1;
+    margin-bottom: 0.15em;
+  }
+  & header span:first-child {
+    font-size: 1.23em;
+  }
+  & header span:last-child,
+  & .date {
+    font-size: 0.92em;
+    color: #475569;
+  }
+  & .body {
+    padding-top: 7cqw;
+  }
+  & section + section {
+    margin-top: 5cqw;
+  }
+  & h3 {
+    font-size: 0.87em;
+    color: var(--ink);
+    padding-bottom: 0.62em;
+    margin-bottom: 1em;
+    border-bottom: 1px solid #cbd5e1;
+  }
+  & h4 {
+    font-size: 1.13em;
+    color: #0f172a;
+  }
+  & .subtitle {
+    color: #475569;
+  }
+  & p,
+  & ul {
+    margin-top: 0.45em;
+  }
+  & ul {
+    padding-inline-start: 1.15em;
+  }
+  & li + li {
+    margin-top: 0.23em;
+  }
+  & .positions > div + div {
+    margin-top: 1.4em;
+  }
+  &[data-layout="projects"] {
+    --ink: #115e59;
+    padding: 0;
+    border-top: 1.3cqw solid var(--ink);
+    & header {
+      padding: 6cqw 7cqw;
+      border: 0;
+      background: #edf9f7;
+    }
+    & .body {
+      padding: 7cqw;
+      gap: 4cqw;
+    }
+    & h3 {
+      border: 0;
+      padding: 0;
+    }
+    & .sidebar {
+      width: 24cqw;
+      padding-inline-start: 3cqw;
+      border-inline-start: 1px solid #99d9d3;
+    }
+    & .level {
+      margin-top: 0.28em;
+      gap: 0.18em;
+      color: var(--ink);
+    }
+    & .tools > div + div {
+      margin-top: 1em;
+    }
+    & .languages > div + div {
+      margin-top: 0.65em;
+    }
+  }
+}
+@media print {
+  html:has([data-example-print]),
+  body:has([data-example-print]) {
+    height: auto;
+    overflow: visible;
+    background: white;
+    print-color-adjust: exact;
+  }
+  body:has([data-example-print]) > :not([data-example-print]) {
+    display: none !important;
+  }
+  [data-example-print] article {
+    min-height: auto;
+  }
+}
+
+/* The editing surface shares the printed document's palette, including in dark themes. */
+.canvas {
+  --ink: #232e59;
+  --background: #fafbff;
+  --contrast-foreground: #253350;
+  --muted: #f3f6fb;
+  --contrast-muted-foreground: #596b85;
+  --contrast-border: #d3dce9;
+  --contrast-input: #92a4bd;
+  --primary: #285dc3;
+  --primary-foreground: white;
+  --ring: var(--primary);
+  --secondary: #e8f0ff;
+  --contrast-secondary-foreground: #234d97;
+  --accent: #dbe8ff;
+  --contrast-accent-foreground: #112d60;
+  --popover: white;
+  --contrast-popover-foreground: var(--contrast-foreground);
+  &[data-layout="projects"] {
+    --ink: #115e59;
+    --primary: #107369;
+    --secondary: #e2f5f0;
+    --contrast-secondary-foreground: var(--ink);
+    --accent: #d0efe9;
+    --contrast-accent-foreground: #123f3b;
+  }
+}

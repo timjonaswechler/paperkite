@@ -14,6 +14,7 @@ import type { ChatFileAttachment } from "./types";
 
 const RIGHT_PANEL_KINDS = [
   "assistant",
+  "application-chats",
   "diff",
   "files",
   "file",
@@ -35,6 +36,7 @@ export type RightPanelSurface =
       splitDirection?: "horizontal" | "vertical";
     }
   | { id: "assistant"; kind: "assistant" }
+  | { id: "application-chats"; kind: "application-chats" }
   | { id: "diff"; kind: "diff" }
   | {
       id: "files";
@@ -170,6 +172,8 @@ const singletonSurface = (
   kind: Exclude<RightPanelKind, "file" | "preview" | "terminal" | "thread">,
 ): RightPanelSurface => {
   switch (kind) {
+    case "application-chats":
+      return { id: "application-chats", kind };
     case "assistant":
       return { id: "assistant", kind };
     case "diff":
@@ -391,6 +395,8 @@ export function decodePersistedRightPanelState(persistedState: unknown): {
                 ? validThreadState.surfaces.flatMap<RightPanelSurface>((surface) => {
                     if (!surface || typeof surface !== "object") return [];
                     const kind = (surface as { kind?: string }).kind;
+                    if (kind === "application-chats")
+                      return [singletonSurface("application-chats")];
                     if (kind === "assistant") return [singletonSurface("assistant")];
                     if (kind === "thread") {
                       const decoded = decodeThreadSurface(surface);

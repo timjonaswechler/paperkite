@@ -1,13 +1,26 @@
+import * as CoverLetters from "./CoverLetters.ts";
+import { TitlePrompts } from "@paperkite/contracts/titlePrompts";
+import { titlePrompts } from "./TitlePrompts.ts";
 import { PackageRequest, PackageResult } from "@paperkite/contracts/packages";
 import * as Packages from "./Packages.ts";
 import { AttachmentRequest, AttachmentResult } from "@paperkite/contracts/attachments";
 import * as Attachments from "./Attachments.ts";
-import { DocumentRequest, DocumentResult } from "@paperkite/contracts/documents";
+import {
+  LetterRequest,
+  LetterResult,
+  LetterStatus,
+  DocumentRequest,
+  DocumentResult,
+} from "@paperkite/contracts/documents";
 import * as Documents from "./Documents.ts";
 import {
   Application,
   ApplicationInput,
+  ApplicationSave,
   PostingRequest,
+  AnalysisCommand,
+  AnalysisResult,
+  PostingSummary,
   PostingResult,
   applicationProject,
 } from "@t3tools/contracts/single-server/applications";
@@ -15,7 +28,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as ServerConfig from "../../config.ts";
-import { listApplications, saveApplication } from "./Applications.ts";
+import { listApplications } from "./Applications.ts";
 import { RuntimeStatus } from "@paperkite/contracts/runtime";
 import * as RuntimePolicy from "@paperkite/core/RuntimePolicy";
 import * as Effect from "effect/Effect";
@@ -26,6 +39,7 @@ import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup } from "effect/h
 
 import { ServerBrowser } from "../../preview/ServerBrowser.ts";
 import { importPosting } from "./JobPosting.ts";
+import * as PostingAnalyses from "./PostingAnalyses.ts";
 import * as Runtime from "./Runtime.ts";
 
 const api = HttpApi.make("paperkite").add(
@@ -46,12 +60,32 @@ const api = HttpApi.make("paperkite").add(
       payload: PostingRequest,
       success: PostingResult,
     }),
+    HttpApiEndpoint.get("preparations", "/api/paperkite/applications/preparations", {
+      success: Schema.Struct({
+        postings: Schema.Array(PostingSummary),
+        letters: Schema.Array(LetterStatus),
+      }),
+    }),
+    HttpApiEndpoint.post("letter", "/api/paperkite/applications/letter", {
+      payload: LetterRequest,
+      success: LetterResult,
+    }),
+    HttpApiEndpoint.get("analyses", "/api/paperkite/applications/analyses", {
+      success: Schema.Array(PostingSummary),
+    }),
+    HttpApiEndpoint.post("analysis", "/api/paperkite/applications/analysis", {
+      payload: AnalysisCommand,
+      success: AnalysisResult,
+    }),
     HttpApiEndpoint.get("applications", "/api/paperkite/applications", {
       success: Schema.Array(Application),
     }),
     HttpApiEndpoint.post("saveApplication", "/api/paperkite/applications", {
-      payload: ApplicationInput,
+      payload: ApplicationSave,
       success: Schema.NullOr(Application),
+    }),
+    HttpApiEndpoint.get("titlePrompts", "/api/paperkite/prompts/thread-title", {
+      success: TitlePrompts,
     }),
     HttpApiEndpoint.get("status", "/api/paperkite/runtime", {
       success: RuntimeStatus,
@@ -68,6 +102,8 @@ const handlers = HttpApiBuilder.group(
     const attachments = yield* Attachments.Attachments;
     const documents = yield* Documents.Documents;
     const browser = yield* ServerBrowser;
+    const letters = yield* CoverLetters.CoverLetters;
+    const analyses = yield* PostingAnalyses.PostingAnalyses;
     const sql = yield* SqlClient.SqlClient;
     const path = yield* Path.Path;
     const config = yield* ServerConfig.ServerConfig;
@@ -76,10 +112,19 @@ const handlers = HttpApiBuilder.group(
       workspaceRoot: path.join(config.cwd, applicationProject(row.id)),
     });
     return group
+      .handle("titlePrompts", () => Effect.succeed(titlePrompts))
       .handle("package", ({ payload }) => packages.execute(payload))
       .handle("attachment", ({ payload }) => attachments.execute(payload))
       .handle("document", ({ payload }) => documents.execute(payload))
-      .handle("importPosting", ({ payload }) => importPosting(payload.url, browser.offlinePage))
+      .handle("importPosting", ({ payload }) =>
+        importPosting(payload.url, browser.offlinePage).pipe(
+          Effect.map((result) => (result === "timeout" ? ("failed" as const) : result)),
+        ),
+      )
+      .handle("preparations", () => Effect.all({ postings: analyses.list, letters: letters.list }))
+      .handle("letter", ({ payload }) => letters.execute(payload))
+      .handle("analyses", () => analyses.list)
+      .handle("analysis", ({ payload }) => analyses.execute(payload))
       .handle("applications", () =>
         listApplications().pipe(
           Effect.provideService(SqlClient.SqlClient, sql),
@@ -88,8 +133,7 @@ const handlers = HttpApiBuilder.group(
         ),
       )
       .handle("saveApplication", ({ payload }) =>
-        saveApplication(payload).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
+        letters.save(payload).pipe(
           Effect.map((row) => row && present(row)),
           Effect.orDie,
         ),
@@ -109,7 +153,13 @@ export const layer = Layer.unwrap(
           HttpApiBuilder.layer(api).pipe(
             Layer.provide(
               handlers.pipe(
-                Layer.provide([RuntimePolicy.layer(profile), Packages.layer, Attachments.layer]),
+                Layer.provide([
+                  RuntimePolicy.layer(profile),
+                  Packages.layer,
+                  Attachments.layer,
+                  PostingAnalyses.layer,
+                  CoverLetters.layer,
+                ]),
               ),
             ),
           ),

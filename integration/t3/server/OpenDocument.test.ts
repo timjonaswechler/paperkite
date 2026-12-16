@@ -32,6 +32,15 @@ async function odt(body: string, change?: (zip: JSZip) => void) {
   return { format: "odt" as const, data: await zip.generateAsync({ type: "base64" }) };
 }
 
+it("accepts only the empty Writer keyboard configuration", async () => {
+  const withShortcut = (value: string) =>
+    odt("<t:p>Test</t:p>", (zip) => zip.file("Configurations2/accelerator/current.xml", value));
+  expect((await readSource(await withShortcut(""))).segments).toEqual(["Test"]);
+  await expect(readSource(await withShortcut("<config/>"))).rejects.toThrow(
+    "Unsupported Writer shortcuts",
+  );
+});
+
 it("edits ODT in place across styled spans and preserves unrelated parts and the original", async () => {
   const doc = await odt(
     '<t:h>CV</t:h><t:p>📝 &amp; <!--note--><t:span t:style-name="bold">Ma</t:span>ra<t:s/>Bei<t:span>spiel, Wien</t:span></t:p>' +
