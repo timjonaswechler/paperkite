@@ -13,7 +13,7 @@ import { checkMappings, defaultFields, isProfile } from "@paperkite/core/Documen
 import { Base64 } from "effect/encoding";
 import { useGT } from "gt-react";
 import { FileUp, PenLine, History, Plus, ScanText, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import {
@@ -41,30 +41,36 @@ import { TemplateVersions, VersionReview, useVersionLabel } from "./TemplateVers
 
 import { CoverLetterSettings, DocumentAnalysisRow } from "./DocumentAnalysisRow";
 import { TemplateCatalog } from "./TemplateCatalog";
+import { FieldDetectionHelp, type DetectionIssue } from "./FieldDetectionHelp";
 
 type DraftMapping = Mapping & { uid: string };
 const identify = (items: readonly Mapping[]) =>
   items.map((item) => ({ ...item, uid: randomUUID() }));
 
 function FieldAssignments({
+  headingRef,
+  all,
+  toggle,
   segments,
   mappings,
   change,
 }: {
+  headingRef: Ref<HTMLHeadingElement>;
+  all: boolean;
+  toggle: () => void;
   segments: readonly string[];
   mappings: readonly DraftMapping[];
   change: (next: readonly DraftMapping[]) => void;
 }) {
   const gt = useGT();
   const labels = useFieldLabels();
-  const [all, setAll] = useState(mappings.length === 0);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">
+        <h3 ref={headingRef} tabIndex={-1} className="font-medium">
           {gt("Editable fields ({count})", { count: mappings.length })}
         </h3>
-        <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>
+        <Button variant="ghost" size="sm" onClick={toggle}>
           {all ? gt("Assigned only") : gt("Show all text")}
         </Button>
       </div>
@@ -276,7 +282,9 @@ function TemplateEditor({
   const [preview, setPreview] = useState<string | null>();
   const [missing, setMissing] = useState(data.missing);
   const [remove, setRemove] = useState(false);
-  const [analyzed, setAnalyzed] = useState(0);
+  const [detectionIssue, setDetectionIssue] = useState<DetectionIssue | null>(null);
+  const [showAll, setShowAll] = useState(mappings.length === 0);
+  const fieldsHeading = useRef<HTMLHeadingElement>(null);
   const [previewQuery, setPreviewQuery] = useState({
     action: "previewImport" as const,
     id: data.id,
@@ -303,6 +311,7 @@ function TemplateEditor({
     });
   };
   const prepare = (reset = false) => {
+    setDetectionIssue(null);
     const previous = reset ? data.profile : (draft.profile ?? data.profile);
     const imported = defaultFields(draft.mappings).filter((f) => isProfile(f.key));
     update({
@@ -338,9 +347,23 @@ function TemplateEditor({
     lock(true);
     const result = await run(request);
     lock(false);
-    if (result.type === "analysis") {
-      assign(identify(result.mappings));
-      setAnalyzed((n) => n + 1);
+    if (request.action === "analyze") {
+      // A detection failure belongs beside the field controls, not in the file replacement flow.
+      setError("");
+      if (result.type === "analysis" && result.mappings.length) {
+        setDetectionIssue(null);
+        setShowAll(false);
+        assign(identify(result.mappings));
+      } else {
+        setDetectionIssue(
+          result.type === "analysis"
+            ? "empty"
+            : result.type === "error" && result.reason === "conflict"
+              ? "conflict"
+              : "failed",
+        );
+      }
+      return;
     }
     if (result.type === "session") onSession(result);
     if (result.type === "approved") onSaved(result.template);
@@ -542,6 +565,19 @@ function TemplateEditor({
                         </p>
                       </div>
                     )}
+                    {detectionIssue && (
+                      <FieldDetectionHelp
+                        issue={detectionIssue}
+                        kind={kind}
+                        format={data.format}
+                        onManual={() => {
+                          setShowAll(true);
+                          setDetectionIssue(null);
+                          fieldsHeading.current?.focus();
+                        }}
+                        onReload={status === "saved" ? reload : undefined}
+                      />
+                    )}
                     {sampleRequired && (
                       <div className="grid gap-2">
                         <h3 className="font-medium">{gt("Sample signature")}</h3>
@@ -565,7 +601,9 @@ function TemplateEditor({
                       </div>
                     )}
                     <FieldAssignments
-                      key={analyzed}
+                      headingRef={fieldsHeading}
+                      all={showAll}
+                      toggle={() => setShowAll(!showAll)}
                       segments={data.segments}
                       mappings={mappings}
                       change={assign}

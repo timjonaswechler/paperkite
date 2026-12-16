@@ -117,6 +117,117 @@ it("allows retrying the same CV from the file picker after a failed import", asy
   }
 });
 
+it("keeps the existing assignments and a private, optional chat question after failed field detection", async () => {
+  await page.viewport(375, 812);
+  const existing = {
+    index: 0,
+    match: "Private name",
+    source: "firstName",
+    label: "Personal field",
+  } as const;
+  const session: ImportSession = {
+    type: "session",
+    id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    revision: 1,
+    baseId: null,
+    format: "odt",
+    main: null,
+    files: [],
+    roots: [],
+    unavailableFonts: [],
+    missing: [],
+    segments: [existing.match, "Private job"],
+    proof: null,
+    profile: {
+      revision: 0,
+      fields: [{ key: "firstName", label: "First name", entries: ["Private profile"] }],
+    },
+    draft: { name: "Private file", mappings: [existing], reviewing: false, profile: null },
+  };
+  let attempts = 0;
+  using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
+    switch (request.action) {
+      case "imports":
+        return { type: "imports", templates: [], items: [] };
+      case "beginImport":
+        return session;
+      case "previewImport":
+        return { type: "pdf", data: proof(["72 50 2 2 re f"]) };
+      case "analyze":
+        attempts++;
+        return attempts === 1
+          ? { type: "error", reason: "agent" }
+          : { type: "analysis", mappings: [] };
+      case "editImport":
+        return { type: "saved" };
+      default:
+        return { type: "error", reason: "invalid" };
+    }
+  });
+  await using _screen = await render(<TemplateImport kind="cv" />);
+  using copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  drop(page.getByText("or drop a file here").element(), "Private file.odt");
+  const detect = button("Detect fields with Codex");
+  await expect.element(detect).toBeVisible();
+  const prepare = button("Prepare a question for chat");
+  await expect.element(prepare).not.toBeInTheDocument();
+  await detect.click();
+  await expect.element(prepare).toBeVisible();
+  await expect.element(page.getByText("Field detection failed.")).toBeVisible();
+  await expect.element(button("Upload corrected file")).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("textbox", { name: "Field label" }))
+    .toHaveValue(existing.label);
+  await expect.element(page.getByText("Private job")).not.toBeInTheDocument();
+  expect(attempts).toBe(1);
+  const before = network.mock.calls.length;
+  await prepare.click();
+  const question = page.getByRole("textbox", { name: "Question for chat" });
+  await expect.element(question).toHaveFocus();
+  const original = (question.element() as HTMLTextAreaElement).value;
+  expect(original).toContain("ODT");
+  expect(original).toContain("field detection");
+  expect(original).not.toContain("Private");
+  expect(original).not.toContain(existing.label);
+  expect(original).not.toContain(session.id);
+  await question.fill("Unsaved question");
+  await button("Discard").click();
+  await expect.element(question).not.toBeInTheDocument();
+  expect(copy).not.toHaveBeenCalled();
+  await prepare.click();
+  await expect.element(question).toHaveValue(original);
+  await question.fill("   ");
+  await expect.element(button("Copy question")).toBeDisabled();
+  await question.fill("Help me match a job title.");
+  await button("Copy question").click();
+  await vi.waitFor(() => expect(copy).toHaveBeenCalledWith("Help me match a job title."));
+  expect(copy).toHaveBeenCalledTimes(1);
+  await expect.element(button("Copied")).toBeVisible();
+  await button("Discard").click();
+  await button("Assign manually").click();
+  await expect.element(prepare).not.toBeInTheDocument();
+  await expect.element(page.getByText("Private job")).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Editable fields (1)" })).toHaveFocus();
+  expect(network.mock.calls).toHaveLength(before);
+  await detect.click();
+  await expect.element(prepare).toBeVisible();
+  await expect
+    .element(page.getByRole("textbox", { name: "Text to replace" }))
+    .toHaveValue(existing.match);
+  await expect.element(page.getByText("No template fields detected.")).toBeVisible();
+  expect(network.mock.calls.slice(before).map(([r]) => r.action)).toEqual(["analyze"]);
+  await button("Assign manually").click();
+  await button("Add field").last().click();
+  await vi.waitFor(() =>
+    expect(network.mock.calls.at(-1)?.[0]).toMatchObject({
+      action: "editImport",
+      draft: { mappings: [existing, { index: 1, match: "Private job" }] },
+    }),
+  );
+  expect(attempts).toBe(2);
+});
+
 it("resumes a project, saves field edits and retries the check without any model request", async () => {
   await page.viewport(1280, 900);
   let session: ImportSession = {
