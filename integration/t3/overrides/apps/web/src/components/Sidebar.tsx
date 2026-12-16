@@ -210,11 +210,7 @@ import { stackedThreadToast, toastManager } from "./ui/toast";
 import { titleRegenerationToast } from "./threadTitleRegenerationToast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "../lib/threadReference";
-import {
-  ApplicationPickerSlot,
-  ApplicationSidebarSlot,
-  useApplicationSidebar,
-} from "../paperkite/ApplicationSidebar";
+import { ApplicationSidebarSlot, useApplicationSidebar } from "../paperkite/ApplicationSidebar";
 import { SidebarContent, SidebarGroup, useSidebar } from "./ui/sidebar";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
@@ -804,9 +800,28 @@ function readRouteThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : threadRefKey(ref);
 }
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
+  const workspace = useApplicationSidebar();
+  return (
+    <SidebarFolderDrop>
+      <SidebarChromeHeader isElectron={isElectron} />
+      <ApplicationSidebarSlot />
+      {!workspace?.applications && (
+        <ThreadList routeReveal={routeReveal} workspaceHeader={workspace !== null} />
+      )}
+      <SidebarChromeFooter />
+    </SidebarFolderDrop>
+  );
+}
+
+function ThreadList({
+  routeReveal,
+  workspaceHeader,
+}: {
+  routeReveal: SidebarRouteReveal;
+  workspaceHeader: boolean;
+}) {
   const gt = useGT();
   const messages = useMessages();
-  const applicationSidebar = useApplicationSidebar();
   const {
     projects,
     serverConfig,
@@ -2941,8 +2956,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
-    <SidebarFolderDrop>
-      <SidebarChromeHeader isElectron={isElectron} />
+    <section aria-label={gt("Chats")} className="flex min-h-0 flex-1 flex-col">
       <SidebarContent
         ref={sidebarContentRef}
         className="min-h-full"
@@ -2950,8 +2964,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects
-              projectScope={<ApplicationPickerSlot />}
-              scopeIncludesCreate={applicationSidebar}
+              projectScope={null}
+              scopeIncludesCreate={workspaceHeader}
               onNewThread={handleNewThreadClick}
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
@@ -2978,11 +2992,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           </SidebarGroup>
         }
       >
-        {!isSearchingThreads && <ApplicationSidebarSlot />}
-        <SidebarGroup
-          className={applicationSidebar && !isSearchingThreads ? undefined : "flex-1"}
-          role="presentation"
-        >
+        <SidebarGroup className="flex-1" role="presentation">
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <TooltipProvider
@@ -3434,7 +3444,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
-      <SidebarChromeFooter />
-    </SidebarFolderDrop>
+    </section>
   );
 }

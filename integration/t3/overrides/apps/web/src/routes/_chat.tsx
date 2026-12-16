@@ -11,7 +11,12 @@ import { resolveThreadRouteTarget } from "../threadRoutes";
 
 function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
-  const home = useMatches({ select: (matches) => matches.at(-1)?.pathname === "/" });
+  const home = useMatches({
+    select: (matches) => {
+      const path = matches.at(-1)?.pathname;
+      return path === "/" || path === "/chats";
+    },
+  });
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   return (
     <>

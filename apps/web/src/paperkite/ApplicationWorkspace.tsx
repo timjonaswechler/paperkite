@@ -18,12 +18,12 @@ import {
   applicationProject,
   isApplicationProject,
 } from "@t3tools/contracts/single-server/applications";
-import { useNavigate } from "@tanstack/react-router";
+import { useMatches, useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { useGT } from "gt-react";
-import { ClipboardPenLineIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { ClipboardPenLineIcon, PencilIcon, PlusIcon, SquarePenIcon } from "lucide-react";
 import { useRef, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { settlePromise } from "@t3tools/client-runtime/single-server/state/runtime";
 import { readLocalApi } from "../localApi";
@@ -37,8 +37,12 @@ import {
 } from "./PostingPreparations";
 import { ApplicationStages } from "./ApplicationStages";
 import { ApplicationNavigation } from "./ApplicationNavigation";
-import { ApplicationPicker, ApplicationSidebar } from "./ApplicationSidebar";
-import { SidebarGroup, useSidebar } from "../components/ui/sidebar";
+import { ApplicationPicker, WorkspaceSidebar } from "./ApplicationSidebar";
+import { SidebarGroup, SidebarInset, useSidebar } from "../components/ui/sidebar";
+import { SidebarHeaderIconButton } from "../components/sidebar/SidebarThreadHeader";
+import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
+import { Empty } from "../components/ui/empty";
+import { useScratchProject } from "../hooks/useScratchProject";
 import { Button } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
 import { Input } from "../components/ui/input";
@@ -107,6 +111,8 @@ export function ApplicationWorkspace({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
+  const chatsHome = useMatches({ select: (matches) => matches.at(-1)?.pathname === "/chats" });
+  const chats = chatsHome || (!!routeProject && !isApplicationProject(routeProject));
   const { isMobile, setOpenMobile, open, setOpen } = useSidebar();
   const [records, setRecords] = useState<readonly Application[] | null>(null);
   const [selection, setSelection] = useState(() =>
@@ -371,63 +377,85 @@ export function ApplicationWorkspace({
     editingGuard.guard(changed, dismiss);
   }
   const scope = active?.id === scopeId ? scopeId : null;
-  const navigation = records && (
+  function switchArea() {
+    guard(!!dirtyRef.current && !chats, () => {
+      if (!chats && active) rememberApplication(active.id);
+      if (isMobile) setOpenMobile(false);
+      void navigate({ to: chats ? "/" : "/chats" });
+    });
+  }
+  const navigation = (
     <>
       <PreparationIndicator rows={analyses.rows} offline={analyses.offline} />
-      <ApplicationPicker
-        records={records}
+      <WorkspaceSidebar
+        chats={false}
+        onSwitch={switchArea}
         disabled={busy || !!editing}
-        scope={scope}
-        onAdd={addApplication}
-        onScope={(id) => {
-          guard(!!dirtyRef.current && !!id && id !== active?.id, () => {
-            setScopeId(id);
-            if (id && id !== active?.id) select(id);
-            if (id && isMobile) setOpenMobile(false);
-          });
-        }}
-      />
-      <ApplicationSidebar>
-        <SidebarGroup className="grow" role="navigation" aria-label={gt("Applications")}>
-          <PostingPreparations
-            rows={analyses.rows}
-            offline={analyses.offline}
-            disabled={busy || !!editing}
-            onOpen={(row) => void analyze({ action: "read", id: row.id })}
-            onReload={analyses.reload}
-          />
-          <ApplicationStages
-            letters={analyses.letters}
-            offline={analyses.offline}
-            records={scope ? records.filter((row) => row.id === scope) : records}
-            labels={statuses}
-            selected={active?.id}
-            disabled={busy || !!editing}
-            onSelect={(id, next) => {
-              if (isMobile) setOpenMobile(false);
-              if (active?.id !== id || thread || (next && next !== area))
-                guard(!!dirtyRef.current, () => select(id, next));
-            }}
-            onChange={({ workspaceRoot: _, ...input }, status) => {
-              void submit({ ...input, status });
-            }}
-          />
-          {records.length === 0 && analyses.rows.length === 0 && (
-            <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-              <span>{gt("No applications yet")}</span>
-              <button
-                type="button"
-                disabled={busy || !!editing}
-                onClick={addApplication}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground disabled:cursor-default disabled:opacity-64"
-              >
-                <PlusIcon className="-mx-0.5 size-3" />
-                {gt("Add application")}
-              </button>
-            </div>
-          )}
-        </SidebarGroup>
-      </ApplicationSidebar>
+        action={
+          <SidebarHeaderIconButton
+            label={gt("New application")}
+            disabled={!records || busy || !!editing}
+            onClick={addApplication}
+          >
+            <SquarePenIcon />
+          </SidebarHeaderIconButton>
+        }
+      >
+        {records && (
+          <SidebarGroup className="grow" role="navigation" aria-label={gt("Applications")}>
+            <ApplicationPicker
+              records={records}
+              disabled={busy || !!editing}
+              scope={scope}
+              onAdd={addApplication}
+              onScope={(id) => {
+                guard(!!dirtyRef.current && !!id && id !== active?.id, () => {
+                  setScopeId(id);
+                  if (id && id !== active?.id) select(id);
+                  if (id && isMobile) setOpenMobile(false);
+                });
+              }}
+            />
+            <PostingPreparations
+              rows={analyses.rows}
+              offline={analyses.offline}
+              disabled={busy || !!editing}
+              onOpen={(row) => void analyze({ action: "read", id: row.id })}
+              onReload={analyses.reload}
+            />
+            <ApplicationStages
+              letters={analyses.letters}
+              offline={analyses.offline}
+              records={scope ? records.filter((row) => row.id === scope) : records}
+              labels={statuses}
+              selected={active?.id}
+              disabled={busy || !!editing}
+              onSelect={(id, next) => {
+                if (isMobile) setOpenMobile(false);
+                if (active?.id !== id || thread || (next && next !== area))
+                  guard(!!dirtyRef.current, () => select(id, next));
+              }}
+              onChange={({ workspaceRoot: _, ...input }, status) => {
+                void submit({ ...input, status });
+              }}
+            />
+            {records.length === 0 && analyses.rows.length === 0 && (
+              <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
+                <span>{gt("No applications yet")}</span>
+                <button
+                  type="button"
+                  disabled={busy || !!editing}
+                  onClick={addApplication}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground disabled:cursor-default disabled:opacity-64"
+                >
+                  <PlusIcon className="-mx-0.5 size-3" />
+                  {gt("Add application")}
+                </button>
+              </div>
+            )}
+          </SidebarGroup>
+        )}
+      </WorkspaceSidebar>
     </>
   );
   const creating = editing?.revision === 0;
@@ -713,7 +741,14 @@ export function ApplicationWorkspace({
       </DialogPopup>
     </Dialog>
   );
-  if (thread && (!routeProject || !isApplicationProject(routeProject))) {
+  if (chats) {
+    return (
+      <GeneralChats background={background} onSwitch={switchArea}>
+        {thread}
+      </GeneralChats>
+    );
+  }
+  if (thread && !routeProject) {
     return (
       <>
         {navigation}
@@ -863,5 +898,62 @@ export function ApplicationWorkspace({
         overview(null)
       )}
     </div>
+  );
+}
+
+function GeneralChats({
+  background,
+  onSwitch,
+  children,
+}: {
+  background: boolean;
+  onSwitch: () => void;
+  children: ReactElement | undefined;
+}) {
+  const gt = useGT();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const { startScratchThread, scratchWorkspaceRootFor } = useScratchProject();
+  const [starting, setStarting] = useState(false);
+  const disabled = starting || scratchWorkspaceRootFor() === null;
+  async function start() {
+    if (disabled) return;
+    setStarting(true);
+    if (isMobile) setOpenMobile(false);
+    try {
+      await startScratchThread();
+    } finally {
+      setStarting(false);
+    }
+  }
+  return (
+    <>
+      <WorkspaceSidebar
+        chats
+        disabled={starting}
+        onSwitch={onSwitch}
+        action={
+          <SidebarHeaderIconButton
+            label={gt("New chat")}
+            onClick={() => void start()}
+            disabled={disabled}
+          >
+            <SquarePenIcon />
+          </SidebarHeaderIconButton>
+        }
+      />
+      {children ?? (
+        <SidebarInset inert={background} className="h-dvh">
+          <WorkspacePageHeader>
+            <h1 className="text-sm font-medium">{gt("Chats")}</h1>
+          </WorkspacePageHeader>
+          <Empty>
+            <Button onClick={() => void start()} disabled={disabled}>
+              <SquarePenIcon />
+              {gt("New chat")}
+            </Button>
+          </Empty>
+        </SidebarInset>
+      )}
+    </>
   );
 }

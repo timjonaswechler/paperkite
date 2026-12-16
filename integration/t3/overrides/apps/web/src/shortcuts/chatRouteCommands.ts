@@ -94,7 +94,14 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
     event.stopPropagation();
   };
 
+  const chatsHome = () => router.state.matches.at(-1)?.pathname === "/chats";
+  const startWithoutProject: CommandHandler = (event) => {
+    if (scratch.scratchWorkspaceRootFor() === null) return;
+    claim(event);
+    void scratch.startScratchThread();
+  };
   const startNewLocal: CommandHandler = (event) => {
+    if (chatsHome()) return startWithoutProject(event);
     claim(event);
     // With no current or open project, such as when every project is archived, pick one.
     void startNewThreadFromContext(readThreadContext()).then((started) => {
@@ -119,12 +126,9 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
   return registerCommands(
     {
       "chat.newLocal": startNewLocal,
-      "chat.newWithoutProject": (event) => {
-        if (scratch.scratchWorkspaceRootFor() === null) return;
-        claim(event);
-        void scratch.startScratchThread();
-      },
+      "chat.newWithoutProject": startWithoutProject,
       "chat.new": (event) => {
+        if (chatsHome()) return startWithoutProject(event);
         const groups = readProjectGroups();
         if (
           !shouldCreateNewThreadInCurrentProject(

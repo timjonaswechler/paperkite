@@ -1839,6 +1839,141 @@ it("restores each application's own section and unsent prompt across history and
   expect(dispatchedCommands().filter((command) => command.type === "message.dispatch")).toEqual([]);
 });
 
+it("starts a general chat without applications and keeps it through first send and reload", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await using server = installFakeServer([], { applications: [] });
+  server.config = { ...server.config, scratchWorkspaceRoot: "/workspace/render" };
+  // Starting through the project command reads workspace settings before launching.
+  using _file = answerRpc(WS_METHODS.projectsReadFile, ({ relativePath }) =>
+    Effect.succeed({ relativePath, contents: "{}", byteLength: 2, truncated: false }),
+  );
+  const ensure = vi.fn(() => Effect.succeed({ projectId: PROJECT_ID }));
+  using _scratch = answerRpc(WS_METHODS.projectsEnsureScratch, ensure);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  using _promotion = {
+    [Symbol.dispose]: subscribeDraftThreadPromotion({
+      registry: appAtomRegistry,
+      threadShellAtom: threadShells.quietThreadShellAtom,
+      threadRefsAtom: threadShells.threadRefsAtom,
+    }),
+  };
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  // AppRoot owns the router for both visits.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const switcher = page.getByRole("group", { name: "Workspace", exact: true });
+  const chats = switcher.getByRole("button", { name: "Chats", exact: true });
+  await expect.element(chats).toBeVisible();
+  await act(() => chats.element().focus());
+  await userEvent.keyboard("{Enter}");
+  const home = page.getByRole("main");
+  await expect.element(home.getByRole("heading", { name: "Chats" })).toBeVisible();
+  expect(ensure).not.toHaveBeenCalled();
+  await home.getByRole("button", { name: "New chat" }).click();
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  expect(ensure).toHaveBeenCalledOnce();
+  const draftId = DraftId.make(router.state.location.pathname.slice("/draft/".length));
+  const draft = useComposerDraftStore.getState().getDraftSession(draftId);
+  expect(draft?.projectId).toBe(PROJECT_ID);
+  if (!draft) throw new Error("Missing general draft");
+  const thread = { ...threadWithHistory("General", 1), id: draft.threadId };
+  const launch = vi.fn(() => server.launch(thread));
+  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+  expect(editor.element().closest("[data-chat-column]")).not.toBeNull();
+  await expect.element(page.getByRole("button", { name: /GPT-5\.4/ })).toBeVisible();
+  await editor.click();
+  await insertText("General: question 0");
+  await userEvent.keyboard("{Enter}");
+  const path = "/threads/" + thread.id;
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe(path), { timeout: 4000 });
+  await expect.element(page.getByText("General: question 0")).toBeVisible();
+  await _app.unmount();
+  const reopened = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await reopened.load();
+  // Re-enter via the saved server link, without first visiting a project or settings.
+  await using _restored = await render(<AppRoot router={reopened} />, { router: false });
+  await expect.element(page.getByText("General: question 0")).toBeVisible();
+  await expect.element(chats).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .element(page.getByRole("button", { name: "Application context" }))
+    .not.toBeInTheDocument();
+  expect(launch).toHaveBeenCalledOnce();
+  expect(ensure).toHaveBeenCalledOnce();
+});
+
+it("separates the native chat list from applications without losing drafts or replacing existing chats", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8174", "Haven");
+  const general = threadWithHistory("Interview", 1);
+  const management = threadWithHistory("Template help", 1);
+  await using server = installFakeServer([a.thread, general, management], {
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  server.config = { ...server.config, scratchWorkspaceRoot: "/workspace/render" };
+  const ensure = vi.fn(() => Effect.succeed({ projectId: PROJECT_ID }));
+  using _scratch = answerRpc(WS_METHODS.projectsEnsureScratch, ensure);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  useRightPanelStore.getState().open(threadRef(a.thread.id), "assistant");
+  const history = createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] });
+  const router = getRouter(history);
+  await router.load();
+  // AppRoot owns the router for the application and the two independent conversations.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const switcher = page.getByRole("group", { name: "Workspace", exact: true });
+  const apps = switcher.getByRole("button", { name: "Applications", exact: true });
+  const chats = switcher.getByRole("button", { name: "Chats", exact: true });
+  const list = page.getByRole("navigation", { name: "Applications", exact: true });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(list.getByText("Haven")).toBeVisible();
+  await expect.element(page.getByText(management.title, { exact: true })).not.toBeInTheDocument();
+  await editor.click();
+  await insertText("Only for Haven");
+  await chats.click();
+  await expect.element(list).not.toBeInTheDocument();
+  await expect.element(page.getByText(general.title, { exact: true })).toBeVisible();
+  await expect.element(page.getByText(a.thread.title, { exact: true })).not.toBeInTheDocument();
+  await page.getByText(management.title, { exact: true }).click();
+  await expect.element(page.getByText("Template help: question 0")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/threads/" + management.id);
+  expect(ensure).not.toHaveBeenCalled();
+  await editor.click();
+  await insertText("Only for templates");
+  await apps.click();
+  await expect.element(list.getByText("Haven")).toBeVisible();
+  await act(() => history.back());
+  await expect.element(editor).toHaveTextContent("Only for templates");
+  await page
+    .getByRole("navigation", { name: "Threads", exact: true })
+    .getByRole("button", { name: "New chat", exact: true })
+    .click();
+  await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));
+  expect(ensure).toHaveBeenCalledOnce();
+  expect(
+    useComposerDraftStore
+      .getState()
+      .getDraftSession(DraftId.make(router.state.location.pathname.slice("/draft/".length)))
+      ?.projectId,
+  ).toBe(PROJECT_ID);
+  await act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: a.thread.id } }));
+  await expect.element(editor).toHaveTextContent("Only for Haven");
+  await expect.element(apps).toHaveAttribute("aria-pressed", "true");
+  expect(
+    dispatchedCommands().filter(
+      (command) => command.type === "thread.create" || command.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+});
+
 async function revealClosedChats() {
   const recent = page.getByRole("button", { name: /^Recently closed/ });
   await expect.element(recent).toBeVisible();
