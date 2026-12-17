@@ -1,5 +1,89 @@
 {
   "productLock": "integration/t3/product-lock.yaml",
+  "sourceChecks": [
+    {
+      "upstream": "packages/client-runtime/src/connection/supervisor.ts",
+      "upstreamSha256": "05e3406023b439379874baaf5dbec4a472e12fd0ed9ca97c2be457913929be46",
+      "checks": [
+        {
+          "target": "packages/client-runtime/src/single-server/connection.ts",
+          "test": "packages/client-runtime/src/single-server/connection.test.ts",
+          "scenario": "Check recovery when a connected socket stops responding to a pending command."
+        }
+      ]
+    },
+    {
+      "upstream": "packages/client-runtime/src/rpc/session.ts",
+      "upstreamSha256": "abd2285f999eb61a5d7c2355db22fd813fa4f535371d3121d5ee67bf4673df29",
+      "checks": [
+        {
+          "target": "packages/client-runtime/src/single-server/session.ts",
+          "test": "packages/client-runtime/src/single-server/connection.test.ts",
+          "scenario": "Replace a session with an unanswered request and check that writes are never replayed."
+        },
+        {
+          "target": "packages/client-runtime/src/core/socketSession.ts",
+          "test": "packages/client-runtime/src/rpc/session.test.ts",
+          "scenario": "Check timeouts, pending calls and socket cleanup when a session closes."
+        }
+      ]
+    },
+    {
+      "upstream": "packages/client-runtime/src/state/threadInbox.ts",
+      "upstreamSha256": "2e6fc0c1ecb0eb25297a3d419337e02c20f133cbfc3f67cf3764382b1be4ba3d",
+      "checks": [
+        {
+          "target": "packages/client-runtime/src/core/threadInbox.ts",
+          "test": "packages/client-runtime/src/single-server/state/thread-inbox.test.ts",
+          "scenario": "Check chat placement when a background agent finishes long after the parent turn."
+        }
+      ]
+    },
+    {
+      "upstream": "packages/client-runtime/src/state/threadWorkflows.ts",
+      "upstreamSha256": "2c1e9512d37d7f35583097efc971f599f5bc7ec9eca27d4a922e99b0445700ac",
+      "checks": [
+        {
+          "target": "packages/client-runtime/src/core/threadWorkflows.ts",
+          "test": "apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx",
+          "scenario": "Check Send now and its shortcut for a queued message while a turn is stopping."
+        }
+      ]
+    },
+    {
+      "upstream": "packages/client-runtime/src/state/threadHistoryMerge.ts",
+      "upstreamSha256": "ab666fe5e49b52c026f60eeeb862d317ccc0eb1735110b10d2862ecca243c94a",
+      "checks": [
+        {
+          "target": "packages/client-runtime/src/core/threadHistoryMerge.ts",
+          "test": "packages/client-runtime/src/state/threadHistoryMerge.test.ts",
+          "scenario": "Load older messages while new edits arrive and check order and deduplication."
+        }
+      ]
+    },
+    {
+      "upstream": "packages/client-runtime/src/state/threadDetail.ts",
+      "upstreamSha256": "fc7ed99e5dc51f7358fd08f3fa2d98d140664ac355ee72cfd35835e9c99282c3",
+      "checks": [
+        {
+          "target": "apps/web/src/state/threadDetails.ts",
+          "test": "apps/web/src/state/threads.test.ts",
+          "scenario": "Check that the chat and queue update when only the stop request changes."
+        }
+      ]
+    },
+    {
+      "upstream": "packages/client-runtime/src/state/threadCommands.ts",
+      "upstreamSha256": "1d29b0c588f9190f28ecbefc112b8b554e0cad52e357c7c5e5d960b5ef2e34e1",
+      "checks": [
+        {
+          "target": "apps/web/src/state/threadCommands.ts",
+          "test": "apps/web/src/components/ChatView.browser.test.tsx",
+          "scenario": "Reopen a saved chat and check that subsequent commands reach the selected thread."
+        }
+      ]
+    }
+  ],
   "additions": [
     {
       "source": "integration/t3/overrides/apps/web/test/isolatedDrafts.ts",

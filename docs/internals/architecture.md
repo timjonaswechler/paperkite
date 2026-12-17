@@ -104,6 +104,8 @@ Ein Update wählt einen neuen konkreten Commit. Daraus wird der Workspace mit un
 
 Für bearbeitete Ersatzdateien werden drei Fassungen verglichen: altes Upstream-Original, neues Upstream-Original und unsere Fassung. Eine konfliktfreie Zusammenführung kann als Vorschlag erzeugt werden; Konflikte verlangen Bearbeitung. Ein erfolgreicher Textmerge ersetzt keine Verhaltensprüfung. Produkt-Lockstand und Anpassungen werden zusammen mit dem neuen Pin versioniert und geprüft; kein automatisches Deployment folgt daraus.
 
+Für ausgelagerte Funktionen kann ein Merge am ursprünglichen Pfad die tatsächlich verwendete Implementierung verfehlen. Deshalb ordnet die Komposition ausgewählten T3-Originalen die betroffenen Paperkite-Dateien und Prüffälle zu. Ihr eigener Prüfwert bleibt unabhängig von der Freigabe eines Overrides am alten Pfad. Das [Vorgehen bei Änderungen](../operations/upstream.md#ausgelagerte-funktionen-prüfen) gilt auch für direkt übernommene Originale.
+
 Beim späteren Ausstieg werden die tatsächlich verwendeten T3-Teile einzeln weiterverwendet, übernommen oder ersetzt. Die Fachmodule benötigen dafür keine neue fachliche Identität oder von T3 abhängige Datenschemata. Gepinnte Quellen, Herkunft und Lizenzhinweise müssen weiterhin verfügbar bleiben. Das Archivieren eines Forks beendet nicht die Wartung übernommener Komponenten.
 
 ## 8. Abgrenzung und Abschluss von Schritt 2

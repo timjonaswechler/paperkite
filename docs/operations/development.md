@@ -17,7 +17,7 @@ Beim Rechnerwechsel den gewünschten Commit und den Vendor-Pin prüfen. `.build/
 3. `pnpm test` prüft die bootstrapfähige Komposition ohne Abhängigkeiten.
 4. `pnpm build` baut Web und Server mit den nativen T3-Skripten. Dabei entstehen die Routertypen. Anschließend prüft `pnpm check:backend-bundle` die erzeugten Servermodule und Worker auf bekannte Git-Prozessaufrufe, auch in mitgebündelten SDKs. Der Check lässt sich separat gegen den vorhandenen Build ausführen und ersetzt keine Laufzeitprüfung.
 5. `pnpm check` prüft eigene Quellen mit T3s Formatter/Linter sowie Webclient, Server, Scripts und eigene Pakete mit dem Effect-Typprüfer. Zusätzlich laufen die gezielten Importgraph-Tests sowie die Git-/Provider-Import- und Abhängigkeitsprüfung. Ohne vorherigen Build können die neuen Routentypen fehlen.
-6. `pnpm upstream:check` muss weiterhin den unveränderten Vendor-Baum bestätigen.
+6. `pnpm upstream:check` prüft den unveränderten Vendor-Baum, die Toolchain und die Komposition einschließlich der [Zuordnungen ausgelagerter Funktionen](upstream.md#ausgelagerte-funktionen-prüfen).
 
 `pnpm compose` aktualisiert nur den generierten Workspace. Vor jedem Produktbefehl erfolgt die Zusammensetzung erneut. Nach Änderungen während eines laufenden Devservers `pnpm compose` separat ausführen; ein eigener Watcher ist noch nicht implementiert. Unveränderte Overlay-Dateien und der unveränderte Produkt-Lockstand werden nicht neu geschrieben, damit ihre Zeitstempel bestehende Werkzeugzustände nicht unnötig invalidieren. Niemals Änderungen in `.build/t3/` als fertige Arbeit betrachten.
 

@@ -452,6 +452,7 @@ NodeTest.test(
         "package.json",
         JSON.stringify({ engines: { node: "26.13.1" }, packageManager: "pnpm@12.14.0" }),
       ],
+      ["integration/t3/composition.json", JSON.stringify({ additions: [], overrides: [] })],
       [
         "vendor/t3/package.json",
         JSON.stringify({ engines: { node: "26.13.1" }, packageManager: "pnpm@12.14.0" }),
