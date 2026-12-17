@@ -5,7 +5,7 @@ import type {
   ApplicationSave,
 } from "@t3tools/contracts/single-server/applications";
 import { readLocalApi } from "~/localApi";
-import { createMemoryHistory } from "@tanstack/react-router";
+import { createBrowserHistory, createMemoryHistory } from "@tanstack/react-router";
 import { projectRef, threadRef } from "@t3tools/client-runtime/single-server/references";
 import type { CDPSession } from "vite-plus/test/browser-playwright";
 import * as Schema from "effect/Schema";
@@ -1937,6 +1937,126 @@ it("restores each application's own section and unsent prompt across history and
   await open(b.thread);
   await expect.element(section).toHaveTextContent("Cover letter");
   expect(dispatchedCommands().filter((command) => command.type === "message.dispatch")).toEqual([]);
+});
+
+// Memory history skips blockers on back and forward. A same-origin frame gives
+// the router real popstate events without navigating the test runner.
+async function applicationHistory(path: string) {
+  const frame = document.createElement("iframe");
+  frame.hidden = true;
+  frame.src = "/favicon-16x16.png";
+  await new Promise<void>((resolve) => {
+    frame.onload = () => resolve();
+    document.body.append(frame);
+  });
+  const win = frame.contentWindow!;
+  win.history.replaceState(null, "", path);
+  const history = createBrowserHistory({ window: win });
+  return {
+    history,
+    win,
+    [Symbol.dispose]() {
+      history.destroy();
+      frame.remove();
+    },
+  };
+}
+
+it("keeps an edited application with its own chat through back, forward, discard and save", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("47c2c581-c0d5-48bc-82be-977ac1f0882a", "Anker");
+  const b = applicationFixture("b36a2d37-4601-4adf-9408-20ce91451c33", "Birke");
+  const saves: ApplicationSave[] = [];
+  await using _server = installFakeServer([a.thread, b.thread], {
+    extraProjects: [a.project, b.project],
+    applications: [a.application, b.application],
+    applicationRequest: async (request) => {
+      if (request.method === "GET") return Response.json({ postings: [], letters: [] });
+      const input: ApplicationSave = await request.json();
+      saves.push(input);
+      return Response.json({ ...b.application, ...input, revision: input.revision + 1 });
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  useRightPanelStore.getState().open(threadRef(b.thread.id), "assistant");
+  const pathA = "/threads/" + a.thread.id;
+  const pathB = "/threads/" + b.thread.id;
+  using visit = await applicationHistory(pathA);
+  const router = getRouter(visit.history);
+  await router.load();
+  // AppRoot owns the router for the entire browser history.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  const navigation = page.getByLabelText("Application navigation");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const notes = page.getByRole("textbox", { name: "Notes", exact: true });
+  const dialog = page.getByRole("alertdialog");
+  await expect.element(page.getByText("Anker: question 0")).toBeVisible();
+  await editor.click();
+  await insertText("Draft for A");
+  await expect.element(editor).toHaveTextContent("Draft for A");
+  await page.getByRole("button", { name: /Birke.*Design/ }).click();
+  await expect.element(navigation.getByText("Birke", { exact: true })).toBeVisible();
+  expect(router.state.location.pathname).toBe("/");
+  await button("Toggle right panel").click();
+  await expect.element(page.getByText("Birke: question 0", { exact: true })).toBeVisible();
+  expect(router.state.location.pathname).toBe(pathB);
+  await editor.click();
+  await insertText("Draft for B");
+  await expect.element(editor).toHaveTextContent("Draft for B");
+  const length = visit.history.length;
+  await button("Edit").click();
+  await notes.fill("Only for B");
+  await button("Cancel").click();
+  await button("Keep editing").click();
+  await expect.element(dialog).not.toBeInTheDocument();
+
+  visit.history.back();
+  await vi.waitFor(() => expect(visit.win.location.pathname).toBe("/"));
+  await expect.element(dialog).toBeVisible();
+  visit.history.back();
+  await vi.waitFor(() => expect(visit.win.location.pathname).toBe(pathA));
+  expect(dialog.elements()).toHaveLength(1);
+  expect(router.state.location.pathname).toBe(pathB);
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(visit.win.location.pathname).toBe(pathB));
+  await expect.element(notes).toHaveValue("Only for B");
+  await expect.element(editor).toHaveTextContent("Draft for B");
+  await expect.element(page.getByText("Anker: question 0")).not.toBeInTheDocument();
+  expect(saves).toEqual([]);
+  await button("Save").click();
+  await expect.element(page.getByText("Only for B")).toBeVisible();
+  expect(saves).toMatchObject([{ id: b.application.id, revision: 1, notes: "Only for B" }]);
+  visit.history.back();
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  await expect.element(navigation.getByText("Birke", { exact: true })).toBeVisible();
+  await button("Edit").click();
+  await notes.fill("Discard this note");
+  visit.history.back();
+  await button("Discard changes").click();
+  await expect.element(page.getByText("Anker: question 0")).toBeVisible();
+  await expect.element(editor).toHaveTextContent("Draft for A");
+  await expect.element(notes).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe(pathA);
+
+  await button("Edit").click();
+  await notes.fill("Keep A");
+  visit.history.forward();
+  await button("Keep editing").click();
+  await vi.waitFor(() => expect(visit.win.location.pathname).toBe(pathA));
+  await expect.element(notes).toHaveValue("Keep A");
+  visit.history.forward();
+  await button("Discard changes").click();
+  await expect.element(navigation.getByText("Birke", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Only for B")).toBeVisible();
+  visit.history.forward();
+  await expect.element(editor).toHaveTextContent("Draft for B");
+  expect(visit.history.length).toBe(length);
+  expect(saves).toHaveLength(1);
 });
 
 it("starts a general chat without applications and keeps it through first send and reload", async () => {

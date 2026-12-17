@@ -1,5 +1,6 @@
 import { ChatDocumentProvider } from "./documents/ChatDocumentReview";
 import { useDiscardGuard } from "./documents/useDiscardGuard";
+import { useApplicationLeave } from "./useApplicationLeave";
 import {
   NewApplicationTemplates,
   useApplicationTemplates,
@@ -151,6 +152,7 @@ export function ApplicationWorkspace({
   const active = routeProject
     ? records?.find((row) => applicationProject(row.id) === routeProject)
     : (records?.find((row) => row.id === selection) ?? records?.[0]);
+  if (base && base.revision !== 0 && base.id !== active?.id) setEditing(null);
   const area = (active && sections[active.id]) ?? "overview";
   const conversations = threads
     .filter(
@@ -364,18 +366,33 @@ export function ApplicationWorkspace({
     setEditing(blank());
     if (isMobile) setOpenMobile(false);
   }
-  function cancelEditing() {
-    if (busy) return;
-    if (!editing) return;
+  function hasEdits() {
+    if (!editing) return false;
     const original = editing.revision === 0 ? blank(editing.id) : active;
-    const changed = review
+    return review
       ? Object.keys(changes).length > 0
       : (editing.revision === 0 && !!postingUrl) ||
-        (Object.keys(editing) as (keyof ApplicationInput)[]).some(
-          (key) => editing[key] !== original?.[key],
-        );
-    editingGuard.guard(changed, dismiss);
+          (Object.keys(editing) as (keyof ApplicationInput)[]).some(
+            (key) => editing[key] !== original?.[key],
+          );
   }
+  function cancelEditing() {
+    if (!busy && editing) editingGuard.guard(hasEdits(), dismiss);
+  }
+  useApplicationLeave(
+    () => !!editing?.revision && hasEdits(),
+    (proceed, keep) => {
+      if (busy) return keep();
+      editingGuard.guard(
+        true,
+        () => {
+          dismiss();
+          proceed();
+        },
+        keep,
+      );
+    },
+  );
   const scope = active?.id === scopeId ? scopeId : null;
   function switchArea() {
     guard(!!dirtyRef.current && !chats, () => {
