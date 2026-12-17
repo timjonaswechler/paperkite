@@ -7275,7 +7275,7 @@
     {
       "source": "integration/t3/overrides/apps/web/src/components/ThreadRouteView.tsx",
       "target": "apps/web/src/components/ThreadRouteView.tsx",
-      "reason": "Use canonical single-server product URLs while preserving verified internal identity, draft namespaces, reserved characters and fail-closed legacy navigation.",
+      "reason": "Resolve single-server chat links inside their own workspace. A missing chat must not open the last application. Keep cached chats readable while deferring linked prompts until the server confirms the visible target.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "1dac3899cfceaa10fd22ed795dad7d53b78daed29815e7d3c3c0c50ec6ee0c6c"
     },
@@ -8152,7 +8152,7 @@
       "target": "apps/web/src/routes/_chat.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "c7392b05b7765e93c5983f78834e5c55d803ed6e5029dfb0abf49a7eeefc0099",
-      "reason": "Host the application workspace alongside the existing thread view during draft promotion and settings navigation without login or OAuth routes."
+      "reason": "Host the application workspace alongside the existing thread view during draft promotion and settings navigation without login or OAuth routes. Leave prompt handling to the resolved chat view."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/routes/_chat.index.tsx",
@@ -9167,7 +9167,7 @@
       "target": "apps/web/src/hooks/useThreadActions.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "e0cd0123747ad6220ecc3393085b2ad200e92d3f9dff2562df18c95759496b0b",
-      "reason": "Remove worktree deletion and VCS refresh side effects from ordinary thread deletion. Limit fallback navigation after deletion to independent chats in the same application."
+      "reason": "Remove worktree deletion and VCS refresh side effects from ordinary thread deletion. Limit fallback navigation after deletion to independent chats in the same application and respect recovery links chosen while deletion was pending."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/routes/__root.tsx",

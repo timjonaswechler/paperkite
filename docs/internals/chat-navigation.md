@@ -8,7 +8,15 @@ Auch eine gültige Unterhaltung kann in der kurzen Threadliste fehlen. Das passi
 
 Die [Routenansicht](../../integration/t3/overrides/apps/web/src/components/ThreadRouteView.tsx) gibt der [Arbeitsfläche](../../apps/web/src/paperkite/ApplicationWorkspace.tsx) das Projekt aus derselben Quelle, die das Öffnen des Chats ermöglicht. Erst wenn die Zuordnung feststeht, lässt sich zwischen einem allgemeinen Gespräch und einem [Bewerbungsprojekt](../../integration/t3/overrides/packages/contracts/src/single-server/applications.ts) unterscheiden. Fehlt der Bewerbungseintrag, darf weder die zuletzt geöffnete noch eine andere Bewerbung einspringen.
 
-Ein unbekannter Chat kann bei weiteren vorhandenen Chats zum Start führen und dort die vorherige Auswahl anzeigen ([#36](https://github.com/timjonaswechler/paperkite/issues/36)). Beim [Prüfen des Rückwegs](../operations/abnahme-web.md#zur-richtigen-bewerbung-zurückkehren) deshalb die bearbeitete Bewerbungs-ID und das tatsächliche Ziel nach einer Weiterleitung zusätzlich zum angezeigten Chat prüfen.
+### Was passiert mit einem Chatlink?
+
+Bei `/threads/$threadId` entscheidet der [Ladezustand des Ziels](../../integration/t3/overrides/apps/web/src/threadRoutes.ts) unabhängig von der Anzahl anderer Chats oder Entwürfe. Fehlt der Eintrag in der kurzen Liste, prüft T3 Upstream die einzelne Unterhaltung. Solange die Zuordnung unklar ist, bleibt die Arbeitsfläche frei.
+
+Der Browser darf ein zwischengespeichertes Gespräch anzeigen, während er die Verbindung aufbaut. Inzwischen könnte ein anderer Browser den Chat gelöscht haben. Deshalb übernimmt [ThreadLinkPrompt](../../integration/t3/overrides/apps/web/src/components/promptLinks/ThreadLinkPrompt.tsx) einen Text aus `?prompt=` erst nach Bestätigung durch die aktuelle Liste oder die Einzelabfrage. Das Ziel muss sichtbar sein. Bei Bewerbungen muss auch die zugehörige Bewerbung geladen sein. Der Text bleibt ungesendet.
+
+Bei einem [fehlenden oder gelöschten Chat](https://github.com/timjonaswechler/paperkite/issues/36) bleibt die Adresse erhalten. Die Person wählt selbst „Bewerbungen“ oder „Chats“. Für eine fehlende Bewerbung gibt es eine eigene Meldung. Bei unterbrochener Serververbindung nutzt „Erneut versuchen“ den vorhandenen Verbindungsaufbau. Der Filter für ausgeblendete Chats führt weiterhin zum Start.
+
+Wer einen Chat selbst löscht, möchte in der Bewerbung bleiben. Die [Löschaktion](../../integration/t3/overrides/apps/web/src/hooks/useThreadActions.ts) wählt dort einen anderen Chat oder die Übersicht. Hat die Person in der Zwischenzeit schon einen Rückweg gewählt, behält dieser Vorrang. Beim [Prüfen des Rückwegs](../operations/abnahme-web.md#zur-richtigen-bewerbung-zurückkehren) deshalb das bewusste Löschen und den späteren Aufruf der alten Adresse getrennt prüfen.
 
 ## Was passiert mit lokalen Änderungen?
 

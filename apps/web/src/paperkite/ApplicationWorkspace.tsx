@@ -19,12 +19,19 @@ import {
   applicationProject,
   isApplicationProject,
 } from "@t3tools/contracts/single-server/applications";
-import { useMatches, useNavigate } from "@tanstack/react-router";
+import { Link, useMatches, useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-import { T, useGT } from "gt-react";
-import { ClipboardPenLineIcon, PencilIcon, PlusIcon, SquarePenIcon } from "lucide-react";
+import { useGT } from "gt-react";
+import {
+  BriefcaseBusinessIcon,
+  ClipboardPenLineIcon,
+  MessagesSquareIcon,
+  PencilIcon,
+  PlusIcon,
+  SquarePenIcon,
+} from "lucide-react";
 import { useRef, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { settlePromise } from "@t3tools/client-runtime/single-server/state/runtime";
 import { readLocalApi } from "../localApi";
@@ -68,6 +75,7 @@ import {
 } from "../state/entities";
 import { projectCommands } from "../state/projects";
 import { useAtomCommand } from "../state/use-atom-command";
+import { serverConnection } from "../connection/catalog";
 
 import { ApplicationPanel, ApplicationPanelControls, type PanelRequest } from "./ApplicationPanel";
 const endpoint = "/api/paperkite/applications";
@@ -149,7 +157,7 @@ export function ApplicationWorkspace({
   const openDraft = useNewThreadHandler();
   const ready = useServerShellBootstrapped();
   const threads = useVisibleThreadShells();
-  const active = routeProject
+  const active = thread
     ? records?.find((row) => applicationProject(row.id) === routeProject)
     : (records?.find((row) => row.id === selection) ?? records?.[0]);
   if (base && base.revision !== 0 && base.id !== active?.id) setEditing(null);
@@ -794,20 +802,22 @@ export function ApplicationWorkspace({
   }
   if (!records)
     return (
-      <div className="m-auto text-sm text-muted-foreground">
-        {error ? (
-          <Button
-            onClick={() => {
-              setError("");
-              setRequest(() => Effect.suspend(() => load));
-            }}
-          >
-            {gt("Try again")}
-          </Button>
-        ) : (
-          gt("Loading…")
-        )}
-      </div>
+      <>
+        {navigation}
+        <SidebarInset className="h-dvh" inert={background}>
+          {error ? (
+            <WorkspaceError
+              reason="load"
+              onRetry={() => {
+                setError("");
+                setRequest(() => Effect.suspend(() => load));
+              }}
+            />
+          ) : (
+            <div className="m-auto text-sm text-muted-foreground">{gt("Loading…")}</div>
+          )}
+        </SidebarInset>
+      </>
     );
   const overview = (details: ReactNode) => (
     <main className="min-h-0 min-w-0 flex-1">
@@ -931,7 +941,7 @@ export function ApplicationWorkspace({
         </ChatDocumentProvider>
       ) : thread && !active ? (
         <SidebarInset className="h-dvh">
-          <UnavailableThread />
+          <WorkspaceError reason="application" />
         </SidebarInset>
       ) : (
         overview(null)
@@ -940,17 +950,54 @@ export function ApplicationWorkspace({
   );
 }
 
-export function UnavailableThread() {
+export function WorkspaceError(
+  props:
+    | { reason: "missing" | "application" | "unreachable" }
+    | { reason: "load"; onRetry: () => void },
+) {
+  const gt = useGT();
+  const reconnect = useAtomCommand(serverConnection.retryNow);
+  const { title, description, retry } = {
+    missing: {
+      title: gt("Chat not found"),
+      description: gt("Check the link. The chat may have been deleted or archived."),
+      retry: null,
+    },
+    application: {
+      title: gt("Application not found"),
+      description: gt("The application this chat belongs to is no longer available."),
+      retry: null,
+    },
+    unreachable: {
+      title: gt("Could not reach the server"),
+      description: gt("Check your connection and try again."),
+      retry: () => void reconnect(),
+    },
+    load: {
+      title: gt("Could not load applications"),
+      description: null,
+      retry: props.reason === "load" ? props.onRetry : null,
+    },
+  }[props.reason];
   return (
-    <Empty className="flex-1">
-      <EmptyHeader>
-        <EmptyTitle>
-          <T>Thread unavailable</T>
-        </EmptyTitle>
-        <EmptyDescription>
-          <T>Could not open the link</T>
-        </EmptyDescription>
+    <Empty>
+      <EmptyHeader role="alert">
+        <EmptyTitle>{title}</EmptyTitle>
+        {description && <EmptyDescription>{description}</EmptyDescription>}
       </EmptyHeader>
+      <div className="flex flex-wrap justify-center gap-2">
+        {retry && <Button onClick={retry}>{gt("Try again")}</Button>}
+        {props.reason !== "load" && (
+          <Button variant="outline" render={<Link to="/" replace />}>
+            <BriefcaseBusinessIcon />
+            {gt("Applications")}
+          </Button>
+        )}
+        <Button variant="outline" render={<Link to="/chats" replace />}>
+          <MessagesSquareIcon />
+          {gt("Chats")}
+        </Button>
+      </div>
     </Empty>
   );
 }

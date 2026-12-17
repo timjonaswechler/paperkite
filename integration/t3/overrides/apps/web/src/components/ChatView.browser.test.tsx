@@ -11,6 +11,7 @@ import type {
 } from "@t3tools/contracts/single-server/applications";
 import { readLocalApi } from "~/localApi";
 import { createBrowserHistory, createMemoryHistory } from "@tanstack/react-router";
+import { ConnectionError } from "@t3tools/client-runtime/single-server/model";
 import { projectRef, threadRef } from "@t3tools/client-runtime/single-server/references";
 import type { CDPSession } from "vite-plus/test/browser-playwright";
 import * as Schema from "effect/Schema";
@@ -41,6 +42,7 @@ import {
   compileResolvedKeybindingsConfig,
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
@@ -63,6 +65,7 @@ import { usePromptStashStore } from "~/promptStashStore";
 import { selectSelectedRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { serverShell } from "~/state/shell";
 import { threadDetails, threadShells } from "~/state/threads";
 import {
   PROJECT_ID,
@@ -1859,7 +1862,7 @@ it("opens a linked application chat on a fresh browser and respects the saved pa
   ).toEqual([]);
 });
 
-it.each(["no other chats", "no matching application"])(
+it.each(["no other chats", "another chat", "only a local draft", "no matching application"])(
   "shows an unavailable link with %s without creating a conversation or selecting another application",
   async (reason) => {
     using _drafts = isolatedDrafts();
@@ -1867,10 +1870,18 @@ it.each(["no other chats", "no matching application"])(
     const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8176", "Wharf");
     const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8177", "Elsewhere");
     const orphaned = reason === "no matching application";
-    await using _server = installFakeServer(orphaned ? [a.thread] : [], {
-      extraProjects: orphaned ? [a.project, b.project] : [],
-      applications: orphaned ? [b.application] : [],
+    const threads = orphaned ? [a.thread] : reason === "another chat" ? [b.thread] : [];
+    await using server = installFakeServer(threads, {
+      extraProjects: orphaned ? [a.project, b.project] : [b.project],
+      applications: [b.application],
     });
+    const store = useComposerDraftStore.getState();
+    if (reason === "only a local draft") {
+      const draft = DraftId.make("elsewhere");
+      store.setProjectDraftThreadId(projectRef(b.project.id), draft, { threadId: b.thread.id });
+      store.setPrompt(draft, "Unsent draft for Elsewhere");
+    }
+    const before = useComposerDraftStore.getState();
     // Unknown fixture IDs normally wait for their first message. A real missing thread fails
     // its initial socket snapshot, then the native loader confirms the miss over HTTP.
     using _subscription = orphaned
@@ -1888,15 +1899,28 @@ it.each(["no other chats", "no matching application"])(
       onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
     });
     const path = "/threads/" + a.thread.id;
-    const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+    const query = reason === "another chat" ? "" : "?prompt=Do+not+store+this";
+    const router = getRouter(createMemoryHistory({ initialEntries: [path + query] }));
     await router.load();
     // AppRoot owns the router for this unavailable link.
     await using _app = await render(<AppRoot router={router} />, { router: false });
-    await expect.element(page.getByText("Thread unavailable", { exact: true })).toBeVisible();
+    const alert = page.getByRole("alert");
+    await expect
+      .element(
+        alert.getByText(orphaned ? "Application not found" : "Chat not found", { exact: true }),
+      )
+      .toBeVisible();
     if (!orphaned) {
-      expect(_server.httpRequests).toContain(`/api/orchestration/threads/${a.thread.id}/bounded`);
+      expect(server.httpRequests).toContain(`/api/orchestration/threads/${a.thread.id}/bounded`);
     }
     expect(router.state.location.pathname).toBe(path);
+    expect(server.threads).toEqual(threads);
+    const after = useComposerDraftStore.getState();
+    expect(after.draftThreadsByThreadKey).toEqual(before.draftThreadsByThreadKey);
+    expect(after.draftsByThreadKey).toEqual(before.draftsByThreadKey);
+    const other = page.getByRole("button", { name: /Elsewhere.*Design/ });
+    await expect.element(other).toBeVisible();
+    expect(other.element().hasAttribute("aria-current")).toBe(false);
     expect(document.querySelector('[data-testid="composer-editor"]')).toBeNull();
     await expect.element(page.getByLabelText("Application navigation")).not.toBeInTheDocument();
     expect(
@@ -1904,15 +1928,138 @@ it.each(["no other chats", "no matching application"])(
         (command) => command.type === "thread.create" || command.type === "message.dispatch",
       ),
     ).toEqual([]);
-    await page
-      .getByRole("group", { name: "Workspace", exact: true })
-      .getByRole("button", { name: "Chats", exact: true })
-      .click();
+    if (reason === "another chat") {
+      const applications = page.getByRole("link", { name: "Applications", exact: true });
+      await act(() => applications.element().focus());
+      await userEvent.keyboard("{Enter}");
+      await expect
+        .element(
+          page.getByLabelText("Application navigation").getByText("Elsewhere", { exact: true }),
+        )
+        .toBeVisible();
+      expect(router.state.location.pathname).toBe("/");
+      return;
+    }
+    await page.getByRole("link", { name: "Chats", exact: true }).click();
     await expect
       .element(page.getByRole("main").getByRole("heading", { name: "Chats" }))
       .toBeVisible();
   },
 );
+
+it("keeps a tagged chat hidden and ignores its linked prompt", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8179", "Wharf");
+  await using server = installFakeServer([{ ...a.thread, tags: ["hidden"] }], {
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  server.config = {
+    ...server.config,
+    settings: { ...server.config.settings, hideTaggedThreads: true, hiddenThreadTags: ["hidden"] },
+  };
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const path = "/threads/" + a.thread.id + "?prompt=Not+for+this+chat";
+  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await router.load();
+  // AppRoot owns the filtered shell and the redirect from a hidden thread.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByLabelText("Application navigation")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/");
+  expect(useComposerDraftStore.getState().getComposerDraft(threadRef(a.thread.id))).toBeNull();
+  await expect.element(page.getByTestId("composer-editor")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Wharf: question 0")).not.toBeInTheDocument();
+});
+
+it("keeps a failed connection distinct from a missing chat and retries the same link", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8178", "Jetty");
+  await using server = installFakeServer([a.thread], {
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  const connect = server.connect.bind(server);
+  using connection = vi
+    .spyOn(server, "connect")
+    .mockReturnValueOnce(Effect.fail(new ConnectionError({ message: "Offline", blocked: true })));
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const path = "/threads/" + a.thread.id;
+  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await router.load();
+  // AppRoot handles connection recovery and the original route together.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText("Could not reach the server")).toBeVisible();
+  expect(router.state.location.pathname).toBe(path);
+  await expect.element(page.getByLabelText("Application navigation")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect.element(page.getByText("Jetty: question 0")).toBeVisible();
+  expect(router.state.location.pathname).toBe(path);
+
+  // Another browser could have deleted this chat while disconnected. Cached
+  // messages may remain visible, but a prompt must wait for the next snapshot.
+  const held = Promise.withResolvers<void>();
+  using _release = { [Symbol.dispose]: () => held.resolve() };
+  connection.mockImplementation((target) =>
+    Effect.promise(() => held.promise).pipe(Effect.andThen(connect(target))),
+  );
+  await act(() => {
+    for (const closed of server.closed) {
+      Deferred.doneUnsafe(closed, Effect.fail(new ConnectionError({ message: "Disconnected" })));
+    }
+  });
+  await vi.waitFor(() => expect(appAtomRegistry.get(serverShell.statusAtom)).not.toBe("live"));
+  await act(() => router.navigate({ href: path + "?prompt=After+reconnect" }));
+  await expect.element(page.getByText("Jetty: question 0")).toBeVisible();
+  expect(useComposerDraftStore.getState().getComposerDraft(threadRef(a.thread.id))).toBeNull();
+  expect(router.state.location.searchStr).toContain("prompt=");
+  held.resolve();
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("After reconnect");
+  expect(router.state.location.searchStr).toBe("");
+});
+
+it("retries a failed application lookup before accepting the linked prompt", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8180", "Riverside");
+  let available = false;
+  await using _server = installFakeServer([a.thread], {
+    extraProjects: [a.project],
+    applicationRequest: async (request) => {
+      if (new URL(request.url).pathname.endsWith("/preparations")) {
+        return Response.json({ postings: [], letters: [] });
+      }
+      return available ? Response.json([a.application]) : new Response(null, { status: 503 });
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const path = "/threads/" + a.thread.id;
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [path + "?prompt=For+Riverside"] }),
+  );
+  await router.load();
+  // AppRoot loads chat history and the application list independently.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Could not load applications");
+  expect(useComposerDraftStore.getState().getComposerDraft(threadRef(a.thread.id))).toBeNull();
+  await expect.element(page.getByTestId("composer-editor")).not.toBeInTheDocument();
+  available = true;
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect.element(page.getByText("Riverside: question 0")).toBeVisible();
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("For Riverside");
+  expect(router.state.location.pathname).toBe(path);
+  expect(router.state.location.searchStr).toBe("");
+});
 
 it.each(["a local draft", "an older thread"])(
   "keeps the application in the center when %s opens by thread link before its shell arrives",
@@ -1921,12 +2068,25 @@ it.each(["a local draft", "an older thread"])(
     using _style = await installStyles();
     const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8171", "Harbor");
     const local = source === "a local draft";
-    await using _server = installFakeServer(local ? [] : [{ ...a.thread, olderSettled: true }], {
-      extraProjects: [a.project],
-      applications: [a.application],
-    });
+    const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8172", "Marina");
+    await using server = installFakeServer(
+      local ? [] : [b.thread, { ...a.thread, olderSettled: true }],
+      {
+        extraProjects: [b.project, a.project],
+        applications: [b.application, a.application],
+      },
+    );
     // The full thread arrives before the summary of its family.
     using _family = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadFamily, () => Effect.never);
+    const held = Promise.withResolvers<void>();
+    using _release = { [Symbol.dispose]: () => held.resolve() };
+    const subscribe = server.handlers[ORCHESTRATION_V2_WS_METHODS.subscribeThread];
+    if (!subscribe) throw new Error("Missing thread subscription fixture.");
+    using _slow = local
+      ? undefined
+      : answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribeThread, (input) =>
+          Stream.unwrap(Effect.promise(() => held.promise).pipe(Effect.as(subscribe(input)))),
+        );
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
       onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -1938,13 +2098,29 @@ it.each(["a local draft", "an older thread"])(
       store.setPrompt(draft, "Only in the local draft");
     }
     useRightPanelStore.getState().open(threadRef(a.thread.id), "assistant");
-    const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] }));
+    const path = "/threads/" + a.thread.id;
+    const router = getRouter(
+      createMemoryHistory({ initialEntries: [path + (local ? "" : "?prompt=Linked+note")] }),
+    );
     await router.load();
     // AppRoot owns the router for the direct link.
     await using _app = await render(<AppRoot router={router} />, { router: false });
     const editor = page.getByTestId("composer-editor");
     if (local) await expect.element(editor).toHaveTextContent("Only in the local draft");
-    else await expect.element(page.getByText("Harbor: question 0")).toBeVisible();
+    else {
+      await expect.element(page.getByRole("button", { name: /Marina.*Design/ })).toBeVisible();
+      expect(router.state.location.pathname).toBe(path);
+      expect(useComposerDraftStore.getState().getComposerDraft(threadRef(a.thread.id))).toBeNull();
+      await expect.element(page.getByLabelText("Application navigation")).not.toBeInTheDocument();
+      await expect
+        .element(page.getByRole("status", { name: "Loading", exact: true }))
+        .toBeVisible();
+      await expect.element(editor).not.toBeInTheDocument();
+      held.resolve();
+      await expect.element(page.getByText("Harbor: question 0")).toBeVisible();
+      await expect.element(editor).toHaveTextContent("Linked note");
+      expect(router.state.location.searchStr).toBe("");
+    }
     await expect.element(editor).toBeVisible();
     expect(editor.element().closest("[data-chat-column]") !== null).toBe(false);
     await expect

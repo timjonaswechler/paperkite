@@ -242,6 +242,7 @@ export interface FakeThread {
   readonly providerThreads?: ReadonlyArray<OrchestrationV2ProviderThread>;
   readonly checkpoints?: OrchestrationV2ThreadProjection["checkpoints"];
   readonly issues?: OrchestrationV2ThreadShell["issues"];
+  readonly tags?: OrchestrationV2ThreadShell["tags"];
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
   readonly runtimeRequests?: OrchestrationV2ThreadProjection["runtimeRequests"];
@@ -332,6 +333,7 @@ export function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     worktreePath: null,
     activeProviderThreadId: thread.providerThreads?.[0]?.id ?? null,
     ...(thread.issues === undefined ? {} : { issues: thread.issues }),
+    ...(thread.tags === undefined ? {} : { tags: thread.tags }),
     lineage: {
       rootThreadId: parentOf(thread) ?? thread.id,
       parentThreadId: parentOf(thread) ?? null,
@@ -523,7 +525,9 @@ class FakeServer implements AsyncDisposable {
         if (
           options.applicationRequest &&
           url.pathname.startsWith("/api/paperkite/applications") &&
-          (url.pathname !== "/api/paperkite/applications" || init?.method === "POST")
+          (url.pathname !== "/api/paperkite/applications" ||
+            init?.method === "POST" ||
+            !options.applications)
         )
           return options.applicationRequest(new Request(url, init));
         if (url.pathname === "/api/paperkite/applications" && options.applications)

@@ -19,7 +19,7 @@ import {
   ThreadId,
   type ThreadRef,
 } from "@t3tools/contracts/single-server";
-import { useRouter, type RouterHistory } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
@@ -55,7 +55,11 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
-import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
+import {
+  buildThreadRouteParams,
+  isThreadRoutePathname,
+  resolveThreadRouteRef,
+} from "../threadRoutes";
 import { useUiStateStore } from "../uiStateStore";
 import { showThreadUndoNotice } from "./showThreadUndoNotice";
 import { useNewThreadHandler } from "./useHandleNewThread";
@@ -452,12 +456,13 @@ export function useThreadActions() {
       delegatedUnderParent: readDelegatedUnderParent(),
     });
     let navigatedDuringDelete = false;
-    // The missing-thread redirect and the index draft replace this entry; any other history
-    // action while the delete is pending is the user's own choice, which must win.
-    const onHistoryChange: Parameters<RouterHistory["subscribe"]>[0] = ({ action }) => {
-      if (action.type !== "REPLACE") navigatedDuringDelete = true;
-    };
-    const stopWatchingHistory = router.history.subscribe(onHistoryChange);
+    // Consuming a linked prompt replaces the same chat URL. A recovery link can
+    // also replace history, but its destination must win over the delete fallback.
+    const stopWatchingHistory = router.history.subscribe(({ action, location }) => {
+      if (action.type !== "REPLACE" || !isThreadRoutePathname(location.pathname, threadRef)) {
+        navigatedDuringDelete = true;
+      }
+    });
     const deleteResult = await deleteThreadMutation({ threadId: threadRef.threadId }).finally(
       stopWatchingHistory,
     );

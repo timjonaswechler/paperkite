@@ -59,6 +59,15 @@ Zwei Bewerbungen mit unterschiedlichen IDs anlegen. Für die Zuordnungsprobe hei
 
 Auch ohne geöffneten Chat über die Seitenleiste wechseln. Rubrik und Browserverlauf getrennt protokollieren. Ohne eigenen Verlaufseintrag lässt sich die frühere Auswahl über die Zurück-Taste nicht prüfen. Eine ausdrücklich gewählte Zielrubrik, etwa über einen fertigen Brief, hat Vorrang.
 
+**Gegenprobe mit einem Chatlink**
+
+1. Vor dem Anlegen des ersten Chats `/threads/00000000-0000-4000-8000-000000000036` aufrufen. Mit nur einem lokalen Entwurf und anschließend mit den beiden Chats A und B wiederholen. In B einen ungesendeten Satz lassen. Vor und nach jedem Aufruf die Bewerbungs- und Chat-IDs, die Nachrichtenanzahl je Chat und die lokalen Entwürfe vergleichen. Ein Durchgang enthält zusätzlich `?prompt=Testtext`.
+2. Sobald die Einzelabfrage den fehlenden Chat mit HTTP 404 bestätigt, muss „Chat nicht gefunden“ erscheinen. Die Adresse bleibt stehen. Kein Editor, keine ausgewählte Bewerbung, kein neuer Entwurf und keine weitere Nachricht. Die beiden Rückwege „Bewerbungen“ und „Chats“ getrennt mit Maus und Tastatur prüfen.
+3. Die Adresse von A kopieren und den letzten Chat von A über seine Aktionen löschen. Die Übersicht von A bleibt geöffnet. Erst der Aufruf der kopierten Adresse zeigt die Meldung. Für diesen Vergleich zählt der Zustand **nach** dem Löschen. In B muss der ungesendete Satz noch vorhanden sein.
+4. Im [Chromium-Test](../../integration/t3/overrides/apps/web/src/components/ChatView.browser.test.tsx) bei einem gültigen älteren Chat die Detailantwort zurückhalten. Bis zur Freigabe weder die andere Bewerbung noch einen Entwurf aus dem Link anzeigen. Anschließend gehören Dokument, Assistent und verlinkter Text zu A. Bei fehlender Bewerbung stattdessen „Bewerbung nicht gefunden“ erwarten. Bei unterbrochener Verbindung muss „Erneut versuchen“ zum ursprünglichen Chat führen. Ausgeblendete Chats bleiben verborgen.
+5. Den Chat von A in einem Browserprofil öffnen und das Profil schließen. Den Chat in einem zweiten Profil löschen. Im ersten Profil den alten Link mit `?prompt=Testtext` öffnen und die Verbindung zu `/ws` zunächst zurückhalten. Ein zwischengespeichertes Gespräch darf lesbar bleiben. Weder vor noch nach der Serverantwort darf der Text in einem Entwurf stehen. Ohne Löschung wiederholen. Erst bei bestätigtem Ziel erscheint der Text genau einmal im Editor von A und verschwindet aus der Adresse.
+6. Die erste Antwort von `GET /api/paperkite/applications` im Testbrowser durch HTTP 503 ersetzen. „Bewerbungen konnten nicht geladen werden“ erwarten. „Erneut versuchen“ lädt die Zuordnung am selben Link. Ein Fehler der Einzelabfrage des Chats darf ebenfalls keine Löschmeldung auslösen. Dazu die ersten Antworten auf `/api/orchestration/threads/<ID>/bounded` durch 503 ersetzen und erst danach die echte 404 für die unbekannte ID durchlassen.
+
 **Gegenprobe mit ausgefüllten Dokumenten**
 
 1. Die [Beispielvorlagen](#unterlagen-erstellen-und-wiederfinden) verwenden. In A und B je einen Lebenslauf und ein Anschreiben mit vier unterscheidbaren Namen speichern. IDs, Vorlagen und Revisionen festhalten. Vom Chat A über die Seitenleiste zur Übersicht von B und dann zum Chat B wechseln.
@@ -143,7 +152,8 @@ Die Browsergruppe benötigt Playwright-Chromium und dessen Systembibliotheken. F
   set -e
   cd .build/t3
   pnpm --config.verify-deps-before-run=error --filter @t3tools/web exec vp test run \
-    --project unit src/state/threads.test.ts src/onboarding/firstRun.logic.test.ts
+    --project unit src/state/threads.test.ts src/onboarding/firstRun.logic.test.ts \
+    src/threadRoutes.test.ts src/hooks/useThreadActions.undo.test.ts
   pnpm --config.verify-deps-before-run=error --filter @t3tools/web exec vp test run \
     --project browser --maxWorkers=1 src/components/ChatView.browser.test.tsx \
     src/components/chat/QueuedRunsControl.browser.test.tsx \

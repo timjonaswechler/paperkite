@@ -16,7 +16,9 @@ Ein technischer Fund gehört zur [T3-Prüfung #40](https://github.com/timjonaswe
 
 **Rückweg im Browser.** Bei Änderungen am [Bewerbungsformular](https://github.com/timjonaswechler/paperkite/issues/35), [Lebenslauf oder Anschreiben](https://github.com/timjonaswechler/paperkite/issues/46) fragt Paperkite vor dem Verlassen nach. „Weiter bearbeiten“ erhält den Text und die Zuordnung zum Chat. Beim ersten Senden wechselt die Chatadresse, die Dokumenteingabe bleibt erhalten. Die [Gegenproben](docs/operations/abnahme-web.md#zur-richtigen-bewerbung-zurückkehren) verwenden zwei Bewerbungen und getrennte gespeicherte Fassungen.
 
-**Noch offen.** Bei weiteren Chats kann [ein unbekannter Link still zur Übersicht einer anderen Bewerbung führen](https://github.com/timjonaswechler/paperkite/issues/36). Die Importhilfe kopiert eine Frage. Eine dauerhafte Zuordnung zu einem Gespräch fehlt. Geplante Nachrichten haben eine Auftrags-ID, eine eigene Ergebnisrubrik bleibt offen.
+**[Chatlinks](https://github.com/timjonaswechler/paperkite/issues/36).** Bei einem fehlenden Chat bleibt die Adresse stehen. „Bewerbungen“ und „Chats“ bieten einen Rückweg. Bei einem Verbindungsfehler öffnet „Erneut versuchen“ dieselbe Adresse. Erst wenn das Ziel feststeht, darf ein mitgegebener Text in den Entwurf gelangen.
+
+**Noch offen.** Beim Wechsel zwischen Bewerbungen ohne geöffneten Assistenten die Rubrik, den Browserverlauf und das Neuladen getrennt prüfen. Die Importhilfe kopiert eine Frage. Eine dauerhafte Zuordnung zu einem Gespräch fehlt. Geplante Nachrichten haben eine Auftrags-ID, eine eigene Ergebnisrubrik bleibt offen.
 
 **Einstieg.** [#9](https://github.com/timjonaswechler/paperkite/issues/9) umfasst den ersten Start ohne eingerichteten Anbieter und die Wiederaufnahme. Eine manuelle Bewerbung blieb im selben Browserprofil nach Browser- und Serverneustart erhalten. Ein frisches Profil sah erneut die Einrichtung. Eine [verlorene Speicherbestätigung](https://github.com/timjonaswechler/paperkite/issues/34) konnte trotz gespeicherter Bewerbung zur Vorlagenwarnung führen.
 
