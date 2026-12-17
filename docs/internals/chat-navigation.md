@@ -8,6 +8,8 @@ Auch eine gültige Unterhaltung kann in der kurzen Threadliste fehlen. Das passi
 
 Die [Routenansicht](../../integration/t3/overrides/apps/web/src/components/ThreadRouteView.tsx) gibt der [Arbeitsfläche](../../apps/web/src/paperkite/ApplicationWorkspace.tsx) das Projekt aus derselben Quelle, die das Öffnen des Chats ermöglicht. Erst wenn die Zuordnung feststeht, lässt sich zwischen einem allgemeinen Gespräch und einem [Bewerbungsprojekt](../../integration/t3/overrides/packages/contracts/src/single-server/applications.ts) unterscheiden. Fehlt der Bewerbungseintrag, darf weder die zuletzt geöffnete noch eine andere Bewerbung einspringen.
 
+Zwei weitere Zustände sind beim [Prüfen des Rückwegs](../operations/abnahme-web.md#zur-richtigen-bewerbung-zurückkehren) entscheidend. Ein offenes Bearbeitungsformular kann noch zu B gehören, während die Route bereits den Chat von A anzeigt ([#35](https://github.com/timjonaswechler/paperkite/issues/35)). Ein unbekannter Chat kann bei weiteren vorhandenen Chats zum Start führen und dort die vorherige Auswahl anzeigen ([#36](https://github.com/timjonaswechler/paperkite/issues/36)). Deshalb die bearbeitete Bewerbungs-ID und das tatsächliche Ziel nach einer Weiterleitung zusätzlich zum angezeigten Chat prüfen.
+
 ## Wo erscheint der Chat?
 
 Ein Bewerbungsprojekt begrenzt die Auswahl von Chats, Entwürfen und Ordnern. Die Arbeitsfläche in der Mitte gehört der Bewerbung. Die zuletzt gewählte Rubrik gilt je Bewerbung, solange die Arbeitsfläche geladen bleibt. Die native Panelanordnung gehört dagegen zum jeweiligen Thread. Auf einem neuen Gerät öffnet ein Gesprächslink den [Assistenten](../../apps/web/src/paperkite/ApplicationPanel.tsx). Eine vorhandene Anordnung oder ein bewusst geschlossenes Panel hat Vorrang.

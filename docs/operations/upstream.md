@@ -34,6 +34,28 @@ Der Plan meldet geänderte Originale im Terminal und unter `sourceReviews` in de
 
 Die Zusatzprüfung erfasst nur eingetragene Funktionen. Wer Logik aus T3 auslagert, ergänzt den Originalpfad und dessen SHA-256 am aktuellen Pin in `sourceChecks`. Für jede betroffene Paperkite-Datei den Zielpfad (`target`), den Testpfad und den Prüffall eintragen. Beide Pfade sind relativ zum zusammengesetzten Workspace. Der Plan ermittelt daraus die bearbeitbare Quelldatei im Projekt.
 
+### Den tatsächlich verwendeten Pfad nachweisen
+
+Für den jeweiligen [Bewerbungsablauf](abnahme-web.md) im Webclient oder Server beginnen und dem Aufruf bis zur betroffenen Funktion folgen. Die genannte Testdatei kann einen gemeinsamen Baustein oder die ursprüngliche SDK-Variante prüfen. Den zweiten Weg gezielt auslösen, wenn die Weboberfläche einen anderen Einstieg nutzt. Beispiel für eine Gegenprobe beim Senden ist eine einzelne ausbleibende Antwort bei weiterhin funktionierender Verbindung. Ein erfolgreicher Test nach Socketwechsel beantwortet diese Frage nicht.
+
+Im [eingerichteten Checkout](development.md#einrichten-und-prüfen) nach der Komposition die betroffenen Tests ausführen. Für die Verbindungs-, Chatlisten- und Stoppfälle sind die folgenden Befehle ein Einstieg. Für den sichtbaren Chat und die Warteschlange folgen die [Browserprüfungen](abnahme-web.md#ausgewählte-automatisierte-prüfungen).
+
+```bash
+(
+  set -e
+  cd .build/t3
+  pnpm --config.verify-deps-before-run=error --filter @t3tools/client-runtime exec vp test run \
+    src/single-server/connection.test.ts src/rpc/session.test.ts \
+    src/single-server/state/thread-inbox.test.ts src/state/threadHistoryMerge.test.ts
+  pnpm --config.verify-deps-before-run=error --filter t3 exec vp test run \
+    src/orchestration-v2/SteeringCompletion.integration.test.ts \
+    -t 'keeps a queued message queued when promoted|refuses a steer after Stop|queues a plain send behind the stopped queue' \
+    --reporter=verbose
+)
+```
+
+In der Ausgabe die Testnamen und die Zahl der ausgeführten Fälle kontrollieren. Bei einer geänderten Testauswahl den Grund vermerken. Die [CI](../../.github/workflows/ci.yml) führt die Web- und Serversuiten aus. Die Typprüfung für die Client-Laufzeit führt deren Tests nicht aus. [#40](https://github.com/timjonaswechler/paperkite/issues/40) ordnet die zusätzlichen Nachweise den betroffenen Nutzerwegen zu.
+
 ## Was automatisch übernommen wird
 
 Die verwendeten unveränderten T3-Module stammen nach dem Pinwechsel aus dem neuen Stand. Kein manuelles Übertragen ihrer Implementierung ist nötig. Ersetzte Dateien bleiben dagegen unsere Wartungsverantwortung. Die Hashprüfung erzwingt deren erneute Prüfung; sie löst Konflikte nicht selbst.

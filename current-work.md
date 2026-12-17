@@ -1,20 +1,28 @@
-# Paperkite: Gesamtauftrag und aktuelle Arbeit
+# Paperkite · Auftrag und Arbeitsstand
 
-Maßgeblich bleiben die [Architektur](docs/internals/architecture.md), der [Entwicklungsablauf](docs/operations/development.md) und der [Updateablauf](docs/operations/upstream.md).
+**[Projektziel und aktuelle Aufgabe in #33](https://github.com/timjonaswechler/paperkite/issues/33)** · [Prüfanleitung](docs/operations/abnahme-web.md) · [Architektur](docs/internals/architecture.md) · [Entwicklung](docs/operations/development.md) · [T3 aktualisieren](docs/operations/upstream.md)
 
-## Zwischenstand vom 16. Dezember 2026
+Eine Person soll eine Bewerbung ohne KI anlegen, ihre Unterlagen als PDF herunterladen und später auch bei zwei ähnlichen Stellen die richtige Fassung und den nächsten Schritt erkennen. Sie nutzt einen Browser auf ihrem eigenen Rechner. Für die Erprobung übernimmt der Betreiber eines Linux-Servers Dokumentwerkzeuge, Sicherungen und Updates. Wer echte Daten speichern und einsehen darf, ist noch offen.
 
-Der Ausbau weiterer Bewerbungsfunktionen pausiert während der Architekturprüfung. Die erste Prüfung für [#1](https://github.com/timjonaswechler/paperkite/issues/1) hat geklärt, wann ein Bewerbungschat die Mitte belegen konnte. Die frühere Arbeitsfläche kannte die Projekt-ID teilweise erst aus der kurzen Threadliste. Die native Ansicht konnte denselben Chat bereits aus einem Entwurf oder den Detaildaten anzeigen. Jetzt verwenden beide dieselbe Zuordnung. Die [Regeln für Bewerbungen und Chats](docs/internals/chat-navigation.md) beschreiben auch Direktlinks und die Grenzen der Zuordnung.
+## Wo weiterarbeiten?
 
-**Umgesetzt.** Unter `/` stehen die Bewerbungen mit ihren Dokumenten und dem Assistenten rechts. Unter `/chats` können allgemeine Gespräche ohne Bewerbung beginnen und die Mitte verwenden. Der Wechsel erhält die Dokumentrubrik je Bewerbung während der laufenden Ansicht. Ein Neuladen startet die Bewerbung in der Übersicht. Entwürfe und Gesprächsverläufe bleiben in den nativen Speichern.
+Den Fortschritt, die Zuständigkeit und die nächste Prüfung im passenden Teil-Issue von [#33](https://github.com/timjonaswechler/paperkite/issues/33) führen. Vor einer Änderung den dort beschriebenen Fall am eigenen Stand prüfen. Danach den tatsächlich geprüften Commit, Beobachtung, Gegenprobe und offene Grenze im selben Issue festhalten. Die [Prüfanleitung](docs/operations/abnahme-web.md) bleibt auch ohne lokale Prüfdateien verwendbar.
 
-**Offen in #1.** Für allgemeine Chats dient vorerst das vorhandene technische Projekt „Kein Projekt“. Ein eigener gemeinsamer Ordner für Verwaltungsaufgaben ist noch zu klären. Der Vorlagenimport verknüpft bisher keinen Chat. Geplante Nachrichten verweisen auf ihren Auftrag, eine eigene Kategorie für Ergebnisse fehlt. Eine [Jobsuche](docs/user/jobsuche.md) und die Übernahme eines Treffers in eine Bewerbung bleiben getrennt. Die Oberfläche für den [Stelleneingang aus #12](https://github.com/timjonaswechler/paperkite/issues/12) ist ein Entwurf.
+Ein technischer Fund gehört zur [T3-Prüfung #40](https://github.com/timjonaswechler/paperkite/issues/40). Er ändert die Reihenfolge der Produktarbeit, wenn er den aktuellen Nutzerweg nachweislich behindert. Der Grad der Textähnlichkeit oder die Zahl der Konflikte entscheidet das nicht.
 
-**Plattform.** Paperkite bleibt eine Weboberfläche für eine Person auf einem selbst gehosteten Server. Die älteren Abschnitte zum Grundgerüst dokumentieren den damaligen Stand.
+## Geprüfter Stand vom 17. Dezember 2026
 
-## Übergeordneter Auftrag
+**Arbeitsfläche.** Bei [#1](https://github.com/timjonaswechler/paperkite/issues/1) steuert Paperkite den Dokumentbereich und das rechte Panel. Allgemeine Chats nutzen unter `/chats` die Mitte. Die [Zuordnung](docs/internals/chat-navigation.md) verwendet auch lokale Entwürfe und ältere Chatdetails. Beim Wechsel zwischen zwei Bewerbungen bleibt die Rubrik innerhalb der laufenden Ansicht erhalten. Nach Neuladen beginnt die Bewerbung in der Übersicht.
 
-Paperkite in einem eigenen Branch und einem isolierten Checkout beziehungsweise Git-Worktree neu aufbauen, statt die bisherige Implementierung umfassend umzustrukturieren. Bestehende Arbeit, uncommittete Änderungen, Daten und laufende Anwendungen bleiben unberührt. Vorgehen und grundlegende Architekturänderungen werden vor ihrer Umsetzung gemeinsam abgestimmt.
+**Offene Gegenproben auf `6ec4cfc`.** Im Browser konnte [das Formular von B neben dem Chat von A erscheinen](https://github.com/timjonaswechler/paperkite/issues/35). Bei weiteren Chats konnte [ein unbekannter Link still zur Übersicht einer anderen Bewerbung führen](https://github.com/timjonaswechler/paperkite/issues/36). Die Importhilfe kopiert eine Frage. Eine dauerhafte Zuordnung zu einem Gespräch fehlt. Geplante Nachrichten haben eine Auftrags-ID, eine eigene Ergebnisrubrik bleibt offen.
+
+**Einstieg.** [#9](https://github.com/timjonaswechler/paperkite/issues/9) umfasst den ersten Start ohne eingerichteten Anbieter und die Wiederaufnahme. Eine manuelle Bewerbung blieb im selben Browserprofil nach Browser- und Serverneustart erhalten. Ein frisches Profil sah erneut die Einrichtung. Eine [verlorene Speicherbestätigung](https://github.com/timjonaswechler/paperkite/issues/34) konnte trotz gespeicherter Bewerbung zur Vorlagenwarnung führen.
+
+**Vor einer Freigabe.** [Zugriff und Datenablage](https://github.com/timjonaswechler/paperkite/issues/37), [Datenmitnahme und Wiederherstellung](https://github.com/timjonaswechler/paperkite/issues/38) sowie [Alltagsprobe und Rückmeldung](https://github.com/timjonaswechler/paperkite/issues/39) erfordern eigene Nachweise. Wir verwenden erfundene Daten. Keine Übernahme von Bestandsdaten, Änderung der Zugangsregel oder produktive Umstellung ohne gesonderte Freigabe.
+
+## Technische Grundlage
+
+Die folgenden Abschnitte halten die Entscheidungen zum Aufbau im eigenen Branch und isolierten Checkout fest. Ältere Schrittzahlen, Arbeitsorte und Übergabehinweise beschreiben den damaligen Stand. Der aktuelle Auftrag steht oben. Bestehende Daten, fremde Änderungen und laufende Installationen bleiben geschützt. Grundlegende Architekturänderungen werden gemeinsam abgestimmt.
 
 ### Ziel und Architekturbegründung
 

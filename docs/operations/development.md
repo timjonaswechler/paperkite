@@ -1,10 +1,10 @@
 # Entwicklung
 
-Dieser Ablauf beschreibt das Grundgerüst aus dem freigegebenen, noch nicht abgeschlossenen Schritt 3; maßgeblich sind die [Architektur und ihr Arbeitsstand](../internals/architecture.md). Er gilt nicht für den Betrieb der bisherigen Anwendung. Voraussetzung sind Git, die in `package.json` festgelegte isolierte Node-/pnpm-Toolchain und genügend Platz für T3 und seine Abhängigkeiten. Host-/Dienst-Node nicht ersetzen.
+Die [Architektur](../internals/architecture.md) legt die technischen Grenzen fest. Der [Arbeitsstand](../../current-work.md) verweist auf den aktuellen Auftrag. Für einen konkreten Nutzerweg gibt es eine [Prüfanleitung mit isolierter Instanz](abnahme-web.md). Voraussetzung sind Git, die in `package.json` festgelegte isolierte Node-/pnpm-Toolchain und genügend Platz für T3 und seine Abhängigkeiten. Host-/Dienst-Node nicht ersetzen.
 
 ## Arbeitsort und Freigaben
 
-Entwicklung, Abhängigkeitsoperationen, lokale Prüfungen und Builds erfolgen im MacBook-Checkout `/Users/tim-jonaswechler/workspace/repositories/timjonaswechler/personal/paperkite-upstream-core` oder im freigegebenen Entwicklungscheckout auf `beast`: `/home/redjoker/workspace/repositories/timjonaswechler/personal/paperkite-upstream-core`. Die Repository-Struktur bleibt gleich. Prüfungen und Builds nur im jeweils ausdrücklich freigegebenen Umfang starten.
+Entwicklung, Abhängigkeitsoperationen, lokale Prüfungen und Builds erfolgen im freigegebenen Entwicklungscheckout auf dem MacBook oder auf `beast`. Frühere Anleitungen nennen das Verzeichnis `paperkite-upstream-core`. Den Projektstamm des aktuellen Checkouts mit `git rev-parse --show-toplevel` ermitteln. Prüfungen und Builds nur im jeweils ausdrücklich freigegebenen Umfang starten.
 
 Beim Rechnerwechsel den gewünschten Commit und den Vendor-Pin prüfen. `.build/`, `node_modules/`, lokale Toolchains und Laufzeitdaten nicht kopieren; Toolchain und Abhängigkeiten auf dem Ziel isoliert neu einrichten. Benötigte Prüfunterlagen separat ohne Zugangsdaten übertragen und ihre früheren Ergebnisse als historische Nachweise behandeln. Ein Checkpoint-Commit ist keine Build- oder Produktabnahme.
 
@@ -20,6 +20,8 @@ Beim Rechnerwechsel den gewünschten Commit und den Vendor-Pin prüfen. `.build/
 6. `pnpm upstream:check` prüft den unveränderten Vendor-Baum, die Toolchain und die Komposition einschließlich der [Zuordnungen ausgelagerter Funktionen](upstream.md#ausgelagerte-funktionen-prüfen).
 
 `pnpm compose` aktualisiert nur den generierten Workspace. Vor jedem Produktbefehl erfolgt die Zusammensetzung erneut. Nach Änderungen während eines laufenden Devservers `pnpm compose` separat ausführen; ein eigener Watcher ist noch nicht implementiert. Unveränderte Overlay-Dateien und der unveränderte Produkt-Lockstand werden nicht neu geschrieben, damit ihre Zeitstempel bestehende Werkzeugzustände nicht unnötig invalidieren. Niemals Änderungen in `.build/t3/` als fertige Arbeit betrachten.
+
+Der generierte Workspace `.build/t3/` ist im Git-Checkout von Paperkite ignoriert. T3s `vp run check:changed` setzt für die Prüfung geänderter Pfade einen eigenen Git-Baum voraus. Ein Abbruch bei `git ls-files` ist kein Prüfergebnis. Die oben beschriebenen Paperkite-Prüfungen im Projektstamm und die zum Fall passenden Tests in der Komposition gesondert ausführen und die Ergebnisse getrennt festhalten.
 
 Bootstrap-Aufrufe von pnpm verwenden [`--config.verify-deps-before-run=error`](https://pnpm.io/settings/build#verifydepsbeforerun): Ist der Abhängigkeitsstand nicht aktuell oder nicht prüfbar, bricht der Aufruf ab, statt automatisch zu installieren. Die Validierung bleibt aktiv. Abhängigkeiten nur über den ausdrücklich freigegebenen Einrichtungsschritt aktualisieren; `pnpm setup` bleibt mit `--frozen-lockfile` auf die vorgesehenen Workspace-Pakete gefiltert.
 
@@ -37,7 +39,7 @@ Ein erfolgreicher Hook ersetzt weder Build noch vollständige Typprüfungen oder
 
 ## Starten
 
-Für den laufenden EnvID-Umbau liegen ein Build und ein fokussierter Chromiumlauf vor. Die regulären vollständigen Web-/Server-Pakettypprüfungen laufen inzwischen ohne reguläre Fehler oder Warnungen; die vollständige Produkt-/CI-Abnahme bleibt separat offen. Geprüfte Laufzeit, neue Datenformate und unveränderte Schutzgrenzen beschreibt die [Architektur](../internals/architecture.md#9-arbeitsstand-von-schritt-3).
+Der Einstieg unter `/` führt je nach Einrichtungsstand zur Begrüßung oder zur Bewerbungsverwaltung. Allgemeine Chats haben den eigenen Bereich `/chats`. Die [Zuordnung von Bewerbungen und Chats](../internals/chat-navigation.md) erläutert, was bei einem direkten Gesprächslink passiert.
 
 Nach dem Webbuild starten `pnpm dev` und `pnpm start` den eigenen Server-Einstieg mit `<checkout>/.local/t3/` als Datenhome, deaktiviertem Seeding und Loopback-Bindung. Beide bedienen derzeit die gebauten Webdateien; sie starten keinen Vite-HMR-Server. Der Standardport ist `14773`, ein anderer Port kann mit `--port <port>` angegeben werden. Vorhandene T3-/Vite-Verbindungsvariablen werden nicht übernommen. Es werden keine bestehenden Paperkite-/T3-Daten oder Zugangsdaten kopiert und kein Sharing automatisch eingerichtet.
 

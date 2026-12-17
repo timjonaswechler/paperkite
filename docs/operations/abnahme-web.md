@@ -1,0 +1,161 @@
+# Die persönliche Web-App prüfen
+
+**[Projektziel und Teilaufgaben in #33](https://github.com/timjonaswechler/paperkite/issues/33)** · [Arbeitsstand](../../current-work.md) · [Entwicklung](development.md) · [Dokumentwerkzeuge](dokumente.md)
+
+Die wichtigste Frage stellt sich nach der Abgabe. Kann eine Person bei zwei ähnlichen Stellen sagen, welche Unterlagen sie wann und auf welchem Weg eingereicht hat und was als Nächstes ansteht? Diese Anleitung beschreibt die Sollfälle. Der jeweilige Nachweis gehört mit dem geprüften Commit ins verlinkte Issue.
+
+## Eine Prüfung beginnen
+
+Nur den zum Teil-Issue passenden Abschnitt ausführen. Fehler zunächst mit unveränderten Quellen nachstellen. Danach genau eine Bedingung ändern und denselben Ablauf wiederholen. Ein erfolgreicher Einzeltest belegt nur das Verhalten, das er auch beobachtet.
+
+- **Paperkite** verantwortet Bewerbung, Dokumente, Zuordnung und verständliche Rückmeldungen.
+- **Integration** prüft die Übergänge zu T3 Upstream, insbesondere zwischen Chat, Dokument und Speicher. [T3-Änderungen](upstream.md) am tatsächlich aufgerufenen Pfad prüfen.
+- **Betrieb** stellt die isolierte Instanz, den Schutz der Daten und die Wiederherstellung sicher. Die Testperson beurteilt den Weg bis zur Rückmeldung.
+
+Im [eingerichteten Checkout](development.md#einrichten-und-prüfen) vom Projektverzeichnis aus arbeiten. Die Befehle verwenden Bash. Für einen reinen Quelltest genügt `pnpm compose`. Ein Durchlauf mit ausgeliefertem Webclient braucht einen aktuellen Build.
+
+```bash
+git rev-parse HEAD
+git status --short
+git -C vendor/t3 rev-parse HEAD
+export T3CODE_DEV_SEED=0 VP_REMOTE_CACHE=off
+unset PAPERKITE_CV_DOWNLOAD PAPERKITE_CV_ROOT
+pnpm upstream:check
+pnpm build
+```
+
+Für die manuelle Probe unter Linux eine eigene Instanz auf dem Testrechner verwenden. Nur Beispieldaten, ein neues Browserprofil und den kostenlosen Replay-Anbieter verwenden. Die Adresse gibt der Prozess beim Start aus. Die Tests erfordern keine Weiterleitung, keine Anmeldung bei einem Anbieter und keinen Versand.
+
+```bash
+mkdir -p .local/t3
+probe=$(mktemp -d "$PWD/.local/t3/webprobe-XXXXXXXX")
+port=0
+```
+
+```bash
+env -i PATH="$PATH" HOME="$probe" T3CODE_DEV_SEED=0 \
+  PAPERKITE_ROOT="$PWD" PAPERKITE_NODE="$(command -v node)" \
+  T3CODE_HOME="$probe/app" T3CODE_CLI_PATH="$PWD/tooling/paperkite" \
+  node .build/t3/apps/server/src/paperkite/main.ts \
+  --root "$PWD" --home "$probe/app" --port "$port" --profile proof \
+  --static-dir "$PWD/.build/t3/apps/web/dist"
+```
+
+Mit Strg+C nur den eigenen Prozess beenden. Für einen Neustart in derselben Shell `port` auf die zuvor ausgegebene Portnummer setzen und nur den letzten Befehlsblock wiederholen. Gleiche Adresse und gleiches Browserprofil beibehalten, damit der Browserspeicher derselbe bleibt. Bei belegtem Port abbrechen. Für einen frischen Server ein neues Verzeichnis erzeugen. Das Profil `proof` stellt Replay bereit.
+
+## Zur richtigen Bewerbung zurückkehren
+
+[Zuordnung](../internals/chat-navigation.md) · [Arbeitsfläche #1](https://github.com/timjonaswechler/paperkite/issues/1) · [Bearbeitungsformular #35](https://github.com/timjonaswechler/paperkite/issues/35) · [Ungültiger Link #36](https://github.com/timjonaswechler/paperkite/issues/36)
+
+Zwei Bewerbungen mit unterschiedlichen IDs anlegen. Für die Zuordnungsprobe heißen sie „Studio Anker“ (A) und „Studio Birke“ (B). Beide Chats erhalten je eine eigene Replay-Nachricht. Für jeden Wechsel die Adresse, das sichtbare Unternehmen, die Rubrik, den Text im Editor und die Zuordnung der gespeicherten Daten prüfen. Eine Überschrift allein genügt nicht.
+
+| Versuch                                                                                                                                                                                                  | Erwartete Beobachtung                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In A den Lebenslauf öffnen und einen Satz ungesendet lassen. B über die Seitenleiste öffnen, dort das Anschreiben wählen und im Browser zurückgehen.                                                     | Lebenslauf und ungesendeter Satz von A erscheinen gemeinsam. B zeigt bei der Rückkehr sein Anschreiben. Kein zusätzlicher Versand.                                                                                                    |
+| In einen allgemeinen Chat und über beide Direktlinks zurück wechseln. Browser neu laden.                                                                                                                 | Der allgemeine Chat darf die Mitte einnehmen. Jede Bewerbung behält ihren eigenen Assistenten. Nach Neuladen ist die Übersicht zulässig. Chat und gespeicherter Inhalt behalten ihre IDs.                                             |
+| Vom Chat A über die Übersicht nach B wechseln, den Chat B öffnen und in der Übersicht B eine Notiz bearbeiten. „Abbrechen“ und „Weiter bearbeiten“ als Kontrolle nutzen. Zweimal im Browser zurückgehen. | Nie ein bedienbares Formular von B neben dem Chat A. Bei Abbruch bleibt die Eingabe B zugeordnet. Bei Verwerfen bleibt die gespeicherte Fassung unverändert. Beim Speichern nur B ändern. Mit ungespeicherten Dokumenten wiederholen. |
+| Fehlenden Link bei leerer Liste, mit einem zweiten Chat und mit lokalem Entwurf aufrufen. Als Gegenprobe die Daten eines gültigen alten Chats verspätet liefern.                                         | Bei fehlendem Ziel einen verständlichen Rückweg anbieten. Kein fremdes Ziel als vermeintlichen Treffer anzeigen. Beim alten Chat die richtige Zuordnung abwarten.                                                                     |
+| Den letzten Tab schließen, wieder öffnen, dann den letzten Chat bewusst löschen.                                                                                                                         | Schließen bewahrt den gespeicherten Verlauf. Löschen lässt die Bewerbung erhalten. In beiden Fällen entsteht kein Ersatzchat.                                                                                                         |
+
+Auch ohne geöffneten Chat über die Seitenleiste wechseln. Rubrik und Browserverlauf getrennt protokollieren. Ohne eigenen Verlaufseintrag lässt sich die frühere Auswahl über die Zurück-Taste nicht prüfen. Eine ausdrücklich gewählte Zielrubrik, etwa über einen fertigen Brief, hat Vorrang.
+
+Für die vollständige Prüfung von #1 allgemeine Chats, vorhandene Verwaltungsgespräche und automatische Ergebnisse mit gleichlautenden Titeln unterscheiden. Die Herkunft über IDs belegen. Eine kopierte Frage zur Vorlage ist kein Nachweis einer gespeicherten Importzuordnung. Dieselben Wege per Tastatur und in einer schmalen Ansicht wiederholen.
+
+## Die erste Bewerbung speichern
+
+[Erststart #9](https://github.com/timjonaswechler/paperkite/issues/9) · [Speicherbestätigung #34](https://github.com/timjonaswechler/paperkite/issues/34)
+
+1. Auf `/` mit leerer Instanz und frischem Browser beginnen. Keine abgeschlossene Einrichtung vorgeben. Die direkte Adresse der Begrüßung überspringt einen Teil der Startentscheidung.
+2. Nur „Studio Anker“ und „UX Design“ eintragen. Keine Vorlagen, keine Stellenanalyse und keinen automatischen Brief wählen. Die Bewerbung muss einmal erscheinen. Anzahl der Projekte, Chats, Modellaufträge und gespeicherten Bewerbungen vergleichen.
+3. Mit derselben Instanz getrennt prüfen, was nach Neuladen, einem Browserneustart, einem Serverneustart und mit einem neuen Browserprofil geschieht. Als Gegenprobe nach dem Herunterfahren einen leeren Testserver unter derselben Adresse mit dem schon eingerichteten Browserprofil öffnen. Festhalten, ob die Begrüßung erscheint und welche Bewerbungen sichtbar sind. Zusätzlich den unterbrochenen Einstieg und vorhandene Bewerbungen ohne Chat prüfen.
+4. Für den erweiterten Einstieg Profil, Signatur, mehrere Layouts, Standardauswahl und Briefvorgabe sowohl im Einstieg als auch in den Einstellungen ändern und wieder öffnen. Die Werte müssen auf denselben gespeicherten Daten beruhen.
+
+**Zusatzprobe ohne Anbieter.** Diese Variante ist in den unten genannten Standardtests noch offen. Der [simulierte Server](../../integration/t3/overrides/apps/web/test/fakeServer.ts) fügt üblicherweise ein Projekt ein. Für einen eigenen Browser-Test in einer isolierten Testkonfiguration dieses Projekt weglassen. Projekte, Chats, Bewerbungen und Anbieter (`providers: []`) müssen leer sein. Für den Client `onboardingCompletedAt: null` setzen. Über `subscribeServerLifecycle` eine Begrüßung mit `type: "welcome"` und `payload.bootstrapStatus: "complete"` senden. Die App auf `/` öffnen. Prüfen, ob „Ohne Agent starten“ zu Schritt 2 führt und welche Schaltflächen gesperrt sind. Dieser Versuch simuliert den Start. Für die Persistenzprobe den echten Testserver verwenden.
+
+Für die Fehlerprobe nur im Testbrowser die Antwort auf den ersten `POST /api/paperkite/applications` beeinflussen. Die Fälle mit jeweils einer neuen ID beginnen. Beim Wiederholen die Anfrage samt ID, Revision und Vorlagenauswahl unverändert lassen.
+
+| Fall              | Eingriff                                                                                                                   | Kontrolle                                                                                                                                            |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Abgelehnt         | Vor Zustellung 503 zurückgeben.                                                                                            | Kein Datensatz. Eingaben bleiben erhalten. Wiederholen ergibt genau eine Bewerbung.                                                                  |
+| Bestätigung fehlt | Anfrage einmal zum Testserver durchlassen. Antwort mit Revision 1 im Test festhalten, dem Browser stattdessen 504 liefern. | Bereits vor der Wiederholung existiert genau ein Datensatz. Danach dieselbe ID und Revision wiederfinden. Keine Vorlagenwarnung ohne Vorlagenfehler. |
+| Widerspruch       | Im zweiten Fenster eine neue Revision speichern oder abweichende Vorlagen wählen.                                          | Kein stilles Überschreiben. Tatsächlicher Konflikt und ungültige Auswahl sind unterscheidbar.                                                        |
+
+Zur Kontrolle die Liste erneut vom Server laden und die Dokumentbindung gesondert prüfen. Gleiche Firma und Position belegen keine Identität. Eine [fehlende Chatbestätigung](https://github.com/timjonaswechler/paperkite/issues/41) betrifft einen anderen Übertragungsweg.
+
+## Unterlagen erstellen und wiederfinden
+
+[Alltagsprobe #39](https://github.com/timjonaswechler/paperkite/issues/39) · [Vorlagen](../internals/lebenslauf-vorlagen.md) · [Dokumente und Versandpaket](../user/dokumente.md)
+
+Für die Alltagsprobe zwei ähnliche Stellen **bei derselben Firma** wählen, etwa „UX Design“ und „UI Design“. Die zweite Auswahl soll auch ohne unterschiedlichen Firmennamen gelingen. Eine einseitige Office-Vorlage wie [classic.docx](../../integration/t3/server/testing/cv/classic.docx) und einen einseitigen Brief aus einem TeX-Projekt mit eingebundenen Dateien verwenden. Felder manuell zuordnen. Das dreiseitige Zeugnis trägt die Seitenmarker „Alpha“, „Mitte“ und „Gamma“.
+
+Für das ZIP-Beispiel ein Verzeichnis `brief` mit der folgenden `main.tex` anlegen. Unter `brief/parts/` enthält `text.tex` nur `Bei {{Firma}}` und `person.tex` nur `{{Name}}`. Alle drei Dateien mit ihrer Ordnerstruktur zusammen packen. In der Vorschau müssen der Firmenname und der erfundene Profilname erscheinen. Im DOCX den Namen der Beispielperson durch dasselbe Profilfeld ersetzen.
+
+```tex
+\documentclass{article}
+\pagestyle{empty}
+\begin{document}
+Bewerbung Demo\par
+\input{parts/text}
+\par
+\input{parts/person}
+\end{document}
+```
+
+Für das Zeugnis im selben TeX-Grundgerüst den Inhalt zwischen `\begin{document}` und `\end{document}` durch `Zeugnis Alpha\newpage Zeugnis Mitte\newpage Zeugnis Gamma` ersetzen. Die so erzeugte PDF in die Anlagenbibliothek hochladen.
+
+- [ ] A bekommt aus der Bibliothek die Seiten 3 und 1. In B ist die Datei in der Bibliothek sichtbar, die Auswahl bleibt leer.
+- [ ] Die Gesamtdatei enthält vier Seiten in der Reihenfolge Brief, Lebenslauf, Gamma, Alpha. Zwei separate Portaldateien enthalten je zwei Seiten in derselben Reihenfolge. „Mitte“ fehlt. Ein unerreichbares Größenlimit erzeugt keinen weiteren fertigen Eintrag.
+- [ ] Die frühere Gesamtdatei herunterladen, Prüfsumme festhalten und nur für den Versuch als abgegeben vermerken. Später Profil und Lebenslauf ändern und neu exportieren. Die frühere Datei erneut aus dem Verlauf herunterladen. Ihre Prüfsumme muss mit der ersten übereinstimmen. Für eine neu erzeugte PDF gelten Inhalt und Reihenfolge als Vergleich.
+- [ ] Vor dem Test die richtige Fassung, Datum, Weg und eine Rückfrage festhalten. Der Testperson diese Lösung nicht zeigen. Mit einem vorbereiteten Stand für drei Wochen später die Bewerbung, abgegebene Fassung und nächste Aktion ohne Hilfe finden lassen. Fehlende Angaben und benötigte Hilfe einzeln erfassen. Der Status „Eingereicht“ identifiziert für sich keine Datei.
+
+Jede der fünf Antworten (Stelle, Fassung, Datum, Abgabeweg, nächste Aktion) getrennt als „selbst gefunden“, „mit Hilfe“, „falsch“ oder „nicht auffindbar“ protokollieren. Beim Beobachten auch eine Abgabe über ein Portal ohne hochgeladene Datei zulassen. Einen simulierten Zeitversatz und eine echte spätere Wiederholung getrennt kennzeichnen.
+
+Die [Linux-Umgebung](dokumente.md) rendert Office und TeX. Auf MacBook und Windows mit grafischer Sitzung stehen Dateiauswahl, Anzeige, Download und erneutes Öffnen im Browser im Vordergrund. Umlaute und Leerzeichen im Dateinamen mitprüfen. Jedes System mit Version und eigenem Ergebnis ausweisen. Getrennte Geräteversuche brauchen keine Synchronisation. Ein Diensttest oder eine simulierte Bildschirmbreite ersetzt keinen Gerätetest.
+
+## Vor echten Daten
+
+[Zugriff und Ablage #37](https://github.com/timjonaswechler/paperkite/issues/37) · [Wiederherstellung #38](https://github.com/timjonaswechler/paperkite/issues/38)
+
+Die lokale Testinstanz hat keine eigene Benutzeranmeldung. Sie bleibt auf die lokale Schnittstelle beschränkt. Der Betreiber muss mit der Person Speicherort, Einsicht, Mitnahme, Löschung und Wechsel des Betreibers klären. Die [geltende Zugangsregel](../internals/architecture.md) darf nur nach gesonderter Freigabe geändert werden.
+
+Die Wiederherstellung auf einer leeren getrennten Instanz erproben. Vorher und nachher IDs, Revisionen, Zuordnung der Anhänge und Prüfsummen archivierter Dateien vergleichen. Nur lokal vorhandene Entwürfe gesondert erfassen. Die Kopie einer geschlossenen Testdatenbank belegt lediglich, welche Inhalte sich aus dieser Datei wieder lesen lassen. Die vollständige Sicherung und der Rückweg nach einem Update benötigen jeweils eine eigene Probe.
+
+## Ausgewählte automatisierte Prüfungen
+
+Im eingerichteten Checkout nach dem Build ausführen. Die Gruppen prüfen Teilaspekte. Die negativen Versuche oben und die Nutzungsbeobachtung bleiben eigenständige Nachweise. Browserläufe nacheinander starten.
+
+Die Browsergruppe benötigt Playwright-Chromium und dessen Systembibliotheken. Falls der Browser fehlt und die Bibliotheken bereits installiert sind, im Projektverzeichnis einmal diesen Befehl ausführen. Die [CI](../../.github/workflows/ci.yml) zeigt die Einrichtung für einen leeren Linux-Runner.
+
+```bash
+(cd .build/t3/apps/web && pnpm --config.verify-deps-before-run=error exec playwright install chromium)
+```
+
+```bash
+(
+  set -e
+  cd .build/t3
+  pnpm --config.verify-deps-before-run=error --filter @t3tools/web exec vp test run \
+    --project unit src/state/threads.test.ts src/onboarding/firstRun.logic.test.ts
+  pnpm --config.verify-deps-before-run=error --filter @t3tools/web exec vp test run \
+    --project browser --maxWorkers=1 src/components/ChatView.browser.test.tsx \
+    src/components/chat/QueuedRunsControl.browser.test.tsx \
+    src/paperkite/documents/NewApplicationTemplates.browser.test.tsx --reporter=verbose
+  pnpm --config.verify-deps-before-run=error --filter t3 exec vp test run \
+    src/paperkite/integration/{Attachments,CoverLetters,Documents,Packages,PostingAnalyses,ProductStorage,ScheduleAvailability,TexProject}.test.ts
+)
+```
+
+Für den Chat-Unterbau die [zusätzlichen Prüfungen zum T3-Update](upstream.md#ausgelagerte-funktionen-prüfen) verwenden. Der Browser-Test für die Abschnittswahl verwendet eine leere Dokumentbibliothek. Er kann die Zugehörigkeit eines ausgefüllten Dokuments allein nicht nachweisen.
+
+## Ergebnis festhalten
+
+Im Teil-Issue mit dem aktuellen Stand verknüpfen. Nur anonymisierte Ergebnisse veröffentlichen. Keine echten Unterlagen, persönlichen Pfade, Adressen der Testinstanz oder unbearbeiteten Protokolle anhängen.
+
+| Frage                             | Eintrag                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Was wurde geprüft?                | Nutzeraufgabe, Commit, T3-Pin, Testumgebung und Ausgangszustand                                  |
+| Was würde die Annahme widerlegen? | Erwartung, Gegenprobe und messbares Kriterium vor dem Lauf                                       |
+| Was geschah?                      | Befehl oder Schritte, Beobachtung, ausgelassene Fälle, Link zum Test oder zur Änderung           |
+| Was folgt daraus?                 | Bestätigt, widerlegt oder offen. Zuständige Rolle und genau eine nächste Prüfung bei einer Lücke |
+
+Bei falscher Zuordnung, Verlust bestätigter Daten oder ungewollter Offenlegung die betroffene Probe stoppen und mit isolierten Daten auf das kleinste Beispiel eingrenzen. Ohne neue Beobachtung oder geänderte Bedingung bringt eine weitere identische Runde keinen Erkenntnisgewinn.
