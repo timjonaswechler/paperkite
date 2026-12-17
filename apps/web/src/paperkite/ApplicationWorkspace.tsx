@@ -119,8 +119,8 @@ export function ApplicationWorkspace({
   const [selection, setSelection] = useState(() =>
     getLocalStorageItem(selectionKey, Schema.String),
   );
-  const dirtyRef = useRef<boolean | null>(null);
-  const { guard, confirmation } = useDiscardGuard();
+  const discardRef = useRef<(() => void) | null>(null);
+  const { guard: confirmDiscard, confirmation } = useDiscardGuard();
   const editingGuard = useDiscardGuard();
   const postingUrlInput = useRef<HTMLInputElement>(null);
   const analyses = usePostingAnalyses();
@@ -306,7 +306,7 @@ export function ApplicationWorkspace({
         else if (!record.revision) analyses.reload();
         dismiss();
         if (!record.revision) {
-          if (dirtyRef.current && active) rememberApplication(active.id);
+          if (discardRef.current && active) rememberApplication(active.id);
           else {
             setScopeId(null);
             select(row.id);
@@ -379,10 +379,26 @@ export function ApplicationWorkspace({
   function cancelEditing() {
     if (!busy && editing) editingGuard.guard(hasEdits(), dismiss);
   }
+  function leaveDocument(proceed: () => void, keep?: () => void) {
+    const discard = discardRef.current;
+    if (!discard) return proceed();
+    confirmDiscard(
+      true,
+      () => {
+        // A local action can navigate before React commits the reset. A single
+        // confirmation covers both the action and its route change.
+        discardRef.current = null;
+        discard();
+        proceed();
+      },
+      keep,
+    );
+  }
   useApplicationLeave(
-    () => !!editing?.revision && hasEdits(),
+    () => !!discardRef.current || (!!editing?.revision && hasEdits()),
     (proceed, keep) => {
       if (busy) return keep();
+      if (discardRef.current) return leaveDocument(proceed, keep);
       editingGuard.guard(
         true,
         () => {
@@ -395,7 +411,7 @@ export function ApplicationWorkspace({
   );
   const scope = active?.id === scopeId ? scopeId : null;
   function switchArea() {
-    guard(!!dirtyRef.current && !chats, () => {
+    leaveDocument(() => {
       if (!chats && active) rememberApplication(active.id);
       if (isMobile) setOpenMobile(false);
       void navigate({ to: chats ? "/" : "/chats" });
@@ -426,11 +442,13 @@ export function ApplicationWorkspace({
               scope={scope}
               onAdd={addApplication}
               onScope={(id) => {
-                guard(!!dirtyRef.current && !!id && id !== active?.id, () => {
+                const apply = () => {
                   setScopeId(id);
                   if (id && id !== active?.id) select(id);
                   if (id && isMobile) setOpenMobile(false);
-                });
+                };
+                if (id && id !== active?.id) leaveDocument(apply);
+                else apply();
               }}
             />
             <PostingPreparations
@@ -450,7 +468,7 @@ export function ApplicationWorkspace({
               onSelect={(id, next) => {
                 if (isMobile) setOpenMobile(false);
                 if (active?.id !== id || thread || (next && next !== area))
-                  guard(!!dirtyRef.current, () => select(id, next));
+                  leaveDocument(() => select(id, next));
               }}
               onChange={({ workspaceRoot: _, ...input }, status) => {
                 void submit({ ...input, status });
@@ -800,9 +818,9 @@ export function ApplicationWorkspace({
           applicationId={active.id}
           key={active.id}
           selected={area}
-          dirtyRef={dirtyRef}
+          discardRef={discardRef}
           setSelected={(next) => {
-            if (next !== area) guard(!!dirtyRef.current, () => selectArea(active.id, next));
+            if (next !== area) leaveDocument(() => selectArea(active.id, next));
           }}
           controls={
             mounted ? (
@@ -810,7 +828,7 @@ export function ApplicationWorkspace({
             ) : (
               <ApplicationPanelControls
                 available={ready && !busy}
-                open={(request) => guard(!!dirtyRef.current, () => void openPanel(active, request))}
+                open={(request) => leaveDocument(() => void openPanel(active, request))}
               />
             )
           }
@@ -894,7 +912,7 @@ export function ApplicationWorkspace({
             value={{
               projectId: applicationProject(active.id),
               guardNavigation: (action) =>
-                guard(!!dirtyRef.current, () => {
+                leaveDocument(() => {
                   // A direct link need not match the last sidebar selection. Keep the
                   // current application when deleting its last chat returns to the index.
                   rememberApplication(active.id);

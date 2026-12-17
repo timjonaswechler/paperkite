@@ -24,7 +24,7 @@ const ApplicationPackage = lazy(() => import("./documents/ApplicationPackage"));
 export function ApplicationNavigation({
   letter,
   refreshLetters,
-  dirtyRef,
+  discardRef,
   applicationId,
   controls,
   selected,
@@ -34,7 +34,7 @@ export function ApplicationNavigation({
   children,
   error,
 }: {
-  dirtyRef: Ref<boolean>;
+  discardRef: Ref<() => void>;
   letter: LetterStatus | undefined;
   refreshLetters: () => void;
   applicationId: string;
@@ -154,7 +154,7 @@ export function ApplicationNavigation({
             <ApplicationDocuments
               letter={letter}
               refreshLetters={refreshLetters}
-              dirtyRef={dirtyRef}
+              discardRef={discardRef}
               applicationId={applicationId}
               kind={area.id}
             />

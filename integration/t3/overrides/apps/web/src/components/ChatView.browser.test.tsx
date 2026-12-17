@@ -1,4 +1,9 @@
-import type { Letter, LetterRequest } from "@paperkite/contracts/documents";
+import type {
+  DocumentRequest,
+  Letter,
+  LetterRequest,
+  Snapshot,
+} from "@paperkite/contracts/documents";
 import type {
   AnalysisCommand,
   PostingAnalysis,
@@ -1609,13 +1614,60 @@ it("reopens a phone preparation, asks for text and starts a retry only on explic
   expect(router.state.location.pathname).toBe("/");
 });
 
+function savedDocument(applicationId: string, kind: "cv" | "cover") {
+  const templateId = "703a50d9-5178-4ed4-93e6-d75a47cb1422";
+  const snapshot = (name: string, revision: number) => ({
+    templateId,
+    revision,
+    fields: [{ key: "name", label: "Name", entries: [name] }],
+  });
+  let stored: Snapshot = snapshot("Saved Birke " + kind, 3);
+  const changes: (DocumentRequest | LetterRequest)[] = [];
+  const api = {
+    applicationRequest: async (request: Request) => {
+      if (request.method === "GET") return Response.json({ postings: [], letters: [] });
+      const command: LetterRequest = await request.json();
+      if (command.action !== "read") changes.push(command);
+      return Response.json("missing");
+    },
+    documentRequest: async (request: Request) => {
+      const input: DocumentRequest = await request.json();
+      if (
+        input.action === "library" &&
+        input.applicationId === applicationId &&
+        input.kind === kind
+      )
+        return Response.json({
+          type: "library",
+          library: {
+            profile: { revision: 0, fields: [] },
+            templates: [
+              { id: templateId, name: "Classic", kind, version: 1, baseId: null, format: "docx" },
+            ],
+            document: stored,
+          },
+        });
+      if (input.action === "save") {
+        changes.push(input);
+        stored = { ...input.document, revision: input.document.revision + 1 };
+        return Response.json({ type: "saved" });
+      }
+      if (!["chatContext", "imports", "preview"].includes(input.action)) changes.push(input);
+      return Response.json({ type: "error", reason: "invalid" });
+    },
+  };
+  return { api, changes, snapshot };
+}
+
 it("keeps the first application send in its tab through draft promotion", async () => {
   using _drafts = isolatedDrafts();
   using _style = await installStyles();
   const id = "913b122e-5d1b-4258-afbc-20a3652d811c";
   const projectId = ProjectId.make("application-" + id);
   const thread = { ...threadWithHistory("application-send", 1), projectId };
+  const { api, changes } = savedDocument(id, "cv");
   await using server = installFakeServer([], {
+    ...api,
     extraProjects: [{ id: projectId, title: "Old title" }],
     applications: [
       {
@@ -1673,12 +1725,19 @@ it("keeps the first application send in its tab through draft promotion", async 
   await userEvent.keyboard("{Escape}");
   await expect.element(editor).toHaveTextContent("application-send: question 0");
   expect(launch).not.toHaveBeenCalled();
+  await page.viewport(1760, 980);
+  await page.getByRole("button", { name: "CV", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Name", exact: true });
+  await field.fill("Unsaved during first send");
   await editor.click();
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/threads/" + thread.id), {
     timeout: 4000,
   });
   await expect.element(editor).toBeVisible();
+  await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
+  await expect.element(field).toHaveValue("Unsaved during first send");
+  expect(changes).toEqual([]);
   const context = page.getByRole("button", { name: "Application context" });
   await expect.element(context).toBeVisible();
   expect(context.element().textContent).not.toContain("Nordlicht");
@@ -2058,6 +2117,95 @@ it("keeps an edited application with its own chat through back, forward, discard
   expect(visit.history.length).toBe(length);
   expect(saves).toHaveLength(1);
 });
+
+it.each(["cv", "cover"] as const)(
+  "protects a local %s on the way back from the chat and forward from the overview",
+  async (kind) => {
+    using _drafts = isolatedDrafts();
+    using _style = await installStyles();
+    const narrow = kind === "cover";
+    await page.viewport(narrow ? 1120 : 1760, 960);
+    const b = applicationFixture("b36a2d37-4601-4adf-9408-20ce91451c33", "Birke-" + kind);
+    const { api, changes, snapshot } = savedDocument(b.application.id, kind);
+    await using _server = installFakeServer([b.thread], {
+      extraProjects: [b.project],
+      applications: [b.application],
+      ...api,
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    useRightPanelStore.getState().open(threadRef(b.thread.id), "assistant");
+    using visit = await applicationHistory("/");
+    const router = getRouter(visit.history);
+    await router.load();
+    // AppRoot owns the router for the entire browser history.
+    await using _app = await render(<AppRoot router={router} />, { router: false });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const field = page.getByRole("textbox", { name: "Name", exact: true });
+    const dialog = page.getByRole("alertdialog");
+    const chat = page.getByText(b.application.company + ": question 0", { exact: true });
+    const path = "/threads/" + b.thread.id;
+    await button("Toggle right panel").click();
+    await expect.element(chat).toBeVisible();
+    if (narrow) {
+      await page.getByRole("combobox", { name: "Application sections" }).click();
+      await page.getByRole("option", { name: "Cover letter" }).click();
+    } else await button("CV").click();
+    await expect.element(field).toHaveValue("Saved Birke " + kind);
+    const length = visit.history.length;
+    const updated = "Edited Birke " + kind;
+    await field.fill(updated);
+    await expect.element(button("Discard")).toBeVisible();
+    visit.history.back();
+    await vi.waitFor(() => expect(visit.win.location.pathname).toBe("/"));
+    await vi.waitFor(() => expect(dialog.elements()).toHaveLength(1));
+    await expect.element(dialog).toBeVisible();
+    await button("Keep editing").click();
+    await vi.waitFor(() => expect(visit.win.location.pathname).toBe(path));
+    await expect.element(chat).toBeVisible();
+    await expect.element(field).toHaveValue(updated);
+    expect(changes).toEqual([]);
+
+    await button("Save changes").click();
+    await expect.element(button("Create PDF")).toBeEnabled();
+    expect(changes).toEqual([
+      { action: "save", applicationId: b.application.id, kind, document: snapshot(updated, 3) },
+    ]);
+    visit.history.back();
+    await expect.element(chat).not.toBeInTheDocument();
+    await expect.element(field).toHaveValue(updated);
+    expect(router.state.location.pathname).toBe("/");
+    await field.fill("Undo by hand");
+    await field.fill(updated);
+    await expect.element(button("Save changes")).toBeDisabled();
+    await field.fill("Not saved");
+    visit.history.forward();
+    await expect.element(dialog).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => expect(visit.win.location.pathname).toBe("/"));
+    await expect.element(field).toHaveValue("Not saved");
+    visit.history.forward();
+    await button("Discard changes").click();
+    await expect.element(chat).toBeVisible();
+    await expect.element(field).toHaveValue(updated);
+    expect(visit.history.length).toBe(length);
+    // Opening the panel from the overview goes through both a local control and the router.
+    visit.history.back();
+    await expect.element(chat).not.toBeInTheDocument();
+    await field.fill("Discard once");
+    await button("Toggle right panel").click();
+    await button("Discard changes").click();
+    await expect.element(chat).toBeVisible();
+    await expect.element(field).toHaveValue(updated);
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(changes).toHaveLength(1);
+    expect(dispatchedCommands().filter((command) => command.type === "message.dispatch")).toEqual(
+      [],
+    );
+  },
+);
 
 it("starts a general chat without applications and keeps it through first send and reload", async () => {
   using _drafts = isolatedDrafts();
