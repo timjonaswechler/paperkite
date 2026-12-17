@@ -1,6 +1,6 @@
 # Zuordnung von Bewerbungen und Chats
 
-[Paperkite](architecture.md) nutzt den Verlauf, die Entwürfe und die Panelzustände von T3 Upstream. Für die Navigation sind drei Entscheidungen getrennt zu treffen.
+[Paperkite](architecture.md) nutzt den Verlauf, die Entwürfe und die Panelzustände von T3 Upstream. Die folgenden Regeln bestimmen, welche Bewerbung neben welchem Chat erscheint und was bei einem Wechsel erhalten bleibt.
 
 ## Welches Projekt gehört zum Gespräch?
 
@@ -18,6 +18,14 @@ Bei einem [fehlenden oder gelöschten Chat](https://github.com/timjonaswechler/p
 
 Wer einen Chat selbst löscht, möchte in der Bewerbung bleiben. Die [Löschaktion](../../integration/t3/overrides/apps/web/src/hooks/useThreadActions.ts) wählt dort einen anderen Chat oder die Übersicht. Hat die Person in der Zwischenzeit schon einen Rückweg gewählt, behält dieser Vorrang. Beim [Prüfen des Rückwegs](../operations/abnahme-web.md#zur-richtigen-bewerbung-zurückkehren) deshalb das bewusste Löschen und den späteren Aufruf der alten Adresse getrennt prüfen.
 
+## Wie findet ein Tab seine Bewerbung wieder?
+
+Die [Arbeitsfläche](../../apps/web/src/paperkite/ApplicationWorkspace.tsx) verwendet den Browserverlauf von TanStack Router. Ohne Assistenten teilen sich alle Bewerbungen den Pfad `/`. Die Auswahl einer anderen Bewerbung erzeugt einen Eintrag. Ein Rubrikwechsel aktualisiert den aktuellen Eintrag. Das Feld `paperkiteApplication` enthält nur die Bewerbungs-ID und die Rubrik. Eine zweite Registerkarte kann die letzte Auswahl im gemeinsamen Browserspeicher ändern. Diese Auswahl dient nur als Einstieg, wenn der Verlauf keine Bewerbung vorgibt.
+
+Beim Neuladen stellt der Tab die Rubrik aus seinem Eintrag wieder her. Während die Arbeitsfläche geöffnet ist, merkt sie sich die zuletzt gewählte Rubrik je Bewerbung. Ein ausdrücklich gewähltes Ziel wie ein zur Prüfung markiertes Anschreiben hat Vorrang. Fehlt die Bewerbung eines Eintrags, bietet Paperkite einen Rückweg an. Bei einer Chatadresse bestimmt immer das Projekt des Chats die Bewerbung.
+
+Der Router kann schon die Zieladresse melden, während noch die alte Ansicht sichtbar ist. Die Arbeitsfläche übernimmt die Auswahl erst, wenn Route und Adresse zusammenpassen. Vor dem Aktualisieren prüft sie zusätzlich den Eintragsschlüssel. Beim Verlassen von `/` vergleicht die Navigationssperre auch die Bewerbungs-IDs. So greift die Rückfrage bei ungespeicherten Änderungen selbst dann, wenn die Adresse gleich bleibt.
+
 ## Was passiert mit lokalen Änderungen?
 
 Das [Bearbeitungsformular](https://github.com/timjonaswechler/paperkite/issues/35) gehört zur ID der geöffneten Bewerbung. Beim Wechsel zwischen Chat und Übersicht kann React den [Dokumenteditor](../../apps/web/src/paperkite/documents/ApplicationDocuments.tsx) auch innerhalb derselben Bewerbung neu aufbauen. Der Editor meldet der Arbeitsfläche deshalb, ob sich ein lokaler Entwurf verwerfen lässt. Das umfasst auch die separate Textbearbeitung eines Anschreibens ([#46](https://github.com/timjonaswechler/paperkite/issues/46)).
@@ -28,7 +36,7 @@ Beim Verwerfen über die Seitenleiste oder das Panel gilt dieselbe Entscheidung 
 
 ## Wo erscheint der Chat?
 
-Ein Bewerbungsprojekt begrenzt die Auswahl von Chats, Entwürfen und Ordnern. Die Arbeitsfläche in der Mitte gehört der Bewerbung. Die zuletzt gewählte Rubrik gilt je Bewerbung, solange die Arbeitsfläche geladen bleibt. Die native Panelanordnung gehört dagegen zum jeweiligen Thread. Auf einem neuen Gerät öffnet ein Gesprächslink den [Assistenten](../../apps/web/src/paperkite/ApplicationPanel.tsx). Eine vorhandene Anordnung oder ein bewusst geschlossenes Panel hat Vorrang.
+Ein Bewerbungsprojekt begrenzt die Auswahl von Chats, Entwürfen und Ordnern. Die Arbeitsfläche in der Mitte gehört der Bewerbung. Die native Panelanordnung gehört zum jeweiligen Thread. Auf einem neuen Gerät öffnet ein Gesprächslink den [Assistenten](../../apps/web/src/paperkite/ApplicationPanel.tsx). Eine vorhandene Anordnung oder ein bewusst geschlossenes Panel hat Vorrang.
 
 Ein Tab rechts beschreibt nur den Anzeigeort. [Weitere Bewerbungschats](../../integration/t3/overrides/apps/web/src/components/chat/useSideChat.ts) sind eigenständige Gespräche. Alte Nebenchat-Abzweigungen behalten ihre Herkunft, [Subagenten](../../apps/web/src/paperkite/applicationChatTree.ts) ihren Elternchat. Die serverseitige [Übergabe des Bewerbungskontexts](../../integration/t3/overrides/apps/server/src/orchestration-v2/ProviderTurnStartService.ts) hat eigene Regeln. Ein sichtbarer Tab erteilt keine Berechtigung.
 

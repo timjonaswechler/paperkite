@@ -26,7 +26,14 @@ export function useApplicationLeave(
           pending.offset = offset;
           return pending.result;
         }
-        if (currentLocation.pathname === nextLocation.pathname || !changed()) return false;
+        if (!changed()) return false;
+        if (
+          currentLocation.pathname === nextLocation.pathname &&
+          (currentLocation.pathname !== "/" ||
+            currentLocation.state.paperkiteApplication?.id ===
+              nextLocation.state.paperkiteApplication?.id)
+        )
+          return false;
         // The first send replaces the draft URL while keeping the same editor mounted.
         if (action === "REPLACE") {
           const route = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});

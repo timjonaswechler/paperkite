@@ -113,7 +113,13 @@ Die Unterschrift ist eine sichtbare Grafik. Gespeicherte Bewerbungen und Prüf-P
 
 Wähle in der Seitenleiste **Chats → Neuer Chat**, wenn du zum Beispiel ein Vorstellungsgespräch üben möchtest. Du kannst direkt starten, auch ohne Bewerbung. Paperkite fügt diesem Gespräch keinen Bewerbungskontext hinzu.
 
-Über **Bewerbungen** kehrst du zu deinen Unterlagen zurück. Beim Wechsel merkt sich Paperkite für jede Bewerbung, welches Dokument du geöffnet hast. Nach dem Neuladen siehst du wieder die Übersicht. Ungesendete Chatnachrichten bleiben beim jeweiligen Gespräch.
+Über **Bewerbungen** kehrst du zu deinen Unterlagen zurück. Ungesendete Chatnachrichten bleiben beim jeweiligen Gespräch.
+
+## Zwischen Bewerbungen wechseln
+
+Wenn du von A zu B wechselst, bringt dich **Zurück** im Browser wieder zu A. **Vorwärts** führt zu B. Innerhalb einer Bewerbung kannst du zwischen Lebenslauf und Anschreiben wechseln, ohne zusätzliche Schritte im Verlauf anzulegen.
+
+Lädst du den Tab neu, öffnet sich wieder dieselbe Bewerbung in der zuletzt gewählten Rubrik. Das gilt auch, wenn du in einem anderen Tab eine zweite Bewerbung geöffnet hast. Speichere vor dem Neuladen deine Änderungen am Dokument.
 
 ## Chats und Subagenten einer Bewerbung
 

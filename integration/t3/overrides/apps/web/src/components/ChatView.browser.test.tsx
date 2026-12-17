@@ -2191,6 +2191,13 @@ it("restores each application's own section and unsent prompt across history and
   await expect.element(section).toHaveTextContent("CV");
   await open(b.thread);
   await expect.element(section).toHaveTextContent("Cover letter");
+  await act(() => router.navigate({ href: "/threads/" + b.thread.id + "?prompt=Only+Birke" }));
+  await expect.element(editor).toHaveTextContent("Only Birke");
+  expect(editor.element().textContent).toBe("Only Birke");
+  expect(router.state.location.searchStr).toBe("");
+  await expect.element(section).toHaveTextContent("Cover letter");
+  await open(a.thread);
+  await expect.element(editor).toHaveTextContent(prompt);
   expect(dispatchedCommands().filter((command) => command.type === "message.dispatch")).toEqual([]);
 });
 
@@ -2216,6 +2223,125 @@ async function applicationHistory(path: string) {
     },
   };
 }
+
+it("restores applications without a chat on reload, back and forward and guards edits on the same path", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const key = "paperkite:selected-application";
+  const previous = localStorage.getItem(key);
+  using _selection = {
+    [Symbol.dispose]() {
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+    },
+  };
+  localStorage.removeItem(key);
+  await page.viewport(1480, 910);
+  const a = applicationFixture("28f9d4e4-738e-4439-a9fa-80787139434d", "Anker");
+  const b = applicationFixture("220ad70f-6f9e-4e51-958b-acb0f26c2213", "Birke");
+  const applications = [a.application, b.application];
+  const letter = { applicationId: b.application.id, state: "review", revision: 1, startedAt: null };
+  const writes: unknown[] = [];
+  await using _server = installFakeServer([], {
+    applications,
+    applicationRequest: async (request) => {
+      if (request.method === "GET") return Response.json({ postings: [], letters: [letter] });
+      const input: LetterRequest = await request.json();
+      if (input.action !== "read") writes.push(input);
+      return Response.json(
+        input.applicationId === letter.applicationId ? { ...letter, body: "For Birke" } : "missing",
+      );
+    },
+    documentRequest: async () =>
+      Response.json({
+        type: "library",
+        library: { profile: { revision: 0, fields: [] }, document: null, templates: [] },
+      }),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const before = useComposerDraftStore.getState();
+  using visit = await applicationHistory("/");
+  const router = getRouter(visit.history);
+  await router.load();
+  // AppRoot owns the router for the frame's browser history.
+  await using app = await render(<AppRoot router={router} />, { router: false });
+  const navigation = page.getByLabelText("Application navigation");
+  const sidebar = page.getByRole("navigation", { name: "Applications", exact: true });
+  const row = (company: string) =>
+    sidebar.getByRole("button", { name: new RegExp(company + ".*Design") });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const field = page.getByRole("textbox", { name: "Cover letter draft" });
+  const dialog = page.getByRole("alertdialog");
+  const check = async (company: string, area: string) => {
+    await expect.element(navigation.getByText(company, { exact: true })).toBeVisible();
+    await expect.element(navigation.getByRole("heading")).toHaveTextContent(area);
+    await expect.element(row(company)).toHaveAttribute("aria-current", "page");
+    await expect.element(page.getByTestId("composer-editor")).not.toBeInTheDocument();
+    expect(visit.win.location.pathname).toBe("/");
+  };
+  await check("Anker", "Overview");
+  const length = visit.history.length;
+  await button("CV").click();
+  await check("Anker", "CV");
+  await row("Birke").click();
+  await button("CV").click();
+  await check("Birke", "CV");
+  await row("Anker").click();
+  await check("Anker", "CV");
+  await row("Anker").click();
+  expect(visit.history.length).toBe(length + 2);
+
+  await sidebar.getByRole("button", { name: /Cover letter.*Review/ }).click();
+  await check("Birke", "Cover letter");
+  await expect.element(field).toHaveValue("For Birke");
+  const index = visit.history.location.state.__TSR_index;
+  expect(visit.history.length).toBe(length + 3);
+  await field.fill("Unsaved Birke");
+  visit.history.back();
+  await expect.element(dialog).toBeVisible();
+  await button("Keep editing").click();
+  await vi.waitFor(() => expect(visit.win.history.state.__TSR_index).toBe(index));
+  await expect.element(field).toHaveValue("Unsaved Birke");
+  visit.history.back();
+  await button("Discard changes").click();
+  await check("Anker", "CV");
+  await app.unmount();
+
+  // Another tab most recently opened Birke. This entry still belongs to Anker.
+  localStorage.setItem(key, JSON.stringify(b.application.id));
+  const reopened = getRouter(visit.history);
+  await reopened.load();
+  // Recreate the application with only the browser's persisted state.
+  await using reloaded = await render(<AppRoot router={reopened} />, { router: false });
+  await check("Anker", "CV");
+  visit.history.forward();
+  await check("Birke", "Cover letter");
+  await expect.element(field).toHaveValue("For Birke");
+  expect(visit.history.length).toBe(length + 3);
+  await reloaded.unmount();
+
+  // A stale entry must not silently open the remaining application.
+  applications.pop();
+  const stale = getRouter(visit.history);
+  await stale.load();
+  await using _missing = await render(<AppRoot router={stale} />, { router: false });
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Application not found");
+  await expect.element(navigation).not.toBeInTheDocument();
+  await page.getByRole("link", { name: "Applications", exact: true }).click();
+  await check("Anker", "Overview");
+  expect(writes).toEqual([]);
+  expect(useComposerDraftStore.getState().draftThreadsByThreadKey).toEqual(
+    before.draftThreadsByThreadKey,
+  );
+  expect(
+    dispatchedCommands().filter(
+      (command) => command.type === "thread.create" || command.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+});
 
 it("keeps an edited application with its own chat through back, forward, discard and save", async () => {
   using _drafts = isolatedDrafts();
@@ -2284,6 +2410,8 @@ it("keeps an edited application with its own chat through back, forward, discard
   await expect.element(page.getByText("Anker: question 0")).not.toBeInTheDocument();
   expect(saves).toEqual([]);
   await button("Save").click();
+  // The pending form already contains the same text as the saved overview.
+  await expect.element(notes).not.toBeInTheDocument();
   await expect.element(page.getByText("Only for B")).toBeVisible();
   expect(saves).toMatchObject([{ id: b.application.id, revision: 1, notes: "Only for B" }]);
   visit.history.back();

@@ -19,7 +19,7 @@ import {
   applicationProject,
   isApplicationProject,
 } from "@t3tools/contracts/single-server/applications";
-import { Link, useMatches, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useMatches, useNavigate, useRouter } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
@@ -80,6 +80,13 @@ import { serverConnection } from "../connection/catalog";
 import { ApplicationPanel, ApplicationPanelControls, type PanelRequest } from "./ApplicationPanel";
 const endpoint = "/api/paperkite/applications";
 const selectionKey = "paperkite:selected-application";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    paperkiteApplication?: { id: string; area: string };
+  }
+}
+
 const load = HttpClient.get(endpoint).pipe(
   Effect.flatMap(HttpClientResponse.filterStatusOk),
   Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Array(Application))),
@@ -120,8 +127,12 @@ export function ApplicationWorkspace({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
-  const chatsHome = useMatches({ select: (matches) => matches.at(-1)?.pathname === "/chats" });
-  const chats = chatsHome || (!!routeProject && !isApplicationProject(routeProject));
+  const router = useRouter();
+  const location = useLocation();
+  // The location advances before the next thread or home view has mounted.
+  const path = useMatches({ select: (matches) => matches.at(-1)?.pathname });
+  const visit = path === location.pathname ? location.state.paperkiteApplication : undefined;
+  const chats = path === "/chats" || (!!routeProject && !isApplicationProject(routeProject));
   const { isMobile, setOpenMobile, open, setOpen } = useSidebar();
   const [records, setRecords] = useState<readonly Application[] | null>(null);
   const [selection, setSelection] = useState(() =>
@@ -159,7 +170,14 @@ export function ApplicationWorkspace({
   const threads = useVisibleThreadShells();
   const active = thread
     ? records?.find((row) => applicationProject(row.id) === routeProject)
-    : (records?.find((row) => row.id === selection) ?? records?.[0]);
+    : visit && path === "/"
+      ? records?.find((row) => row.id === visit.id)
+      : (records?.find((row) => row.id === selection) ?? records?.[0]);
+  const visibleId = !chats && !background && path === location.pathname ? active?.id : undefined;
+  if (!thread && visibleId && selection !== visibleId) setSelection(visibleId);
+  if (visit?.area && visit.id === visibleId && sections[visit.id] === undefined) {
+    setSections({ ...sections, [visit.id]: visit.area });
+  }
   if (base && base.revision !== 0 && base.id !== active?.id) setEditing(null);
   const area = (active && sections[active.id]) ?? "overview";
   const conversations = threads
@@ -197,6 +215,22 @@ export function ApplicationWorkspace({
     return () => controller.abort();
   }, [request]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the current browser entry reloadable without adding a Back step for each section
+  useEffect(() => {
+    if (!visibleId || router.history.location.state.__TSR_key !== location.state.__TSR_key) return;
+    if (location.pathname === "/") setLocalStorageItem(selectionKey, visibleId, Schema.String);
+    else if (!visit && area === "overview") return;
+    if (visit?.id === visibleId && visit.area === area) return;
+    void navigate({
+      to: ".",
+      replace: true,
+      search: true,
+      hash: true,
+      resetScroll: false,
+      state: (previous) => ({ ...previous, paperkiteApplication: { id: visibleId, area } }),
+    });
+  }, [visibleId, area, visit, location, navigate, router]);
+
   function rememberApplication(id: string) {
     setSelection(id);
     setLocalStorageItem(selectionKey, id, Schema.String);
@@ -207,9 +241,14 @@ export function ApplicationWorkspace({
   function select(id: string, next?: string) {
     if (next) selectArea(id, next);
     panelRequest.current = null;
-    rememberApplication(id);
     setError("");
-    if (thread) void navigate({ to: "/" });
+    if (thread || id !== active?.id) {
+      void navigate({
+        to: "/",
+        state: { paperkiteApplication: { id, area: next ?? sections[id] ?? "overview" } },
+        replace: !thread && !active,
+      });
+    }
   }
   function dismiss() {
     analyses.setCurrent(null);
@@ -939,9 +978,9 @@ export function ApplicationWorkspace({
             {thread}
           </ApplicationPanel>
         </ChatDocumentProvider>
-      ) : thread && !active ? (
+      ) : (thread || visit) && !active ? (
         <SidebarInset className="h-dvh">
-          <WorkspaceError reason="application" />
+          <WorkspaceError reason="application" fromChat={!!thread} />
         </SidebarInset>
       ) : (
         overview(null)
@@ -952,7 +991,8 @@ export function ApplicationWorkspace({
 
 export function WorkspaceError(
   props:
-    | { reason: "missing" | "application" | "unreachable" }
+    | { reason: "missing" | "unreachable" }
+    | { reason: "application"; fromChat: boolean }
     | { reason: "load"; onRetry: () => void },
 ) {
   const gt = useGT();
@@ -965,7 +1005,10 @@ export function WorkspaceError(
     },
     application: {
       title: gt("Application not found"),
-      description: gt("The application this chat belongs to is no longer available."),
+      description:
+        props.reason === "application" && props.fromChat
+          ? gt("The application this chat belongs to is no longer available.")
+          : null,
       retry: null,
     },
     unreachable: {
