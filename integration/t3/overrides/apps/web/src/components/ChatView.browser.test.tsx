@@ -1387,6 +1387,68 @@ it("opens the new application dialog from the sidebar and dismisses it without n
   expect(router.state.location.pathname).toBe("/");
 });
 
+it("keeps the form after an unconfirmed save and distinguishes conflicts from invalid templates", async () => {
+  using _style = await installStyles();
+  const saves: ApplicationSave[] = [];
+  let catalogReads = 0;
+  await using _server = installFakeServer([], {
+    applications: [],
+    applicationRequest: async (request) => {
+      if (request.method === "GET") return Response.json({ postings: [], letters: [] });
+      const input: ApplicationSave = await request.json();
+      saves.push(input);
+      if (saves.length === 1) return new Response(null, { status: 503 });
+      if (saves.length === 2) return Response.json("conflict");
+      if (saves.length === 3) return Response.json("templates");
+      return Response.json({ ...input, revision: 1, workspaceRoot: "/workspace/new" });
+    },
+    documentRequest: async () => {
+      catalogReads++;
+      return Response.json({ type: "imports", items: [], templates: [] });
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  // AppRoot owns navigation between the dialog and the saved record.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await page.getByRole("button", { name: "New application", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New application" });
+  await dialog.getByLabelText("Company").fill("Studio Anker");
+  await dialog.getByLabelText("Position").fill("UX Design");
+  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+  const submit = dialog.getByRole("button", { name: "Create application" });
+  const message = dialog.getByRole("alert");
+  await expect.element(submit).toBeEnabled();
+  const initialReads = catalogReads;
+  await submit.click();
+  await expect
+    .element(message)
+    .toHaveTextContent("Could not confirm the save. Try again with the same details.");
+  await submit.click();
+  await expect
+    .element(message)
+    .toHaveTextContent(
+      "This application already exists with different details. Reload to see the saved version.",
+    );
+  expect(catalogReads).toBe(initialReads);
+  await submit.click();
+  await expect.element(message).toHaveTextContent("Check your template selection and try again.");
+  await expect.element(submit).toBeEnabled();
+  expect(catalogReads).toBeGreaterThan(initialReads);
+  await submit.click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect
+    .element(page.getByLabelText("Application navigation").getByText("Studio Anker"))
+    .toBeVisible();
+  expect(saves).toHaveLength(4);
+  expect(saves[0]).toMatchObject({ company: "Studio Anker", position: "UX Design", revision: 0 });
+  for (const attempt of saves) expect(attempt).toEqual(saves[0]);
+});
+
 it("opens the letter status from the sidebar and preserves typing when the generated text arrives", async () => {
   using _drafts = isolatedDrafts();
   using _style = await installStyles();
@@ -1447,109 +1509,124 @@ it("opens the letter status from the sidebar and preserves typing when the gener
   expect(letter).toMatchObject({ state: "saved", body: "My own opening" });
 });
 
-it("continues a posting analysis in the sidebar and preserves manual changes until review and confirmation", async () => {
-  using _drafts = isolatedDrafts();
-  using _style = await installStyles();
-  const existing = applicationFixture("913b122e-5d1b-4258-afbc-20a3652d811c", "Hafenwerk");
-  const url = "https://example.org/jobs/123";
-  let job: PostingAnalysis | undefined;
-  let saved: ApplicationSave | undefined;
-  await using _server = installFakeServer([], {
-    applications: [existing.application],
-    applicationRequest: async (request) => {
-      if (request.method === "GET")
-        return Response.json({ postings: job ? [job] : [], letters: [] });
-      if (request.url.endsWith("/applications")) {
-        const input: ApplicationSave = await request.json();
-        saved = input;
-        job = undefined;
-        return Response.json({ ...input, revision: 1, workspaceRoot: "/workspace/new" });
-      }
-      const command: AnalysisCommand = await request.json();
-      if (command.action === "start" && command.url !== url) return Response.json("invalid");
-      if (command.action === "start")
-        job = {
-          id: command.id,
-          version: 1,
-          url: command.url,
-          host: "example.org",
-          state: "running",
-          startedAt: "2026-01-01T00:00:00.000Z",
-          company: "",
-          position: "",
-          draft: command.draft,
-          proposal: null,
-        };
-      return Response.json(job);
-    },
-  });
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
-  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, { router: false });
-  const dialog = page.getByRole("dialog", { name: "New application" });
-  const sidebar = page.getByRole("navigation", { name: "Applications" });
-  await page.getByRole("button", { name: "New application", exact: true }).click();
-  await dialog.getByLabelText("Job posting link").fill("invalid");
-  await dialog.getByRole("button", { name: "Start analysis" }).click();
-  await expect.element(dialog.getByRole("alert")).toBeVisible();
-  await expect.element(dialog.getByLabelText("Job posting link")).toHaveValue("invalid");
-  await dialog.getByLabelText("Job posting link").fill(url);
-  expect(job).toBeUndefined();
-  await dialog.getByRole("button", { name: "Start analysis" }).click();
-  await expect.element(dialog).not.toBeInTheDocument();
-  await expect.element(page.getByRole("main").getByText("Hafenwerk")).toBeVisible();
-  expect(router.state.location.pathname).toBe("/");
-  const group = sidebar.getByRole("button", { name: /In preparation/ });
-  await group.click();
-  await expect.element(group.getByText("Analysis", { exact: false })).toBeVisible();
-  await group.click();
-  const toggle = page.getByRole("button", { name: "Toggle main sidebar" });
-  await toggle.click();
-  await userEvent.unhover(toggle);
-  await userEvent.hover(toggle);
-  const tooltip = page.getByRole("tooltip");
-  await expect.element(tooltip).toBeVisible();
-  await expect.element(tooltip).toMatchTextContent(/example\.org.*Analysis/);
-  await toggle.click();
-  await sidebar.getByRole("button", { name: /example.org/ }).click();
-  await dialog.getByLabelText("Position").fill("My role");
-  if (!job) throw new Error("Missing preparation");
-  const proposal = {
-    company: "Nordlicht",
-    position: "Designer",
-    posting: "Text",
-    contact: "",
-    deadline: "",
-  };
-  job = { ...job, ...proposal, state: "review", proposal };
-  window.dispatchEvent(new Event("online"));
-  await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
-  await expect.element(dialog.getByLabelText("Position")).toHaveValue("My role");
-  await dialog.getByText("Show suggestion").click();
-  await expect.element(dialog.getByText("Designer")).toBeVisible();
-  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
-  expect(saved).toBeUndefined();
-  await dialog.getByRole("button", { name: "Continue without templates" }).click();
-  await dialog.getByRole("button", { name: "Create application" }).click();
-  await expect.element(dialog).not.toBeInTheDocument();
-  expect(saved).toMatchObject({
-    company: "Nordlicht",
-    position: "My role",
-    analysisVersion: 1,
-    templates: { cv: null, cover: null },
-  });
-  await expect.element(group).not.toBeInTheDocument();
-  await expect.element(sidebar.getByText("My role")).toBeVisible();
-  await toggle.click();
-  await userEvent.unhover(toggle);
-  await userEvent.hover(toggle);
-  await expect.element(tooltip).toMatchTextContent(/^Toggle main sidebar/);
-  await toggle.click();
-});
+it.each([false, true])(
+  "continues a posting analysis in the sidebar and preserves manual changes until review and confirmation (response lost: %s)",
+  async (loseResponse) => {
+    using _drafts = isolatedDrafts();
+    using _style = await installStyles();
+    const existing = applicationFixture("913b122e-5d1b-4258-afbc-20a3652d811c", "Hafenwerk");
+    const url = "https://example.org/jobs/123";
+    let job: PostingAnalysis | undefined;
+    let saved: ApplicationSave | undefined;
+    await using _server = installFakeServer([], {
+      applications: [existing.application],
+      applicationRequest: async (request) => {
+        if (request.method === "GET")
+          return Response.json({ postings: job ? [job] : [], letters: [] });
+        if (request.url.endsWith("/applications")) {
+          const input: ApplicationSave = await request.json();
+          const first = !saved;
+          if (saved) expect(input).toEqual(saved);
+          saved = input;
+          job = undefined;
+          if (loseResponse && first) return new Response(null, { status: 504 });
+          return Response.json({ ...input, revision: 1, workspaceRoot: "/workspace/new" });
+        }
+        const command: AnalysisCommand = await request.json();
+        if (command.action === "start" && command.url !== url) return Response.json("invalid");
+        if (command.action === "start")
+          job = {
+            id: command.id,
+            version: 1,
+            url: command.url,
+            host: "example.org",
+            state: "running",
+            startedAt: "2026-01-01T00:00:00.000Z",
+            company: "",
+            position: "",
+            draft: command.draft,
+            proposal: null,
+          };
+        return Response.json(job);
+      },
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, { router: false });
+    const dialog = page.getByRole("dialog", { name: "New application" });
+    const sidebar = page.getByRole("navigation", { name: "Applications" });
+    await page.getByRole("button", { name: "New application", exact: true }).click();
+    await dialog.getByLabelText("Job posting link").fill("invalid");
+    await dialog.getByRole("button", { name: "Start analysis" }).click();
+    await expect.element(dialog.getByRole("alert")).toBeVisible();
+    await expect.element(dialog.getByLabelText("Job posting link")).toHaveValue("invalid");
+    await dialog.getByLabelText("Job posting link").fill(url);
+    expect(job).toBeUndefined();
+    await dialog.getByRole("button", { name: "Start analysis" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(page.getByRole("main").getByText("Hafenwerk")).toBeVisible();
+    expect(router.state.location.pathname).toBe("/");
+    const group = sidebar.getByRole("button", { name: /In preparation/ });
+    await group.click();
+    await expect.element(group.getByText("Analysis", { exact: false })).toBeVisible();
+    await group.click();
+    const toggle = page.getByRole("button", { name: "Toggle main sidebar" });
+    await toggle.click();
+    await userEvent.unhover(toggle);
+    await userEvent.hover(toggle);
+    const tooltip = page.getByRole("tooltip");
+    await expect.element(tooltip).toBeVisible();
+    await expect.element(tooltip).toMatchTextContent(/example\.org.*Analysis/);
+    await toggle.click();
+    await sidebar.getByRole("button", { name: /example.org/ }).click();
+    await dialog.getByLabelText("Position").fill("My role");
+    if (!job) throw new Error("Missing preparation");
+    const proposal = {
+      company: "Nordlicht",
+      position: "Designer",
+      posting: "Text",
+      contact: "",
+      deadline: "",
+    };
+    job = { ...job, ...proposal, state: "review", proposal };
+    window.dispatchEvent(new Event("online"));
+    await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
+    await expect.element(dialog.getByLabelText("Position")).toHaveValue("My role");
+    await dialog.getByText("Show suggestion").click();
+    await expect.element(dialog.getByText("Designer")).toBeVisible();
+    await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+    expect(saved).toBeUndefined();
+    await dialog.getByRole("button", { name: "Continue without templates" }).click();
+    await dialog.getByRole("button", { name: "Create application" }).click();
+    if (loseResponse) {
+      await expect
+        .element(dialog.getByRole("alert"))
+        .toHaveTextContent("Could not confirm the save. Try again with the same details.");
+      // The analysis disappears on successful creation, before this client can retry.
+      window.dispatchEvent(new Event("online"));
+      await expect.element(group).not.toBeInTheDocument();
+      await dialog.getByRole("button", { name: "Create application" }).click();
+    }
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(saved).toMatchObject({
+      company: "Nordlicht",
+      position: "My role",
+      analysisVersion: 1,
+      templates: { cv: null, cover: null },
+    });
+    await expect.element(group).not.toBeInTheDocument();
+    await expect.element(sidebar.getByText("My role")).toBeVisible();
+    await toggle.click();
+    await userEvent.unhover(toggle);
+    await userEvent.hover(toggle);
+    await expect.element(tooltip).toMatchTextContent(/^Toggle main sidebar/);
+    await toggle.click();
+  },
+);
 
 it("reopens a phone preparation, asks for text and starts a retry only on explicit request", async () => {
   using _drafts = isolatedDrafts();

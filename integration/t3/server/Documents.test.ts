@@ -323,10 +323,10 @@ it.effect(
       const override = { ...fresh, id: overrideId };
       expect(
         yield* saveApplication({ ...override, templates: { cv: null, cover: template.id } }),
-      ).toBeNull();
-      expect(
-        yield* saveApplication({ ...override, templates: { cv: second, cover: null } }),
-      ).toBeNull();
+      ).toBe("templates");
+      expect(yield* saveApplication({ ...override, templates: { cv: second, cover: null } })).toBe(
+        "templates",
+      );
       expect(
         yield* saveApplication({ ...override, templates: { cv: null, cover: null } }),
       ).toMatchObject({ id: overrideId });
@@ -351,7 +351,7 @@ it.effect(
       ).toMatchObject({ id: chosenId });
       expect(
         yield* saveApplication({ ...fresh, id: chosenId, templates: { cv: null, cover: null } }),
-      ).toBeNull();
+      ).toBe("conflict");
       expect(
         yield* saveApplication({
           ...fresh,
@@ -359,7 +359,7 @@ it.effect(
           revision: 1,
           templates: { cv: null, cover: null },
         }),
-      ).toBeNull();
+      ).toBe("conflict");
       expect(
         yield* service.execute({ action: "library", kind: "cv", applicationId: chosenId }),
       ).toMatchObject({ library: { initialDraft: { templateId: template.id } } });

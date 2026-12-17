@@ -13,6 +13,7 @@ import {
   Application,
   ApplicationInput,
   type ApplicationSave,
+  ApplicationSaveResult,
   type AnalysisCommand,
   type PostingDraft,
   isAnalyzing,
@@ -97,7 +98,7 @@ function save(record: ApplicationSave) {
       HttpClientRequest.bodyJson(record),
       Effect.flatMap(HttpClient.execute),
       Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.NullOr(Application))),
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(ApplicationSaveResult)),
     ),
   );
 }
@@ -149,8 +150,13 @@ export function ApplicationWorkspace({
   const draft = { ...review?.draft, ...changes };
   const editing = review && base ? { ...base, ...review.proposal, ...draft } : base;
   const analyzing = review && isAnalyzing(review);
+  // A successful POST consumes the analysis even if the response never reaches this tab.
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const canContinue =
-    !analyzing && !analyses.stale && !!editing?.company.trim() && !!editing.position.trim();
+    !analyzing &&
+    (!analyses.stale || unconfirmed) &&
+    !!editing?.company.trim() &&
+    !!editing.position.trim();
   function change(patch: PostingDraft) {
     if (review) setChanges({ ...changes, ...patch });
     else if (editing) setEditing({ ...editing, ...patch });
@@ -251,6 +257,7 @@ export function ApplicationWorkspace({
     }
   }
   function dismiss() {
+    setUnconfirmed(false);
     analyses.setCurrent(null);
     setChanges({});
     setEditing(null);
@@ -338,16 +345,26 @@ export function ApplicationWorkspace({
     setError("");
     try {
       const row = await save(record);
-      if (!row) {
-        if (record.templates) {
-          templates.refresh();
-          setError(gt("Check your template selection and try again."));
-        } else setError(gt("This application was changed elsewhere. Reload before saving."));
+      setUnconfirmed(false);
+      if (row === "templates") {
+        templates.refresh();
+        setError(gt("Check your template selection and try again."));
+      } else if (row === "analysis") {
+        analyses.reload();
+        setError(gt("This preparation changed. Reopen it from the sidebar."));
+      } else if (row === "conflict") {
+        setError(
+          record.revision
+            ? gt("This application was changed elsewhere. Reload before saving.")
+            : gt(
+                "This application already exists with different details. Reload to see the saved version.",
+              ),
+        );
       } else {
         setRecords((current) =>
           record.revision && current
             ? current.map((item) => (item.id === row.id ? row : item))
-            : [row, ...(current ?? [])],
+            : [row, ...(current ?? []).filter((item) => item.id !== row.id)],
         );
         if (record.analysisVersion !== undefined) analyses.forget(record.id);
         else if (!record.revision) analyses.reload();
@@ -361,7 +378,12 @@ export function ApplicationWorkspace({
         }
       }
     } catch {
-      setError(gt("Could not save the application."));
+      setUnconfirmed(record.revision === 0);
+      setError(
+        record.revision
+          ? gt("Could not save the application.")
+          : gt("Could not confirm the save. Try again with the same details."),
+      );
     }
     setBusy(false);
   }
@@ -582,7 +604,7 @@ export function ApplicationWorkspace({
                 : editing.position + " · " + editing.company}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {analyses.stale
+              {analyses.stale && !unconfirmed
                 ? gt("This preparation changed. Reopen it from the sidebar.")
                 : !firstStep
                   ? gt("These details are optional. You can add them later.")
@@ -766,6 +788,7 @@ export function ApplicationWorkspace({
               disabled={busy}
               onClick={() => {
                 setError("");
+                setUnconfirmed(false);
                 setStep("position");
               }}
             >

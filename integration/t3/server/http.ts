@@ -17,6 +17,7 @@ import {
   Application,
   ApplicationInput,
   ApplicationSave,
+  ApplicationSaveResult,
   PostingRequest,
   AnalysisCommand,
   AnalysisResult,
@@ -82,7 +83,7 @@ const api = HttpApi.make("paperkite").add(
     }),
     HttpApiEndpoint.post("saveApplication", "/api/paperkite/applications", {
       payload: ApplicationSave,
-      success: Schema.NullOr(Application),
+      success: ApplicationSaveResult,
     }),
     HttpApiEndpoint.get("titlePrompts", "/api/paperkite/prompts/thread-title", {
       success: TitlePrompts,
@@ -134,7 +135,7 @@ const handlers = HttpApiBuilder.group(
       )
       .handle("saveApplication", ({ payload }) =>
         letters.save(payload).pipe(
-          Effect.map((row) => row && present(row)),
+          Effect.map((row) => (typeof row === "string" ? row : present(row))),
           Effect.orDie,
         ),
       )

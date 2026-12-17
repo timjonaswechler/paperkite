@@ -111,7 +111,13 @@ Für die Fehlerprobe nur im Testbrowser die Antwort auf den ersten `POST /api/pa
 | Bestätigung fehlt | Anfrage einmal zum Testserver durchlassen. Antwort mit Revision 1 im Test festhalten, dem Browser stattdessen 504 liefern. | Bereits vor der Wiederholung existiert genau ein Datensatz. Danach dieselbe ID und Revision wiederfinden. Keine Vorlagenwarnung ohne Vorlagenfehler. |
 | Widerspruch       | Im zweiten Fenster eine neue Revision speichern oder abweichende Vorlagen wählen.                                          | Kein stilles Überschreiben. Tatsächlicher Konflikt und ungültige Auswahl sind unterscheidbar.                                                        |
 
-Zur Kontrolle die Liste erneut vom Server laden und die Dokumentbindung gesondert prüfen. Gleiche Firma und Position belegen keine Identität. Eine [fehlende Chatbestätigung](https://github.com/timjonaswechler/paperkite/issues/41) betrifft einen anderen Übertragungsweg.
+Für die Prüfung mit zwei Fenstern „Studio Anker / UX Design“ auf Revision 1 in beiden Fenstern bearbeiten. „Anmerkung im ersten Tab“ stehen lassen. Im zweiten „Bestätigte Fassung aus Fenster zwei“ speichern. Im ersten Fenster muss ein weiterer Speicherversuch den Konflikt zeigen und die lokale Eingabe erhalten. Nach bewusstem Verwerfen und F5 muss in beiden Fenstern die zweite Fassung auf Revision 2 stehen. Auch die ursprüngliche Anfrage zum Anlegen darf jetzt keine Bestätigung mehr erhalten.
+
+Zur Kontrolle die Liste erneut vom Server laden und die Dokumentbindung gesondert prüfen. Der [Speichervertrag](../../integration/t3/overrides/packages/contracts/src/single-server/applications.ts) liefert beim Anlegen und beim unveränderten Wiederholen dieselbe Bewerbung auf Revision 1. Er unterscheidet `conflict`, `analysis` und `templates`. Für zwei neue IDs jeweils eine veraltete Analyseversion und eine unbekannte Vorlagen-ID senden. Beide Versuche müssen ohne Datenänderung scheitern.
+
+Der [Server](../../integration/t3/server/Applications.ts) vergleicht alle Bewerbungsfelder und die ursprüngliche Auswahl. Ein zusätzlicher Eintrag enthält nur die ID, die Analyseversion und die Vorlagenauswahl. Keine Auswahl mitzugeben übernimmt die Standards. Zwei ausdrücklich leere Werte wählen beide Vorlagen ab. Bei Altbeständen ohne diesen Nachweis gibt es keine nachträgliche Bestätigung. Der [Diensttest](../../integration/t3/server/CoverLetters.test.ts) zählt Aufträge mit einem lokalen Modellersatz. Der [Browsertest](../../integration/t3/overrides/apps/web/src/components/ChatView.browser.test.tsx) prüft auch den Fall, dass die Analyse schon aus der Seitenleiste verschwunden ist.
+
+Eine [fehlende Chatbestätigung](https://github.com/timjonaswechler/paperkite/issues/41) betrifft einen anderen Übertragungsweg.
 
 ## Unterlagen erstellen und wiederfinden
 

@@ -33,6 +33,9 @@ export const Application = Schema.Struct({
   workspaceRoot: Schema.String,
 });
 export type Application = typeof Application.Type;
+export const ApplicationSaveIssue = Schema.Literals(["conflict", "analysis", "templates"]);
+export type ApplicationSaveIssue = typeof ApplicationSaveIssue.Type;
+export const ApplicationSaveResult = Schema.Union([Application, ApplicationSaveIssue]);
 const applicationPrefix = "application-";
 export const applicationProject = (id: string) => applicationPrefix + id;
 export const isApplicationProject = (id: string) => id.startsWith(applicationPrefix);

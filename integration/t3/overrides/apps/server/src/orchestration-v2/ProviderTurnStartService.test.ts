@@ -2668,7 +2668,8 @@ effectIt.effect("provides the selected job application only to its own provider 
       notes: "",
     };
     const first = yield* saveApplication(record);
-    expect(first?.revision).toBe(1);
+    if (typeof first === "string") throw new Error(first);
+    expect(first.revision).toBe(1);
     yield* saveApplication({
       ...record,
       id: "12111111-2222-4333-8444-555555555556",
@@ -2685,12 +2686,13 @@ effectIt.effect("provides the selected job application only to its own provider 
     expect(prompt).not.toContain("Other application");
     expect(prompt).toContain("Help with this role");
     expect(harness.projection().messages[0]?.text).toBe("Help with this role");
-    expect(yield* saveApplication(record)).toBeNull();
+    expect(yield* saveApplication(record)).toBe("conflict");
     const updated = yield* saveApplication({ ...record, revision: 1, notes: "Meeting" });
-    expect(updated?.revision).toBe(2);
-    expect(applicationContext(first!, first!)).toBe("");
-    expect(applicationContext(updated!, first!)).toContain("Meeting");
-    expect(applicationContext(updated!, first!)).not.toContain("Accessible design");
+    if (typeof updated === "string") throw new Error(updated);
+    expect(updated.revision).toBe(2);
+    expect(applicationContext(first, first)).toBe("");
+    expect(applicationContext(updated, first)).toContain("Meeting");
+    expect(applicationContext(updated, first)).not.toContain("Accessible design");
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 

@@ -11,6 +11,7 @@ import {
 import { createChatContext } from "../paperkite/integration/ChatContext.ts";
 import {
   createApplications,
+  createApplicationReceipts,
   createPostingAnalyses,
 } from "../paperkite/integration/Applications.ts";
 import { coreMigrationEntries } from "./CoreMigrationCatalog.ts";
@@ -34,6 +35,7 @@ const binding = createMigrationRunner(
     [121, "ChatContext", createChatContext] as const,
     [122, "PostingAnalyses", createPostingAnalyses] as const,
     [123, "CoverLetters", createCoverLetters] as const,
+    [124, "ApplicationReceipts", createApplicationReceipts] as const,
   ].toSorted(([a], [b]) => a - b),
 );
 

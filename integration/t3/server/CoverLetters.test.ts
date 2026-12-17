@@ -19,6 +19,7 @@ import { createChatContext, prepareContext } from "./ChatContext.ts";
 import { previewChatPrompt } from "@paperkite/core/ApplicationPrompts";
 import {
   createApplications,
+  createApplicationReceipts,
   createPostingAnalyses,
   listApplications,
   saveApplication,
@@ -60,6 +61,7 @@ const profile = [
 ];
 const setup = Effect.gen(function* () {
   yield* createApplications;
+  yield* createApplicationReceipts;
   yield* createPostingAnalyses;
   yield* createDocuments;
   yield* createImports;
@@ -100,15 +102,17 @@ it.effect(
           body: "Manual letter",
         }),
       ).toMatchObject({ state: "saved" });
-      expect(
-        yield* service.save({ ...application(b), templates: { cv: null, cover: c } }),
-      ).toBeNull();
+      expect(yield* service.save({ ...application(b), templates: { cv: null, cover: c } })).toBe(
+        "templates",
+      );
       expect(yield* service.list).toEqual([]);
       yield* sql`INSERT INTO paperkite_originals VALUES (${c},'docx','')`;
       yield* sql`INSERT INTO paperkite_templates (id,kind,name,mappings) VALUES (${c},'cover','Selected','[]')`;
       const request = { ...application(b), templates: { cv: null, cover: c } };
-      expect(yield* service.save(request)).toMatchObject({ id: b });
-      expect(yield* service.save(request)).toBeNull();
+      const saved = yield* service.save(request);
+      expect(saved).toMatchObject({ id: b, revision: 1 });
+      expect(yield* service.save(request)).toEqual(saved);
+      expect(yield* service.save(application(b))).toBe("conflict");
       yield* service.drain;
       expect(models).toEqual([selected]);
       expect(prompts[0]).toContain("Studio b");
@@ -125,6 +129,8 @@ it.effect(
         yield* sql`SELECT templateId FROM paperkite_application_templates WHERE applicationId=${b}`,
       ).toMatchObject([{ templateId: c }]);
       const restarted = yield* makeCoverLetters(() => Effect.fail("agent"));
+      expect(yield* restarted.save(request)).toEqual(saved);
+      yield* restarted.drain;
       expect(yield* restarted.execute(read(b))).toMatchObject({
         state: "review",
         body: answer.body,
@@ -326,6 +332,53 @@ it.effect(
     }).pipe(Effect.provide(database)),
 );
 
+it.effect("only confirms the exact original creation, even across concurrent saves", () =>
+  Effect.gen(function* () {
+    const store = yield* setup;
+    yield* store.saveAnalysisSettings(enable, "cover");
+    const prompts: string[] = [];
+    const letters = yield* makeCoverLetters((_, prompt) => {
+      prompts.push(prompt);
+      return Effect.succeed(answer);
+    });
+    const request = application(a);
+    const { templates, ...fields } = request;
+    const created = { ...fields, revision: 1 };
+    expect(
+      yield* Effect.all([letters.save(request), letters.save(request)], { concurrency: 2 }),
+    ).toEqual([created, created]);
+    for (const change of [
+      { company: "Another studio" },
+      { position: "Another role" },
+      { posting: "Other posting" },
+      { contact: "Other contact" },
+      { deadline: "2027-01-02" },
+      { notes: "Other notes" },
+      { status: "sent" as const },
+      { analysisVersion: 1 },
+    ])
+      expect(yield* letters.save({ ...request, ...change })).toBe("conflict");
+    // Omitted defaults and opting out explicitly are different creation decisions.
+    expect(yield* letters.save(fields)).toBe("conflict");
+    const edit = { ...created, notes: "Second window" };
+    expect(yield* letters.save(edit)).toEqual({ ...edit, revision: 2 });
+    expect(yield* letters.save(created)).toBe("conflict");
+    expect(yield* letters.save(request)).toBe("conflict");
+    yield* letters.drain;
+    expect(prompts).toHaveLength(1);
+    expect(yield* listApplications()).toEqual([{ ...edit, revision: 2 }]);
+    // A row without proof of its creation must never be treated as a confirmed retry.
+    yield* saveApplication({ ...fields, id: b });
+    expect(yield* letters.save({ ...fields, id: b, templates })).toBe("conflict");
+    expect(yield* letters.save({ ...fields, id: b })).toBe("conflict");
+    expect(yield* letters.save({ ...fields, id: c })).toMatchObject({ id: c, revision: 1 });
+    expect(yield* letters.save({ ...fields, id: c })).toMatchObject({ id: c, revision: 1 });
+    expect(yield* letters.save(application(c))).toBe("conflict");
+    yield* letters.drain;
+    expect(prompts).toHaveLength(2);
+  }).pipe(Effect.provide(database)),
+);
+
 it.effect("drafts once from the confirmed posting only after a successful review", () =>
   Effect.gen(function* () {
     const store = yield* setup;
@@ -353,12 +406,15 @@ it.effect("drafts once from the confirmed posting only after a successful review
     yield* analyses.drain;
     expect(yield* analyses.list).toMatchObject([{ state: "review", version: 1 }]);
     const confirmed = { ...application(a), analysisVersion: 1 };
-    expect(yield* letters.save({ ...confirmed, analysisVersion: 2 })).toBeNull();
+    expect(yield* letters.save({ ...confirmed, analysisVersion: 2 })).toBe("analysis");
     yield* letters.drain;
     expect(prompts).toEqual([]);
     expect(yield* letters.list).toEqual([]);
-    expect(yield* letters.save(confirmed)).toMatchObject({ id: a });
-    expect(yield* letters.save(confirmed)).toBeNull();
+    const saved = yield* letters.save(confirmed);
+    expect(saved).toMatchObject({ id: a, revision: 1 });
+    expect(yield* letters.save(confirmed)).toEqual(saved);
+    expect(yield* letters.save(application(a))).toBe("conflict");
+    expect(yield* letters.save({ ...confirmed, analysisVersion: 2 })).toBe("conflict");
     yield* letters.drain;
     expect(yield* analyses.list).toEqual([]);
     expect(prompts).toHaveLength(1);
