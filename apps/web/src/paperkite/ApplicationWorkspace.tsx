@@ -973,11 +973,7 @@ function GeneralChats({
     if (disabled) return;
     setStarting(true);
     if (isMobile) setOpenMobile(false);
-    try {
-      await startScratchThread();
-    } finally {
-      setStarting(false);
-    }
+    await startScratchThread().finally(() => setStarting(false));
   }
   return (
     <>

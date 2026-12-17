@@ -25,6 +25,7 @@ import {
   ProviderSessionId,
   ProviderInstanceId,
   ProviderDriverKind,
+  OrchestrationDispatchCommandError,
   OrchestrationV2GetThreadProjectionError,
   OrchestrationV2ThreadLaunchError,
   type ThreadContextRecord,
@@ -1614,6 +1615,23 @@ it("reopens a phone preparation, asks for text and starts a retry only on explic
   expect(router.state.location.pathname).toBe("/");
 });
 
+// A launch acknowledges the client's message ID. A separate generated ID
+// would leave the optimistic message beside the one in the projection.
+function firstReply(thread: FakeThread, { initialMessage }: Parameters<Launch>[0]): FakeThread {
+  if (!initialMessage?.messageId || thread.runs.length !== 1)
+    throw new Error("Expected one launch with a client message ID");
+  const { messageId, text } = initialMessage;
+  return {
+    ...thread,
+    runs: thread.runs.map((run) => ({ ...run, threadId: thread.id, userMessageId: messageId })),
+    items: thread.items.map((item) =>
+      item.type === "user_message"
+        ? { ...item, threadId: thread.id, messageId, text }
+        : { ...item, threadId: thread.id },
+    ),
+  };
+}
+
 function savedDocument(applicationId: string, kind: "cv" | "cover") {
   const templateId = "703a50d9-5178-4ed4-93e6-d75a47cb1422";
   const snapshot = (name: string, revision: number) => ({
@@ -1701,7 +1719,9 @@ it("keeps the first application send in its tab through draft promotion", async 
   drafts.setProjectDraftThreadId(projectRef(projectId), draftId, { threadId: thread.id });
   drafts.setPrompt(draftId, "application-send: question 0");
   useRightPanelStore.getState().open(threadRef(thread.id), "assistant");
-  const launch = vi.fn(() => server.launch(thread));
+  const launch = vi.fn((request: Parameters<Launch>[0]) =>
+    server.launch(firstReply(thread, request)),
+  );
   using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
   const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
   await router.load();
@@ -2207,6 +2227,47 @@ it.each(["cv", "cover"] as const)(
   },
 );
 
+it("blocks a second general chat start and enables both controls after a failure", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await using server = installFakeServer([], { applications: [] });
+  server.config = { ...server.config, scratchWorkspaceRoot: "/workspace/render" };
+  const held = Promise.withResolvers<void>();
+  using _reply = { [Symbol.dispose]: () => held.resolve() };
+  const ensure = vi.fn(() =>
+    Effect.promise(() => held.promise).pipe(
+      Effect.andThen(
+        Effect.fail(new OrchestrationDispatchCommandError({ message: "Workspace unavailable" })),
+      ),
+    ),
+  );
+  using _scratch = answerRpc(WS_METHODS.projectsEnsureScratch, ensure);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/chats"] }));
+  await router.load();
+  // AppRoot owns the router for the failed start.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const home = page.getByRole("main").getByRole("button", { name: "New chat", exact: true });
+  const sidebar = page
+    .getByRole("navigation", { name: "Threads", exact: true })
+    .getByRole("button", { name: "New chat", exact: true });
+  await home.click();
+  await vi.waitFor(() => expect(ensure).toHaveBeenCalledOnce());
+  await expect.element(home).toBeDisabled();
+  await expect.element(sidebar).toBeDisabled();
+  // Hit the disabled control now instead of waiting for the reply to enable it.
+  await sidebar.click({ force: true });
+  held.resolve();
+  await expect.element(home).toBeEnabled();
+  await expect.element(sidebar).toBeEnabled();
+  expect(ensure).toHaveBeenCalledOnce();
+  expect(router.state.location.pathname).toBe("/chats");
+  await expect.element(page.getByTestId("composer-editor")).not.toBeInTheDocument();
+});
+
 it("starts a general chat without applications and keeps it through first send and reload", async () => {
   using _drafts = isolatedDrafts();
   using _style = await installStyles();
@@ -2250,7 +2311,9 @@ it("starts a general chat without applications and keeps it through first send a
   expect(draft?.projectId).toBe(PROJECT_ID);
   if (!draft) throw new Error("Missing general draft");
   const thread = { ...threadWithHistory("General", 1), id: draft.threadId };
-  const launch = vi.fn(() => server.launch(thread));
+  const launch = vi.fn((request: Parameters<Launch>[0]) =>
+    server.launch(firstReply(thread, request)),
+  );
   using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
   expect(editor.element().closest("[data-chat-column]")).not.toBeNull();
   await expect.element(page.getByRole("button", { name: /GPT-5\.4/ })).toBeVisible();
@@ -2259,13 +2322,19 @@ it("starts a general chat without applications and keeps it through first send a
   await userEvent.keyboard("{Enter}");
   const path = "/threads/" + thread.id;
   await vi.waitFor(() => expect(router.state.location.pathname).toBe(path), { timeout: 4000 });
-  await expect.element(page.getByText("General: question 0")).toBeVisible();
+  const answer = page.getByText("Answer 0 for General.", { exact: false });
+  const question = page.getByText("General: question 0", { exact: true });
+  await expect.element(answer).toBeVisible();
+  await expect.element(question).toBeVisible();
+  expect(question.elements()).toHaveLength(1);
   await _app.unmount();
   const reopened = getRouter(createMemoryHistory({ initialEntries: [path] }));
   await reopened.load();
   // Re-enter via the saved server link, without first visiting a project or settings.
   await using _restored = await render(<AppRoot router={reopened} />, { router: false });
-  await expect.element(page.getByText("General: question 0")).toBeVisible();
+  await expect.element(answer).toBeVisible();
+  await expect.element(question).toBeVisible();
+  expect(question.elements()).toHaveLength(1);
   await expect.element(chats).toHaveAttribute("aria-pressed", "true");
   await expect
     .element(page.getByRole("button", { name: "Application context" }))
