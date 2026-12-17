@@ -45,7 +45,7 @@ Mit Strg+C nur den eigenen Prozess beenden. Für einen Neustart in derselben She
 
 ## Zur richtigen Bewerbung zurückkehren
 
-[Zuordnung](../internals/chat-navigation.md) · [Arbeitsfläche #1](https://github.com/timjonaswechler/paperkite/issues/1) · [Bearbeitungsformular #35](https://github.com/timjonaswechler/paperkite/issues/35) · [Ungültiger Link #36](https://github.com/timjonaswechler/paperkite/issues/36)
+[Zuordnung](../internals/chat-navigation.md) · [Arbeitsfläche #1](https://github.com/timjonaswechler/paperkite/issues/1) · [Bearbeitungsformular #35](https://github.com/timjonaswechler/paperkite/issues/35) · [Dokumenteingabe #46](https://github.com/timjonaswechler/paperkite/issues/46) · [Ungültiger Link #36](https://github.com/timjonaswechler/paperkite/issues/36)
 
 Zwei Bewerbungen mit unterschiedlichen IDs anlegen. Für die Zuordnungsprobe heißen sie „Studio Anker“ (A) und „Studio Birke“ (B). Beide Chats erhalten je eine eigene Replay-Nachricht. Für jeden Wechsel die Adresse, das sichtbare Unternehmen, die Rubrik, den Text im Editor und die Zuordnung der gespeicherten Daten prüfen. Eine Überschrift allein genügt nicht.
 
@@ -58,6 +58,14 @@ Zwei Bewerbungen mit unterschiedlichen IDs anlegen. Für die Zuordnungsprobe hei
 | Den letzten Tab schließen, wieder öffnen, dann den letzten Chat bewusst löschen.                                                                                                                         | Schließen bewahrt den gespeicherten Verlauf. Löschen lässt die Bewerbung erhalten. In beiden Fällen entsteht kein Ersatzchat.                                                                                                         |
 
 Auch ohne geöffneten Chat über die Seitenleiste wechseln. Rubrik und Browserverlauf getrennt protokollieren. Ohne eigenen Verlaufseintrag lässt sich die frühere Auswahl über die Zurück-Taste nicht prüfen. Eine ausdrücklich gewählte Zielrubrik, etwa über einen fertigen Brief, hat Vorrang.
+
+**Gegenprobe mit ausgefüllten Dokumenten**
+
+1. Die [Beispielvorlagen](#unterlagen-erstellen-und-wiederfinden) verwenden. In A und B je einen Lebenslauf und ein Anschreiben mit vier unterscheidbaren Namen speichern. IDs, Vorlagen und Revisionen festhalten. Vom Chat A über die Seitenleiste zur Übersicht von B und dann zum Chat B wechseln.
+2. In einem Dokument von B den Namen ändern. Einmal direkt im Browser zurückgehen. In einem zweiten Durchgang zuvor den Reiter wechseln und „Weiter bearbeiten“ wählen. Bei der Rückfrage im Browserweg müssen Escape und „Weiter bearbeiten“ die Eingabe, den Chat und den ursprünglichen Verlaufseintrag erhalten. Ein zweiter Rücksprung während der Rückfrage darf keinen weiteren Dialog öffnen.
+3. Einmal speichern. Bei der Notiz `GET /api/paperkite/applications` erneut lesen. Bei Dokumenten `POST /api/paperkite/documents` mit der Aktion `library` für jede ID und Dokumentart wiederholen. Nur die gewählte Fassung von B darf sich um genau eine Revision ändern. Vorschauabrufe, Schreibvorgänge und Modellaufträge getrennt zählen.
+4. Mit der gespeicherten Fassung und nach manuellem Zurücksetzen ohne Rückfrage zurückgehen. Einen neuen lokalen Wert eintragen und vorwärts erst abbrechen, dann verwerfen. Die letzte gespeicherte Fassung muss wieder erscheinen. Bis A zurück und bis B vorwärts gehen. Länge und Position im Verlauf vergleichen. Den Wechsel über die Seitenleiste und das Öffnen des Panels auf eine einzige Rückfrage prüfen.
+5. Mit beiden Dokumentarten prüfen. Bei breitem Dokumentbereich die Reiter, bei schmalem die Auswahlliste benutzen. Als zusätzliche Kontrolle in einem neuen Chat derselben Bewerbung die erste Replay-Nachricht senden, während eine Dokumenteingabe offen ist. Der Wechsel von der Entwurfsadresse zur Chatadresse erhält den Text ohne Rückfrage.
 
 Für die vollständige Prüfung von #1 allgemeine Chats, vorhandene Verwaltungsgespräche und automatische Ergebnisse mit gleichlautenden Titeln unterscheiden. Die Herkunft über IDs belegen. Eine kopierte Frage zur Vorlage ist kein Nachweis einer gespeicherten Importzuordnung. Dieselben Wege per Tastatur und in einer schmalen Ansicht wiederholen.
 
@@ -145,7 +153,7 @@ Die Browsergruppe benötigt Playwright-Chromium und dessen Systembibliotheken. F
 )
 ```
 
-Für den Chat-Unterbau die [zusätzlichen Prüfungen zum T3-Update](upstream.md#ausgelagerte-funktionen-prüfen) verwenden. Der Browser-Test für die Abschnittswahl verwendet eine leere Dokumentbibliothek. Er kann die Zugehörigkeit eines ausgefüllten Dokuments allein nicht nachweisen.
+Für den Chat-Unterbau die [zusätzlichen Prüfungen zum T3-Update](upstream.md#ausgelagerte-funktionen-prüfen) verwenden. Der Browser-Test für die Abschnittswahl verwendet eine leere Dokumentbibliothek. Die Fälle `keeps an edited application` und `protects a local` nutzen den Browserverlauf in einem eigenen Frame mit simulierten Serverantworten. Die Kontrolle der tatsächlich gespeicherten Revisionen erfolgt separat mit der isolierten Instanz.
 
 ## Ergebnis festhalten
 

@@ -8,7 +8,15 @@ Auch eine gültige Unterhaltung kann in der kurzen Threadliste fehlen. Das passi
 
 Die [Routenansicht](../../integration/t3/overrides/apps/web/src/components/ThreadRouteView.tsx) gibt der [Arbeitsfläche](../../apps/web/src/paperkite/ApplicationWorkspace.tsx) das Projekt aus derselben Quelle, die das Öffnen des Chats ermöglicht. Erst wenn die Zuordnung feststeht, lässt sich zwischen einem allgemeinen Gespräch und einem [Bewerbungsprojekt](../../integration/t3/overrides/packages/contracts/src/single-server/applications.ts) unterscheiden. Fehlt der Bewerbungseintrag, darf weder die zuletzt geöffnete noch eine andere Bewerbung einspringen.
 
-Zwei weitere Zustände sind beim [Prüfen des Rückwegs](../operations/abnahme-web.md#zur-richtigen-bewerbung-zurückkehren) entscheidend. Ein offenes Bearbeitungsformular kann noch zu B gehören, während die Route bereits den Chat von A anzeigt ([#35](https://github.com/timjonaswechler/paperkite/issues/35)). Ein unbekannter Chat kann bei weiteren vorhandenen Chats zum Start führen und dort die vorherige Auswahl anzeigen ([#36](https://github.com/timjonaswechler/paperkite/issues/36)). Deshalb die bearbeitete Bewerbungs-ID und das tatsächliche Ziel nach einer Weiterleitung zusätzlich zum angezeigten Chat prüfen.
+Ein unbekannter Chat kann bei weiteren vorhandenen Chats zum Start führen und dort die vorherige Auswahl anzeigen ([#36](https://github.com/timjonaswechler/paperkite/issues/36)). Beim [Prüfen des Rückwegs](../operations/abnahme-web.md#zur-richtigen-bewerbung-zurückkehren) deshalb die bearbeitete Bewerbungs-ID und das tatsächliche Ziel nach einer Weiterleitung zusätzlich zum angezeigten Chat prüfen.
+
+## Was passiert mit lokalen Änderungen?
+
+Das [Bearbeitungsformular](https://github.com/timjonaswechler/paperkite/issues/35) gehört zur ID der geöffneten Bewerbung. Beim Wechsel zwischen Chat und Übersicht kann React den [Dokumenteditor](../../apps/web/src/paperkite/documents/ApplicationDocuments.tsx) auch innerhalb derselben Bewerbung neu aufbauen. Der Editor meldet der Arbeitsfläche deshalb, ob sich ein lokaler Entwurf verwerfen lässt. Das umfasst auch die separate Textbearbeitung eines Anschreibens ([#46](https://github.com/timjonaswechler/paperkite/issues/46)).
+
+Die [Navigationssperre](../../apps/web/src/paperkite/useApplicationLeave.ts) hält die bisherige Ansicht bis zur Entscheidung offen. Der Browser kann die Zieladresse während der Rückfrage schon anzeigen. „Weiter bearbeiten“ und Escape stellen den Ausgangseintrag anhand der Differenz der Verlaufsindizes wieder her. Beim aktuellen T3-Pin würde der Router eine abgelehnte Bewegung immer um einen Eintrag vorwärts korrigieren. Das reicht bei Vorwärts oder mehreren Rücksprüngen nicht aus. Beim Aktualisieren von T3 diese Fälle mit echtem Browserverlauf prüfen.
+
+Beim Verwerfen über die Seitenleiste oder das Panel gilt dieselbe Entscheidung auch für den unmittelbar folgenden Routenwechsel. Nur ausdrückliches Speichern schreibt den Entwurf. Die erste Chatnachricht erhält eine eigene Ausnahme, wenn T3 den lokalen Chatentwurf genau dem Zielthread zugeordnet hat. Die neue Chatadresse lässt die laufende Bearbeitung dann unberührt.
 
 ## Wo erscheint der Chat?
 
