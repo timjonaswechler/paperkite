@@ -1516,7 +1516,7 @@ export function AboutSettingsPanel() {
         />
         <SettingsRow
           {...setting("welcome-page")}
-          description={gt("Review your agents and import projects.")}
+          description={gt("Return to your application setup, even if you skipped it.")}
           control={
             <Button size="sm" variant="outline" render={<Link to="/welcome" />}>
               <T context="verb, opens a page">Open</T>

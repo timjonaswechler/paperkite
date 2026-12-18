@@ -6,10 +6,9 @@ import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
 import {
   ensureClientSettingsHydrated,
-  useClientSettings,
   useClientSettingsHydrationStatus,
 } from "../../hooks/useSettings";
-import { completeOnboarding } from "../../onboarding/firstRun";
+import { useSetup } from "../../paperkite/useSetup";
 import {
   isFirstRunWorkspaceProvenanceAuthoritative,
   isFreshFirstRunWorkspace,
@@ -59,7 +58,9 @@ export function FirstRunGate({
   });
   const hydrationStatus = useClientSettingsHydrationStatus();
   const hydrated = hydrationStatus === "ready";
-  const onboardingCompletedAt = useClientSettings((settings) => settings.onboardingCompletedAt);
+  const [enteredAtHome] = useState(pathname === "/");
+  const wizardOwnsRoute = enteredAtHome && pathname === "/";
+  const { status } = useSetup(enabled && !hostedStatic && wizardOwnsRoute);
   const bootstrapped = useServerShellBootstrapped();
   const projects = useProjects();
   const threadCount = useAtomValue(threadCountAtom);
@@ -69,15 +70,12 @@ export function FirstRunGate({
   const primaryShellLive = useAtomValue(primaryShellLiveAtom);
   const workspaceEvidenceLive = useAtomValue(workspaceEvidenceLiveAtom);
   const [gateState, setGateState] = useState<FirstRunGateState>(() => ({
-    decision:
-      (!enabled && !hostedStatic) || (hydrated && onboardingCompletedAt !== null)
-        ? "app"
-        : "pending",
+    decision: !enabled && !hostedStatic ? "app" : "pending",
     stalled: false,
   }));
   const { decision, stalled } = gateState;
   const settingsReadFailed = hydrationStatus === "failed" || hydrationStatus === "retrying";
-  // The server's sole cwd-bootstrap project/thread still counts as fresh so npx t3 users see onboarding.
+  // Keep the native distinction between an empty bootstrap and real project history.
   const serverCwd = serverConfig?.cwd ?? null;
   const workspaceFresh =
     threadCount <= 1 &&
@@ -90,12 +88,19 @@ export function FirstRunGate({
       projects,
       threads: soleThread === null ? [] : [soleThread],
     });
-  const { decision: nextDecision, persistCompletion } = hostedStatic
+  const { decision: nextDecision } = hostedStatic
     ? resolveHostedFirstRunDecision(hydrated)
     : resolveFirstRunDecision({
         enabled,
-        hydrated,
-        completed: onboardingCompletedAt !== null,
+        hydrated: hydrated && status !== undefined,
+        // A browser marker can belong to another installation. If the check failed,
+        // leave work accessible and make no persistent decision on the user's behalf.
+        completed:
+          status === null ||
+          status?.preparing === true ||
+          status?.state === "existing" ||
+          status?.state === "skipped" ||
+          status?.state === "completed",
         bootstrapped,
         authoritative: primaryShellLive,
         workspaceAuthoritative: workspaceEvidenceLive,
@@ -117,14 +122,6 @@ export function FirstRunGate({
     if (transitioned !== gateState) setGateState(transitioned);
   }
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persists onboarding completion to settings once the gate settles on skipping the wizard
-  useEffect(() => {
-    if (decision === "wizard" || !hydrated) return;
-    if (persistCompletion && onboardingCompletedAt === null) {
-      void completeOnboarding().catch(() => undefined);
-    }
-  }, [decision, hydrated, onboardingCompletedAt, persistCompletion]);
-
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer gives up on a pending first-run decision after the timeout
   useEffect(() => {
     if (!enabled || decision !== "pending" || !hydrated) return;
@@ -142,7 +139,6 @@ export function FirstRunGate({
 
   // Setup opens by itself only from the home route. A direct link, such as
   // Settings, opens as asked so setup can never lock a user out of the app.
-  const wizardOwnsRoute = pathname === "/";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- navigates from the home route to /welcome when the gate decides on the wizard
   useEffect(() => {
     if (decision === "wizard" && wizardOwnsRoute) {
@@ -155,7 +151,7 @@ export function FirstRunGate({
   if (settingsReadFailed) {
     return <FirstRunRecovery reason="settings" retrying={hydrationStatus === "retrying"} />;
   }
-  if (decision === "wizard" && !wizardOwnsRoute) {
+  if (!wizardOwnsRoute) {
     return children;
   }
   if (decision !== "app") {

@@ -33,7 +33,14 @@ import {
   PlusIcon,
   SquarePenIcon,
 } from "lucide-react";
-import { useRef, useEffect, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useRef,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { settlePromise } from "@t3tools/client-runtime/single-server/state/runtime";
 import { readLocalApi } from "../localApi";
 import { toastManager } from "../components/ui/toast";
@@ -121,8 +128,10 @@ export function ApplicationWorkspace({
   children: thread,
   routeProject,
   background,
+  welcome: Welcome,
 }: {
   children?: ReactElement;
+  welcome?: ComponentType<{ onCreate: () => void }>;
   routeProject?: ProjectId | undefined;
   background: boolean;
 }) {
@@ -143,7 +152,8 @@ export function ApplicationWorkspace({
   const { guard: confirmDiscard, confirmation } = useDiscardGuard();
   const editingGuard = useDiscardGuard();
   const postingUrlInput = useRef<HTMLInputElement>(null);
-  const analyses = usePostingAnalyses();
+  const companyInput = useRef<HTMLInputElement>(null);
+  const analyses = usePostingAnalyses(!Welcome);
   const review = analyses.current;
   const [base, setEditing] = useState<ApplicationInput | null>(null);
   const [changes, setChanges] = useState<PostingDraft>({});
@@ -208,6 +218,7 @@ export function ApplicationWorkspace({
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- load the server application list and cancel it when leaving the workspace
   useEffect(() => {
+    if (Welcome) return;
     const controller = new AbortController();
     const signal = controller.signal;
     void runtime.runPromise(request, { signal }).then(
@@ -219,7 +230,7 @@ export function ApplicationWorkspace({
       },
     );
     return () => controller.abort();
-  }, [request]);
+  }, [request, Welcome]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the current browser entry reloadable without adding a Back step for each section
   useEffect(() => {
@@ -301,7 +312,8 @@ export function ApplicationWorkspace({
         analyses.setCurrent(result);
       } else {
         dismiss();
-        if ((isMobile || !open) && command.action !== "save") {
+        if (Welcome) await navigate({ to: "/", replace: true });
+        else if ((isMobile || !open) && command.action !== "save") {
           const toast = toastManager.add({
             title: gt("In preparation"),
             description: result.company || result.host,
@@ -707,6 +719,7 @@ export function ApplicationWorkspace({
                     }[key]
                   }
                   <Input
+                    ref={key === "company" ? companyInput : undefined}
                     type={key === "deadline" ? "date" : "text"}
                     required={required}
                     autoFocus={creating && key === "contact"}
@@ -836,7 +849,7 @@ export function ApplicationWorkspace({
     >
       <DialogPopup
         aria-label={gt("New application")}
-        initialFocus={review ? false : postingUrlInput}
+        initialFocus={review ? false : Welcome ? companyInput : postingUrlInput}
         showCloseButton={false}
         bottomStickOnMobile={false}
         className="max-w-xl overflow-hidden"
@@ -846,6 +859,13 @@ export function ApplicationWorkspace({
       </DialogPopup>
     </Dialog>
   );
+  if (Welcome)
+    return (
+      <>
+        <Welcome onCreate={addApplication} />
+        {createDialog}
+      </>
+    );
   if (chats) {
     return (
       <GeneralChats background={background} onSwitch={switchArea}>

@@ -6,6 +6,7 @@ import {
   Link,
   Outlet,
   useLocation,
+  useMatches,
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
@@ -90,6 +91,11 @@ function RootRouteBranch() {
   if (pathname === "/welcome" && !returningFromWelcome) setReturningFromWelcome(true);
 
   const isWelcome = pathname === "/welcome";
+  // The address changes before the first lazy /welcome match is ready. Mounting the
+  // previous outlet here would briefly open the workspace and read both template lists.
+  const welcomeMatched = useMatches({
+    select: (matches) => matches.at(-1)?.pathname === "/welcome",
+  });
 
   // Settings can reopen /welcome mid-session, so it mounts everything the app does except the
   // first-run gate and the event router, whose first navigation would leave the page.
@@ -118,10 +124,10 @@ function RootRouteBranch() {
       {isWelcome ? (
         <>
           {appHosts}
-          {appShell}
+          {welcomeMatched && appShell}
         </>
       ) : (
-        <FirstRunGate enabled hostedStatic={false}>
+        <FirstRunGate enabled={!returningFromWelcome} hostedStatic={false}>
           {appHosts}
           <EventRouter skipInitialBootstrapNavigation={returningFromWelcome} />
           {appShell}

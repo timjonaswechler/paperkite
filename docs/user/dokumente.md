@@ -1,10 +1,24 @@
 # Vom eigenen Dokument zur Bewerbung
 
+## Die erste Bewerbung anlegen
+
+Wähle auf der Willkommensseite **Erste Bewerbung anlegen**, gib Unternehmen und Position ein und wähle **Weiter**. Du kannst direkt **Bewerbung anlegen** wählen. Profil, Unterschrift, Vorlagen und KI sind freiwillig.
+
+Die Willkommensseite öffnet die vorhandenen Einstellungen. Speichere dort deine Änderungen und schließe die Einstellungen, um zurückzukehren. Bei einer Unterschrift übernimmst du zuerst das Bild oder die Zeichnung und wählst danach **Profil speichern**. Einen unterbrochenen Vorlagenimport kannst du in den Dokumentvorlagen fortsetzen.
+
+Fehlt die Bestätigung für den Upload, sucht Paperkite zuerst den begonnenen Import. Über **Upload prüfen** kannst du diese Abfrage wiederholen. Wähle die Datei erst dann erneut aus, wenn Paperkite keinen Entwurf gefunden hat.
+
+**Einrichtung überspringen** und **Einrichtung abschließen** gelten für die ganze Installation. Auch mit einem anderen Browser öffnet Paperkite dann direkt den Arbeitsbereich. Das gilt ebenfalls, sobald eine Bewerbung vorhanden ist. Über **Einstellungen → Info → Willkommensseite** kommst du jederzeit zurück.
+
+Deine Angaben und Dateien werden auf dem Server gespeichert. Die Option **Anschreiben bei neuen Bewerbungen vorbereiten** verwendet dieselbe Einstellung wie die Dokumentvorlagen. Bei aktivierter Automatik können mit jeder neuen Bewerbung Kosten beim KI-Anbieter entstehen.
+
 Für den PDF-Export brauchst du pro Dokument eine passende Vorlage. Importiere deinen Lebenslauf oder dein Anschreiben bei der Einrichtung, unter **Einstellungen → Bewerbung → Dokumentvorlagen** oder in der Bewerbung unter **Lebenslauf** und **Anschreiben**. Ohne Bewerbung stehen beide Importe auf der Startseite zur Verfügung.
 
 ## Eine Stelle vorbereiten
 
 Öffne **Neue Bewerbung**. Du kannst Unternehmen und Position direkt eintragen und mit **Weiter** zur Vorlagenauswahl gehen. Für die automatische Erkennung fügst du den öffentlichen HTTPS-Link zur Stellenanzeige ein und wählst **Analyse starten**. Erst damit beauftragst du Codex. Dabei können Kosten entstehen.
+
+Fehlt die Speicherbestätigung, versuche es im selben Dialog mit denselben Angaben erneut. Paperkite erkennt eine bereits gespeicherte Bewerbung wieder. Meldet Paperkite einen Konflikt, sichere deine noch offenen Änderungen und lade die Bewerbung neu. So kannst du die gespeicherte Fassung mit deinen Änderungen vergleichen.
 
 Sobald der Server den Auftrag angenommen hat, schließt sich das Fenster. Deine bisherige Bewerbung bleibt geöffnet. Unter **In Vorbereitung** in der Seitenleiste erkennst du die Stelle zunächst am Namen der Website und einer kurzen Kennung.
 

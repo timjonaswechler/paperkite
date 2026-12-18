@@ -96,12 +96,30 @@ Für die vollständige Prüfung von #1 allgemeine Chats, vorhandene Verwaltungsg
 
 [Erststart #9](https://github.com/timjonaswechler/paperkite/issues/9) · [Speicherbestätigung #34](https://github.com/timjonaswechler/paperkite/issues/34)
 
-1. Auf `/` mit leerer Instanz und frischem Browser beginnen. Keine abgeschlossene Einrichtung vorgeben. Die direkte Adresse der Begrüßung überspringt einen Teil der Startentscheidung.
-2. Nur „Studio Anker“ und „UX Design“ eintragen. Keine Vorlagen, keine Stellenanalyse und keinen automatischen Brief wählen. Die Bewerbung muss einmal erscheinen. Anzahl der Projekte, Chats, Modellaufträge und gespeicherten Bewerbungen vergleichen.
-3. Mit derselben Instanz getrennt prüfen, was nach Neuladen, einem Browserneustart, einem Serverneustart und mit einem neuen Browserprofil geschieht. Als Gegenprobe nach dem Herunterfahren einen leeren Testserver unter derselben Adresse mit dem schon eingerichteten Browserprofil öffnen. Festhalten, ob die Begrüßung erscheint und welche Bewerbungen sichtbar sind. Zusätzlich den unterbrochenen Einstieg und vorhandene Bewerbungen ohne Chat prüfen.
-4. Für den erweiterten Einstieg Profil, Signatur, mehrere Layouts, Standardauswahl und Briefvorgabe sowohl im Einstieg als auch in den Einstellungen ändern und wieder öffnen. Die Werte müssen auf denselben gespeicherten Daten beruhen.
+Auf `/` mit leerer Instanz beginnen. Die direkte Adresse `/welcome` umgeht die Startentscheidung. Der [Browsertest](../../apps/web/src/paperkite/FirstStart.browser.test.tsx) simuliert eine Installation ohne Anbieter, Projekte, Chats oder Bewerbungen. Beim echten Testserver das Profil `proof` mit Replay verwenden. In beiden Fällen beim Öffnen, Überspringen und Wiederaufnehmen keine Modellaufrufe, automatisch angelegten Projekte oder Chats zulassen.
 
-**Zusatzprobe ohne Anbieter.** Diese Variante ist in den unten genannten Standardtests noch offen. Der [simulierte Server](../../integration/t3/overrides/apps/web/test/fakeServer.ts) fügt üblicherweise ein Projekt ein. Für einen eigenen Browser-Test in einer isolierten Testkonfiguration dieses Projekt weglassen. Projekte, Chats, Bewerbungen und Anbieter (`providers: []`) müssen leer sein. Für den Client `onboardingCompletedAt: null` setzen. Über `subscribeServerLifecycle` eine Begrüßung mit `type: "welcome"` und `payload.bootstrapStatus: "complete"` senden. Die App auf `/` öffnen. Prüfen, ob „Ohne Agent starten“ zu Schritt 2 führt und welche Schaltflächen gesperrt sind. Dieser Versuch simuliert den Start. Für die Persistenzprobe den echten Testserver verwenden.
+| Ausgangslage                                             | Handlung und Sollzustand                                                                                                                                                                                                                                                                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Leer (`fresh`)                                           | „Erste Bewerbung anlegen“ per Tastatur öffnen. Fokus auf Unternehmen. Escape im leeren Dialog führt zur Hauptaktion zurück. Nur „Studio Anker“ und „UX Design“ eintragen und ohne Vorlagen oder Analyse speichern. Genau eine Bewerbung auf Revision 1 erscheint.                                                                     |
+| Unterbrochen (`started`)                                 | „Mara Beispiel“, „Testweg 4a“ und eine erfundene Signatur ausdrücklich im Profil speichern. Browser und Server neu starten. Die Begrüßung zeigt die gespeicherten Schritte. Ein offener Vorlagenimport lässt sich mit derselben ID fortsetzen. Eine laufende oder zu prüfende Stellenanalyse bleibt über die Seitenleiste erreichbar. |
+| Übersprungen oder abgeschlossen (`skipped`, `completed`) | Auf zwei frischen Installationen einmal direkt überspringen, einmal nach freiwilligen Schritten abschließen. Nach F5, Browserwechsel und Serverneustart direkt zur Arbeit. Über Einstellungen → Info → Willkommensseite zurück. Der erneute Aufruf ändert die Entscheidung nicht.                                                     |
+| Bewerbung vorhanden (`existing`)                         | Auch ohne vorherige Entscheidung und ohne Chat öffnet ein neues Browserprofil direkt den Arbeitsbereich. Mit demselben Browser unter derselben Adresse auf eine neue leere Testinstanz wechseln. Die Begrüßung muss wieder erscheinen.                                                                                                |
+| Ausfall                                                  | `GET /api/paperkite/setup` mit 503 beantworten. Die Arbeit bleibt erreichbar. In der manuell geöffneten Einrichtung „Wiederholen“ sowie „Zu den Bewerbungen“ prüfen. Ein gescheiterter POST zum Überspringen lässt die Entscheidung offen.                                                                                            |
+
+Die [Statusabfrage](../../packages/paperkite-core/src/Setup.ts) leitet den Fortschritt aus vorhandenen Daten ab. In `paperkite_setup` stehen nur ausdrücklich bestätigte Entscheidungen. Den Anschreibenschalter im Einstieg einschalten und nach F5 unter Dokumentvorlagen wieder ausschalten. Nach Rückkehr müssen beide Ansichten denselben Wert zeigen. Für diese Probe keine Bewerbung mit aktiver Automatik speichern.
+
+### Vom Import bis zur ersten PDF
+
+1. Eine `.txt`-Datei im Lebenslauf abweisen lassen. Für Lebenslauf und Anschreiben jeweils eine TeX-Datei und ein ZIP mit `main.tex` und `parts/text.tex` verwenden. Im ZIP den Text per `\input{parts/text}` laden. Die vier Texte durch „Nord“, „West“, „Ost“ und „Sued“ unterscheidbar machen. Alle enthalten `{{Name}}`, beide Anschreiben zusätzlich `{{Firma}}`.
+2. „Nord“ unterbrechen, die Seite erneut öffnen und den Import fortsetzen. Beim ersten Import mit leerem Profil darf `{{Name}}` kein Personenname werden. „Mara Beispiel“ einsetzen und die vier Vorlagen jeweils nach der PDF-Prüfung speichern. Vier Uploads, vier unveränderte Originale und je eine freigegebene Fassung mit passenden Feldzuordnungen erwarten.
+3. „Nord“ und „Sued“ als Standards wählen. In der ersten Bewerbung die Vorbelegung samt Version prüfen. Danach die Standards wechseln. Die Unterlagen der ersten Bewerbung müssen „Nord“ und „Sued“ behalten. Die gespeicherten PDFs auf den Namen und das Anschreiben auf „Studio Anker“ prüfen.
+4. Auf einer weiteren Testinstanz ein Anschreiben mit `{{Unterschrift}}` freigeben. Die Testsignatur anschließend aus dem Profil entfernen. Im neuen Dokument muss der fehlende Wert auffallen. Vor Ort eine Signatur zeichnen, speichern und ins Dokument übernehmen. Zuordnung, PDF und F5 ohne erneute Einrichtung prüfen.
+
+Für die [Uploadprobe](../../apps/web/src/paperkite/documents/TemplateImport.browser.test.tsx) nur im Testbrowser `beginImport` an `/api/paperkite/documents` abfangen. Einmal vor der Zustellung mit 503 antworten. Ohne gespeicherten Entwurf muss sich die Datei erneut auswählen lassen. Dann die Anfrage zustellen und die erfolgreiche Antwort durch 504 ersetzen. Die Wiederaufnahme muss unter derselben ID genau den vorhandenen Entwurf öffnen. Fällt auch `resumeImport` aus, darf „Upload prüfen“ nur die Statusabfrage wiederholen. Nach F5 genau einen Entwurf erwarten.
+
+Den manuellen Weg zusätzlich bei 360 CSS-Pixeln Breite und mit Tab, Umschalt+Tab, Eingabe und Escape prüfen. Für die Verständlichkeitsprobe der Testperson nur die Ziele nennen. Kann sie ohne Hilfe die erste Stelle speichern, die freiwilligen Schritte wiederfinden und nach einer unterbrochenen Speicherung die Zahl der Bewerbungen feststellen? Je Ziel „ohne Hilfe“, „mit Hilfe“ oder „abgebrochen“ samt Hindernis dokumentieren. Eine automatisierte Ausführung misst das Verständnis der Testperson nicht.
+
+### Eine fehlende Speicherbestätigung nachstellen
 
 Für die Fehlerprobe nur im Testbrowser die Antwort auf den ersten `POST /api/paperkite/applications` beeinflussen. Die Fälle mit jeweils einer neuen ID beginnen. Beim Wiederholen die Anfrage samt ID, Revision und Vorlagenauswahl unverändert lassen.
 
@@ -177,9 +195,11 @@ Die Browsergruppe benötigt Playwright-Chromium und dessen Systembibliotheken. F
   pnpm --config.verify-deps-before-run=error --filter @t3tools/web exec vp test run \
     --project browser --maxWorkers=1 src/components/ChatView.browser.test.tsx \
     src/components/chat/QueuedRunsControl.browser.test.tsx \
-    src/paperkite/documents/NewApplicationTemplates.browser.test.tsx --reporter=verbose
+    src/components/onboarding/WelcomePage.import.browser.test.tsx \
+    src/paperkite/FirstStart.browser.test.tsx \
+    src/paperkite/documents/{TemplateImport,NewApplicationTemplates}.browser.test.tsx --reporter=verbose
   pnpm --config.verify-deps-before-run=error --filter t3 exec vp test run \
-    src/paperkite/integration/{Attachments,CoverLetters,Documents,Packages,PostingAnalyses,ProductStorage,ScheduleAvailability,TexProject}.test.ts
+    src/paperkite/integration/{Attachments,CoverLetters,Documents,Packages,PostingAnalyses,ProductStorage,ScheduleAvailability,Setup,TexProject}.test.ts
 )
 ```
 

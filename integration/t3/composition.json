@@ -168,7 +168,7 @@
     {
       "source": "integration/t3/overrides/apps/web/test/fakeServer.ts",
       "target": "apps/web/test/fakeServer.ts",
-      "reason": "Test-only typed product descriptor/fetch/RpcSessionFactory fixture, with genuine generated protocol client for unanswered calls, actual product DTOs, captured stream ownership, explicit disconnection/interruption and asynchronous cleanup; Native SDK fakeEnvironment remains unchanged. Simulate independent application chat creation, running turns and deletion through native shell events. Support synthetic posting analyses, documents and cover letters without model calls."
+      "reason": "Test-only typed product descriptor/fetch/RpcSessionFactory fixture, with genuine generated protocol client for unanswered calls, actual product DTOs, captured stream ownership, explicit disconnection/interruption and asynchronous cleanup; Native SDK fakeEnvironment remains unchanged. Simulate independent application chat creation, running turns and deletion through native shell events. Support synthetic posting analyses, documents and cover letters without model calls. Exercise the installation setup endpoint and explicitly empty project lists."
     },
     {
       "source": "integration/t3/overrides/apps/web/test/singleServerOrchestrationFixtures.ts",
@@ -203,7 +203,7 @@
     {
       "source": "integration/t3/overrides/apps/server/src/persistence/ProductMigrations.ts",
       "target": "apps/server/src/persistence/ProductMigrations.ts",
-      "reason": "Register the single-server product migrations including application documents, posting analyses and opt-in cover letter drafts."
+      "reason": "Register the single-server product migrations including application documents, posting analyses and opt-in cover letter drafts. Register creation receipts and the single installation's explicit setup choice."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/persistence/ProductSqlite.test.ts",
@@ -6052,7 +6052,7 @@
       "target": "apps/web/src/components/onboarding/FirstRunGate.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "752c9d1608336459d7786cbc75636f4f85c50a2367ce9f717f509618ed11cb6b",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior. Use Paperkite's installation status for home visits and keep intentional deep links accessible."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/preview/PreviewAnnotationSpeech.tsx",
@@ -7619,7 +7619,7 @@
       "source": "integration/t3/overrides/apps/web/src/components/onboarding/WelcomePage.tsx",
       "target": "apps/web/src/components/onboarding/WelcomePage.tsx",
       "upstreamSha256": "a4aedb909465a728b149298d5fc2b813c88afc526df1e0c7f96005bb5ed6dd12",
-      "reason": "Remove Cloud/Clerk/Peer entrypoint construction and legacy runtime requirements; retain local provider onboarding, primary connection behavior and explicit failures for retired adapters.",
+      "reason": "Remove Cloud/Clerk/Peer entrypoint construction and legacy runtime requirements; retain local provider onboarding, primary connection behavior and explicit failures for retired adapters. Share the native layout and provider readiness with the optional Paperkite setup steps.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628"
     },
     {
@@ -8166,7 +8166,7 @@
       "target": "apps/web/src/routes/welcome.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "cea72a18f0c2ee0823fadefaed35781050da56b2d254c70a87acfcf674d39895",
-      "reason": "Remove product authentication route context, login guards and retired access/guest/MCP OAuth routes while preserving ordinary chat and project navigation."
+      "reason": "Remove product authentication route context, login guards and retired access/guest/MCP OAuth routes while preserving ordinary chat and project navigation. Open the first application dialog directly and keep the provider and project import available on demand."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/routes/projects.$projectKey.tsx",
@@ -9174,7 +9174,7 @@
       "target": "apps/web/src/routes/__root.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "6fbcb984a12b72a190f37712bca48a6bbedcca31fba7dd1fd7f6df8c2dbe6c00",
-      "reason": "Remove product authentication route context, login guards and retired access/guest/MCP OAuth routes while preserving ordinary chat and project navigation."
+      "reason": "Remove product authentication route context, login guards and retired access/guest/MCP OAuth routes while preserving ordinary chat and project navigation. Skip the first-run redirect when returning from the welcome route."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/routes/_chat.settings.source-control.tsx",
@@ -9503,14 +9503,14 @@
       "target": "apps/web/src/components/settings/SettingsPanels.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "514a3604338471ea599f1109d897e8c591778c489b2d4042a65849f7cc9f12fa",
-      "reason": "Remove PR entry points and direct PR runtime imports from components/settings/SettingsPanels.tsx while preserving its remaining native behavior. Explain the Paperkite project-browser default and explicit empty home path. Group title instructions and streaming in the native advanced text generation controls."
+      "reason": "Remove PR entry points and direct PR runtime imports from components/settings/SettingsPanels.tsx while preserving its remaining native behavior. Explain the Paperkite project-browser default and explicit empty home path. Group title instructions and streaming in the native advanced text generation controls. Offer a return to the application setup from About."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/settingsSearch.ts",
       "target": "apps/web/src/components/settings/settingsSearch.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "a39909251cfaf5e1262d333cbb12bc9a19b2c83d65f7d987dcf065a97b963fa8",
-      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Name the ordinary-folder project group Workspace and index its translated label, project controls, automatic cover letters and their expandable prompt settings. Make the job search preset discoverable in scheduled tasks. Index both template lists, the shared import model and the inline cover letter prompt."
+      "reason": "Remove active sharing/access/session UI and subscriptions, or use explicit access-policy state for native chat/files/settings/provider actions without fabricated sessions. Name the ordinary-folder project group Workspace and index its translated label, project controls, automatic cover letters and their expandable prompt settings. Make the job search preset discoverable in scheduled tasks. Index both template lists, the shared import model and the inline cover letter prompt. Make the first application setup findable after skipping it."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/sidebar/SidebarChrome.tsx",

@@ -39,7 +39,7 @@ function send(command: AnalysisCommand, signal?: AbortSignal) {
   );
 }
 
-export function usePostingAnalyses() {
+export function usePostingAnalyses(enabled = true) {
   const [letters, setLetters] = useState<ReadonlyMap<string, LetterStatus>>(new Map());
   const [rows, setRows] = useState<readonly PostingSummary[]>([]);
   const [current, setCurrent] = useState<PostingAnalysis | null>(null);
@@ -49,6 +49,7 @@ export function usePostingAnalyses() {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follow server-owned jobs across routes and reloads. Never replay a mutation on reconnect.
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number | undefined;
@@ -110,7 +111,7 @@ export function usePostingAnalyses() {
       window.removeEventListener("online", wake);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [current, request]);
+  }, [current, request, enabled]);
 
   async function execute(command: AnalysisCommand) {
     const result = await send(command).finally(reload);

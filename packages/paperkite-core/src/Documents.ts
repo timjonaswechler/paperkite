@@ -74,14 +74,16 @@ export function defaultFields(mappings: readonly Mapping[]) {
   for (const mapping of mappings) {
     const key = fieldKey(mapping);
     const previous = fields.get(key);
+    // Keep the marker in the original and its binding, never as the applicant's name or CV.
+    const placeholder = isProfile(key) && /^\{\{[\p{L} _-]{1,60}\}\}$/u.test(mapping.match);
+    const entry = key === "signature" || placeholder ? "" : mapping.match;
     if (!previous)
       fields.set(key, {
         key,
         label: mapping.label,
-        entries: [key === "signature" ? "" : mapping.match],
+        entries: [entry],
       });
-    else if (isList(key))
-      fields.set(key, { ...previous, entries: [...previous.entries, mapping.match] });
+    else if (isList(key)) fields.set(key, { ...previous, entries: [...previous.entries, entry] });
   }
   return [...fields.values()];
 }

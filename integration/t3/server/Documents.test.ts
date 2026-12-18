@@ -175,6 +175,25 @@ it("reports explicit Word fonts and missing image relationships before PDF appro
   await expect(readSource(original)).rejects.toMatchObject({ missing: ["word/media/avatar.png"] });
 });
 
+it("does not turn profile placeholders into personal information on the first import", () => {
+  const fields = defaultFields(
+    suggestions([
+      "{{Name}}",
+      "{{Berufserfahrung}}",
+      "{{Berufserfahrung}}",
+      "me@example.org",
+      "{{Firma}}",
+    ]),
+  );
+  expect(fields.map(({ key, entries }) => [key, entries])).toEqual([
+    ["name", [""]],
+    ["experience", ["", ""]],
+    ["email", ["me@example.org"]],
+    ["company", ["{{Firma}}"]],
+  ]);
+  expect(defaultFields([mapping])).toEqual([name]);
+});
+
 it("preserves order and hides individual experience entries when filling a separate copy", async () => {
   const source = await readSource(tex("Entry A\nEntry B"));
   const mappings = source.segments.map((match, index) => ({

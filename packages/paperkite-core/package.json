@@ -4,6 +4,10 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./Setup": {
+      "types": "./src/Setup.ts",
+      "import": "./src/Setup.ts"
+    },
     "./PackageStore": {
       "types": "./src/PackageStore.ts",
       "import": "./src/PackageStore.ts"

@@ -104,7 +104,7 @@ function ModelControls({
   );
 }
 
-function useAnalysisSettings(purpose?: "cover") {
+export function useAnalysisSettings(purpose?: "cover") {
   const [value, setValue] = useState<AnalysisSettings | null>();
   const { busy, run, error, setError } = useDocumentActions();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- read the server preference on entry and after an explicit retry
@@ -140,17 +140,21 @@ function ModelRow({
   state,
   id,
   onToggle,
+  setupReady,
 }: {
   state: ReturnType<typeof useAnalysisSettings>;
   id?: string | undefined;
   onToggle: (enabled: boolean) => void;
+  setupReady?: boolean;
 }) {
   const gt = useGT();
   const scope = useOptionalSettingsScope();
   const { purpose, value, busy, error, save, reload } = state;
-  const title = purpose
-    ? gt("Draft automatically for new applications")
-    : gt("AI suggestions for template fields");
+  const title = !purpose
+    ? gt("AI suggestions for template fields")
+    : setupReady === undefined
+      ? gt("Draft automatically for new applications")
+      : gt("Draft cover letters for new applications");
   return (
     <SettingsRow
       id={id}
@@ -158,7 +162,11 @@ function ModelRow({
       serverScoped
       description={
         purpose
-          ? gt("Each draft may incur charges.")
+          ? setupReady === undefined
+            ? gt("Each draft may incur charges.")
+            : gt(
+                "For each new application, the AI provider receives job details and qualifications. Each draft may incur charges.",
+              )
           : value?.enabled === false
             ? gt("You can assign the fields yourself during import.")
             : gt(
@@ -192,13 +200,31 @@ function ModelRow({
               <Switch
                 aria-label={title}
                 checked={value.enabled}
-                disabled={busy}
+                disabled={busy || (setupReady === false && !value.enabled)}
                 onCheckedChange={onToggle}
               />
             </>
           )}
         </div>
       }
+    />
+  );
+}
+
+export function SetupCoverLetterRow({
+  ready,
+  state,
+}: {
+  ready: boolean;
+  state: ReturnType<typeof useAnalysisSettings>;
+}) {
+  return (
+    <ModelRow
+      state={state}
+      setupReady={ready}
+      onToggle={(enabled) => {
+        if (state.value) void state.save({ ...state.value, enabled });
+      }}
     />
   );
 }

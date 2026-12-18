@@ -1,4 +1,6 @@
 import * as CoverLetters from "./CoverLetters.ts";
+import { SetupChoice, SetupStatus } from "@paperkite/contracts/setup";
+import { finishSetup, readSetup } from "@paperkite/core/Setup";
 import { TitlePrompts } from "@paperkite/contracts/titlePrompts";
 import { titlePrompts } from "./TitlePrompts.ts";
 import { PackageRequest, PackageResult } from "@paperkite/contracts/packages";
@@ -45,6 +47,11 @@ import * as Runtime from "./Runtime.ts";
 
 const api = HttpApi.make("paperkite").add(
   HttpApiGroup.make("runtime").add(
+    HttpApiEndpoint.get("setup", "/api/paperkite/setup", { success: SetupStatus }),
+    HttpApiEndpoint.post("finishSetup", "/api/paperkite/setup", {
+      payload: SetupChoice,
+      success: SetupStatus,
+    }),
     HttpApiEndpoint.post("package", "/api/paperkite/packages", {
       payload: PackageRequest,
       success: PackageResult,
@@ -113,6 +120,12 @@ const handlers = HttpApiBuilder.group(
       workspaceRoot: path.join(config.cwd, applicationProject(row.id)),
     });
     return group
+      .handle("setup", () =>
+        readSetup().pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie),
+      )
+      .handle("finishSetup", ({ payload }) =>
+        finishSetup(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie),
+      )
       .handle("titlePrompts", () => Effect.succeed(titlePrompts))
       .handle("package", ({ payload }) => packages.execute(payload))
       .handle("attachment", ({ payload }) => attachments.execute(payload))

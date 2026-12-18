@@ -10,7 +10,7 @@ Den Fortschritt, die Zuständigkeit und die nächste Prüfung im passenden Teil-
 
 Ein technischer Fund gehört zur [T3-Prüfung #40](https://github.com/timjonaswechler/paperkite/issues/40). Er ändert die Reihenfolge der Produktarbeit, wenn er den aktuellen Nutzerweg nachweislich behindert. Der Grad der Textähnlichkeit oder die Zahl der Konflikte entscheidet das nicht.
 
-## Geprüfter Stand vom 17. Dezember 2026
+## Geprüfter Stand vom 18. Dezember 2026
 
 **Arbeitsfläche.** Bei [#1](https://github.com/timjonaswechler/paperkite/issues/1) steuert Paperkite den Dokumentbereich und das rechte Panel. Allgemeine Chats nutzen unter `/chats` die Mitte. Die [Zuordnung](docs/internals/chat-navigation.md) verwendet auch lokale Entwürfe und ältere Chatdetails. Beim Neuladen im selben Tab bleiben Bewerbung und Rubrik erhalten. Für „Zurück“ erproben wir einen Schritt je Bewerbungswechsel. Der [Wechsel ohne Assistenten](docs/operations/abnahme-web.md#wechsel-ohne-geöffneten-assistenten) funktioniert auch bei zwei Tabs mit verschiedenen Bewerbungen.
 
@@ -20,7 +20,9 @@ Ein technischer Fund gehört zur [T3-Prüfung #40](https://github.com/timjonaswe
 
 **Weiterer Umfang von #1.** Der [zweite Bewerbungschat](docs/operations/abnahme-web.md#zweiter-chat-und-neustart) behielt den ungesendeten Satz, das gewählte Replay-Modell und die Berechtigung nach getrennten Neustarts von Browser und Server. Offen ist, ob der bestehende Ordner je allgemeinem Gespräch genügt. Die Importhilfe kopiert eine Frage. Eine dauerhafte Zuordnung zu einem Gespräch fehlt. Geplante Nachrichten haben eine Auftrags-ID, eine eigene Ergebnisrubrik bleibt offen.
 
-**Einstieg.** [#9](https://github.com/timjonaswechler/paperkite/issues/9) umfasst den ersten Start ohne eingerichteten Anbieter und die Wiederaufnahme. Eine manuelle Bewerbung blieb im selben Browserprofil nach Browser- und Serverneustart erhalten. Ein frisches Profil sah erneut die Einrichtung. Eine [verlorene Speicherbestätigung](https://github.com/timjonaswechler/paperkite/issues/34) konnte trotz gespeicherter Bewerbung zur Vorlagenwarnung führen.
+**[Erststart #9](https://github.com/timjonaswechler/paperkite/issues/9).** Unternehmen und Position genügen. Die Startentscheidung gilt je Installation. Profil, Unterschrift, Vorlagen und KI nutzen die bestehenden Einstellungen. Die [Erststartprobe](docs/operations/abnahme-web.md#die-erste-bewerbung-speichern) deckt zwei Browserprofile, einen Serverneustart, unterbrochene Importe, die Standards beider Dokumentarten, die spätere Unterschrift und die gemeinsame Anschreibenvorgabe ab. Der Weg ohne Anbieter ist in Chromium mit simuliertem Server geprüft. Die Verständlichkeit für eine Testperson bleibt gesondert abzunehmen.
+
+**[Speicherbestätigung #34](https://github.com/timjonaswechler/paperkite/issues/34).** Eine unveränderte Wiederholung im selben Dialog bestätigt die bereits angelegte Bewerbung auf Revision 1. Eine abweichende Auswahl, veraltete Analyse oder zwischenzeitliche Bearbeitung kann die gespeicherte Fassung nicht überschreiben. Die [Gegenproben](docs/operations/abnahme-web.md#eine-fehlende-speicherbestätigung-nachstellen) führen die Anfrage einmal vor der Zustellung und einmal nach erfolgreichem Speichern zum Fehler.
 
 **Vor einer Freigabe.** [Zugriff und Datenablage](https://github.com/timjonaswechler/paperkite/issues/37), [Datenmitnahme und Wiederherstellung](https://github.com/timjonaswechler/paperkite/issues/38) sowie [Alltagsprobe und Rückmeldung](https://github.com/timjonaswechler/paperkite/issues/39) erfordern eigene Nachweise. Wir verwenden erfundene Daten. Keine Übernahme von Bestandsdaten, Änderung der Zugangsregel oder produktive Umstellung ohne gesonderte Freigabe.
 
