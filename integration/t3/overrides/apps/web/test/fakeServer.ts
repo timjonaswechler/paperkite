@@ -1,3 +1,4 @@
+import { SubmissionRequest } from "@paperkite/contracts/submissions";
 import type { Application } from "@t3tools/contracts/single-server/applications";
 // Product browser fixture at the descriptor/fetch and RpcSessionFactory boundaries.
 // Each installation owns its config, revisions, RPC gates and subscription queues.
@@ -81,6 +82,7 @@ const CODEX_PROVIDER = {
 const encodeServerInfo = Schema.encodeSync(ServerInfo);
 const decodeServerInfo = Schema.decodeSync(ServerInfo);
 const decodeServerConfig = Schema.decodeUnknownSync(ServerConfig);
+const isSubmissionRequest = Schema.is(SubmissionRequest);
 const descriptor = decodeServerInfo({
   label: "Product test server",
   platform: { os: "linux", arch: "x64" },
@@ -531,6 +533,16 @@ class FakeServer implements AsyncDisposable {
         }
         if (url.pathname === "/api/paperkite/documents" && options.documentRequest)
           return options.documentRequest(new Request(url, init));
+        if (url.pathname === "/api/paperkite/submissions" && options.applications) {
+          const request = new Request(input instanceof Request ? input : url, init);
+          const body: unknown = await request.json();
+          if (
+            isSubmissionRequest(body) &&
+            body.action === "list" &&
+            options.applications.some((app) => app.id === body.applicationId)
+          )
+            return json({ type: "state", entries: [], packages: [] });
+        }
         if (
           url.pathname === "/api/paperkite/applications/preparations" &&
           !options.applicationRequest

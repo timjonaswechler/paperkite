@@ -2360,6 +2360,7 @@ it("restores applications without a chat on reload, back and forward and guards 
     expect(visit.win.location.pathname).toBe("/");
   };
   await check("Anker", "Overview");
+  await expect.element(button("Record submission")).toBeVisible();
   const length = visit.history.length;
   await button("CV").click();
   await check("Anker", "CV");

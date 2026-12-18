@@ -1,3 +1,5 @@
+import { SubmissionRequest, SubmissionResult } from "@paperkite/contracts/submissions";
+import * as Submissions from "./Submissions.ts";
 import * as CoverLetters from "./CoverLetters.ts";
 import { SetupChoice, SetupStatus } from "@paperkite/contracts/setup";
 import { finishSetup, readSetup } from "@paperkite/core/Setup";
@@ -51,6 +53,10 @@ const api = HttpApi.make("paperkite").add(
     HttpApiEndpoint.post("finishSetup", "/api/paperkite/setup", {
       payload: SetupChoice,
       success: SetupStatus,
+    }),
+    HttpApiEndpoint.post("submission", "/api/paperkite/submissions", {
+      payload: SubmissionRequest,
+      success: SubmissionResult,
     }),
     HttpApiEndpoint.post("package", "/api/paperkite/packages", {
       payload: PackageRequest,
@@ -106,6 +112,7 @@ const handlers = HttpApiBuilder.group(
   "runtime",
   Effect.fnUntraced(function* (group) {
     const policy = yield* RuntimePolicy.RuntimePolicy;
+    const submissions = yield* Submissions.Submissions;
     const packages = yield* Packages.Packages;
     const attachments = yield* Attachments.Attachments;
     const documents = yield* Documents.Documents;
@@ -127,6 +134,7 @@ const handlers = HttpApiBuilder.group(
         finishSetup(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie),
       )
       .handle("titlePrompts", () => Effect.succeed(titlePrompts))
+      .handle("submission", ({ payload }) => submissions.execute(payload))
       .handle("package", ({ payload }) => packages.execute(payload))
       .handle("attachment", ({ payload }) => attachments.execute(payload))
       .handle("document", ({ payload }) => documents.execute(payload))
@@ -170,6 +178,7 @@ export const layer = Layer.unwrap(
                 Layer.provide([
                   RuntimePolicy.layer(profile),
                   Packages.layer,
+                  Submissions.layer,
                   Attachments.layer,
                   PostingAnalyses.layer,
                   CoverLetters.layer,

@@ -258,3 +258,15 @@ Wenn das Portal „max. 2 MB je Datei“ anzeigt, trage bei **Diese PDF (MB)** e
 Prüfe die fertigen PDFs unter **Letztes Versandpaket → Vorschau**, insbesondere kleine Schrift und gescannte Zeugnisse. Unter **Enthaltene Dokumente** siehst du die Quellen und die Seitenfolge. Du kannst die PDFs einzeln oder bei mehreren Dateien zusammen als ZIP herunterladen. Die PDFs werden neu erzeugt. Interaktive Elemente und digitale Signaturen der Originaldateien können dabei verloren gehen. Verwende für ein unverändertes Original den Download unter **Anlagen**.
 
 **Aufteilung übernehmen** holt eine frühere Zusammenstellung in den Entwurf. Bei geänderten Quellen prüfe die Änderungen vor **Aktuelle Fassungen übernehmen**. Bei einer geänderten Anlage gilt dann die aktuelle Seitenauswahl aus **Anlagen**. Fehlende Dokumente müssen aus dem Entwurf entfernt oder ersetzt werden. Vorherige Downloads bleiben auch nach Änderungen, Löschen einer Anlage oder fehlgeschlagenen Versuchen erhalten.
+
+## Abgabe und Nachreichungen festhalten
+
+Beim Wechsel zu **Beworben** bietet dir Paperkite an, die Abgabe festzuhalten. Du kannst das überspringen und jederzeit unter **Übersicht → Abgabe festhalten** nachholen. Prüfe den Tag und wähle den Abgabeweg. Das Datum steht anfangs auf dem heutigen Tag deines Geräts. Paperkite verschickt nichts. Ein Download oder ein Statuswechsel allein legt keine Abgabe an.
+
+- **PDFs auswählen** verbindet die Abgabe mit den angekreuzten Dateien aus deinen Versandpaketen. Du kannst auch nur eine einzelne PDF aus einem Paket wählen. Mit **Mehr laden** findest du ältere Pakete. Bei gleichen Dateinamen helfen dir die Erstellzeit und die enthaltenen Dokumentfassungen.
+- **Ohne Datei** passt beispielsweise, wenn du nur ein Formular im Bewerbungsportal ausgefüllt hast.
+- **Später zuordnen** hält die Dateiauswahl offen. So kannst du den Tag und den Weg schon speichern, auch wenn du die genaue Fassung noch prüfen möchtest.
+
+Mit **PDF herunterladen** erhältst du in der Übersicht weiterhin die gewählte Fassung, auch wenn du den Lebenslauf änderst oder ein neues Paket erstellst.
+
+Ein Versehen korrigierst du über den Stift am Eintrag. Hast du später beispielsweise ein Zeugnis geschickt, wähle **Nachreichung festhalten**. So bleiben beide Vorgänge einzeln sichtbar, auch wenn du den Status danach änderst.

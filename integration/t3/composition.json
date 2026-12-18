@@ -168,7 +168,7 @@
     {
       "source": "integration/t3/overrides/apps/web/test/fakeServer.ts",
       "target": "apps/web/test/fakeServer.ts",
-      "reason": "Test-only typed product descriptor/fetch/RpcSessionFactory fixture, with genuine generated protocol client for unanswered calls, actual product DTOs, captured stream ownership, explicit disconnection/interruption and asynchronous cleanup; Native SDK fakeEnvironment remains unchanged. Simulate independent application chat creation, running turns and deletion through native shell events. Support synthetic posting analyses, documents and cover letters without model calls. Exercise the installation setup endpoint and explicitly empty project lists."
+      "reason": "Test-only typed product descriptor/fetch/RpcSessionFactory fixture, with genuine generated protocol client for unanswered calls, actual product DTOs, captured stream ownership, explicit disconnection/interruption and asynchronous cleanup; Native SDK fakeEnvironment remains unchanged. Simulate independent application chat creation, running turns and deletion through native shell events. Support synthetic posting analyses, documents and cover letters without model calls. Exercise the installation setup endpoint and explicitly empty project lists. Return an empty submission history for list requests scoped to a fixture application."
     },
     {
       "source": "integration/t3/overrides/apps/web/test/singleServerOrchestrationFixtures.ts",
@@ -203,7 +203,7 @@
     {
       "source": "integration/t3/overrides/apps/server/src/persistence/ProductMigrations.ts",
       "target": "apps/server/src/persistence/ProductMigrations.ts",
-      "reason": "Register the single-server product migrations including application documents, posting analyses and opt-in cover letter drafts. Register creation receipts and the single installation's explicit setup choice."
+      "reason": "Register the single-server product migrations including application documents, posting analyses and opt-in cover letter drafts. Register creation receipts and the single installation's explicit setup choice. Register voluntary submissions and follow-ups separately from application status."
     },
     {
       "source": "integration/t3/overrides/apps/server/src/persistence/ProductSqlite.test.ts",
@@ -3007,7 +3007,7 @@
       "target": "apps/web/src/components/ChatView.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "44cf606c45dffb24d9d16dcf441c44a3092300dc44ebb64c2b9d5f836751577e",
-      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees. Retry the selected-model fanout through the actual visible Submit message control, preserving the initial keyboard send, both explicit duplicate-send confirmations, exact root-folder/model/message ordering, distinct threads and restored draft. This avoids an extra editor-focus action before retry while retaining the composer's real disabled/busy/authorization guards. Verify application chat isolation, draft retention, explicit deletion and two-way navigation between a chat and its subagents. Check the background posting review flow and protect ongoing edits when a cover letter arrives."
+      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees. Retry the selected-model fanout through the actual visible Submit message control, preserving the initial keyboard send, both explicit duplicate-send confirmations, exact root-folder/model/message ordering, distinct threads and restored draft. This avoids an extra editor-focus action before retry while retaining the composer's real disabled/busy/authorization guards. Verify application chat isolation, draft retention, explicit deletion and two-way navigation between a chat and its subagents. Check the background posting review flow and protect ongoing edits when a cover letter arrives. Check that opening the overview offers optional submission recording without a chat."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/settingsScopeNavigation.test.ts",

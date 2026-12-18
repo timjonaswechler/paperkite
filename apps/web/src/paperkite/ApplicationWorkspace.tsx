@@ -44,6 +44,7 @@ import {
 import { settlePromise } from "@t3tools/client-runtime/single-server/state/runtime";
 import { readLocalApi } from "../localApi";
 import { toastManager } from "../components/ui/toast";
+import { useStableCallback } from "../hooks/useStableCallback";
 import { usePostingAnalyses } from "./usePostingAnalyses";
 import {
   PostingPreparations,
@@ -52,6 +53,7 @@ import {
   Suggestion,
 } from "./PostingPreparations";
 import { ApplicationStages } from "./ApplicationStages";
+import { ApplicationSubmissions } from "./ApplicationSubmissions";
 import { ApplicationNavigation } from "./ApplicationNavigation";
 import { ApplicationPicker, WorkspaceSidebar } from "./ApplicationSidebar";
 import { SidebarGroup, SidebarInset, useSidebar } from "../components/ui/sidebar";
@@ -179,6 +181,7 @@ export function ApplicationWorkspace({
   const panelRequest = useRef<PanelRequest | null>(null);
   const [scopeId, setScopeId] = useState<string | null>(null);
   const [sections, setSections] = useState<Readonly<Record<string, string>>>({});
+  const [submissionRequest, setSubmissionRequest] = useState<string | null>(null);
   const [request, setRequest] = useState(() => load);
   const createProject = useAtomCommand(projectCommands.create, { reportFailure: false });
   const openDraft = useNewThreadHandler();
@@ -352,6 +355,18 @@ export function ApplicationWorkspace({
       },
     });
   }
+  // The toast can outlive the selected application and its active editor.
+  const showSubmission = useStableCallback((id: string) => {
+    if (busy || editing) return;
+    const show = () => {
+      if (isMobile) setOpenMobile(false);
+      if (scopeId && id !== scopeId) setScopeId(null);
+      if (active?.id !== id || area !== "overview") select(id, "overview");
+      setSubmissionRequest(id);
+    };
+    if (active?.id === id && area === "overview") show();
+    else leaveDocument(show);
+  });
   async function submit(record: ApplicationSave) {
     setBusy(true);
     setError("");
@@ -373,6 +388,23 @@ export function ApplicationWorkspace({
               ),
         );
       } else {
+        if (
+          row.status === "sent" &&
+          records?.find((item) => item.id === row.id)?.status !== "sent"
+        ) {
+          const toast = toastManager.add({
+            title: gt("Submitted"),
+            description: row.company + " · " + row.position,
+            data: { hideCopyButton: true },
+            actionProps: {
+              children: gt("Record submission"),
+              onClick: () => {
+                toastManager.close(toast);
+                showSubmission(row.id);
+              },
+            },
+          });
+        }
         setRecords((current) =>
           record.revision && current
             ? current.map((item) => (item.id === row.id ? row : item))
@@ -938,8 +970,10 @@ export function ApplicationWorkspace({
                 title={gt("Edit")}
                 disabled={busy}
                 onClick={() => {
-                  const { workspaceRoot: _, ...input } = active;
-                  setEditing(input);
+                  leaveDocument(() => {
+                    const { workspaceRoot: _, ...input } = active;
+                    setEditing(input);
+                  });
                 }}
               >
                 <PencilIcon />
@@ -955,6 +989,13 @@ export function ApplicationWorkspace({
                 <span>{value || gt("Not set")}</span>
               </div>
             ))}
+            <ApplicationSubmissions
+              key={active.id}
+              applicationId={active.id}
+              discardRef={discardRef}
+              requested={submissionRequest === active.id}
+              onRequestHandled={() => setSubmissionRequest(null)}
+            />
           </section>
           {[
             [gt("Job posting"), active.posting],

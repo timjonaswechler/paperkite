@@ -160,12 +160,26 @@ Für das Zeugnis im selben TeX-Grundgerüst den Inhalt zwischen `\begin{document
 
 - [ ] A bekommt aus der Bibliothek die Seiten 3 und 1. In B ist die Datei in der Bibliothek sichtbar, die Auswahl bleibt leer.
 - [ ] Die Gesamtdatei enthält vier Seiten in der Reihenfolge Brief, Lebenslauf, Gamma, Alpha. Zwei separate Portaldateien enthalten je zwei Seiten in derselben Reihenfolge. „Mitte“ fehlt. Ein unerreichbares Größenlimit erzeugt keinen weiteren fertigen Eintrag.
-- [ ] Die frühere Gesamtdatei herunterladen, Prüfsumme festhalten und nur für den Versuch als abgegeben vermerken. Später Profil und Lebenslauf ändern und neu exportieren. Die frühere Datei erneut aus dem Verlauf herunterladen. Ihre Prüfsumme muss mit der ersten übereinstimmen. Für eine neu erzeugte PDF gelten Inhalt und Reihenfolge als Vergleich.
-- [ ] Vor dem Test die richtige Fassung, Datum, Weg und eine Rückfrage festhalten. Der Testperson diese Lösung nicht zeigen. Mit einem vorbereiteten Stand für drei Wochen später die Bewerbung, abgegebene Fassung und nächste Aktion ohne Hilfe finden lassen. Fehlende Angaben und benötigte Hilfe einzeln erfassen. Der Status „Beworben“ identifiziert für sich keine Datei.
+- [ ] Die erste Gesamtdatei herunterladen. Dateiname, SHA-256, Abgabetag und Weg für die simulierte Abgabe getrennt von Paperkite aufbewahren. Später Profil und Lebenslauf ändern und mit demselben Namen neu exportieren. Für den erneuten Abruf der älteren Datei muss die Prüfsumme mit der ersten übereinstimmen. Für eine neu erzeugte PDF gelten Inhalt und Reihenfolge als Vergleich.
+
+Die [Linux-Umgebung](dokumente.md) rendert Office und TeX. Auf dem MacBook Dateiauswahl, Anzeige, Download und erneutes Öffnen im Browser prüfen. Den Vergleich auf Windows zusammen mit der [Desktop-Probe in #47](https://github.com/timjonaswechler/paperkite/issues/47) durchführen. Browser mit Linux-Dienst und lokale App getrennt ausweisen. Umlaute und Leerzeichen im Dateinamen mitprüfen. Je System die Version und das Ergebnis festhalten. Getrennte Geräteversuche brauchen keine Synchronisation. Ein Diensttest oder eine simulierte Bildschirmbreite ersetzt keinen Gerätetest.
+
+### Abgabe und Nachreichung prüfen
+
+Für diese technischen Gegenproben eine eigene Kopie verwenden. Keine Bewerbung versenden und keine Eingaben der späteren Testperson vorwegnehmen.
+
+- [ ] Eine PDF herunterladen. Den Status per Kontextmenü, durch Ziehen auf „Beworben“ und über das Bearbeitungsformular wechseln. Jeder Weg bietet die Erfassung an. Der Download und der Statuswechsel allein erzeugen keinen Eintrag. Nach „Überspringen“ zwischen beiden Stellen wechseln. Die Eingabe muss geschlossen bleiben.
+- [ ] Für A die frühere der beiden gleichnamigen Fassungen mit abweichendem Abgabetag und dem festgelegten Weg erfassen. Auch dann prüfen, wenn die Fassung erst nach dem Nachladen älterer Pakete sichtbar wird. Die PDF aus der Übersicht abrufen und mit der gesicherten Prüfsumme vergleichen.
+- [ ] Genau eine der beiden Portaldateien nachreichen. Einen Fehler in der Nachreichung korrigieren. Die ursprüngliche Abgabe und die übrigen PDFs müssen unverändert bleiben. Den Bewerbungsstatus weiterstellen, Browser und Dienst vollständig neu starten und beide Einträge samt zugeordneten Dateien prüfen.
+- [ ] Für B eine noch offene Dateizuordnung speichern. Danach zu einer Formularabgabe ohne Datei korrigieren. Beide Fälle müssen unterscheidbar sein. Ein direkter Verweis von B auf eine Datei von A muss scheitern.
+- [ ] Die erste Abgabe in zwei Tabs beginnen. In beiden speichern. Es darf nur eine Erstabgabe entstehen. Danach dieselbe Abgabe in beiden Tabs bearbeiten. Eine veraltete Korrektur darf die gespeicherte Änderung nicht überschreiben.
+- [ ] Im Testbrowser die erste Bestätigung nach erfolgreichem Speichern unterbrechen. Die unveränderte Anfrage muss genau den bereits gespeicherten Eintrag bestätigen. Nach einer zwischenzeitlichen Korrektur darf die alte Anfrage diese nicht überschreiben.
+
+### Rückmeldung ohne Hilfe zuordnen
+
+Für die vorbereitete Rückmeldung drei Wochen später die Aufgabe und die Lösung getrennt aufbewahren. Eine unveränderte Kopie ohne Abgabeangaben dient als Ausgangsfall. Auf einer zweiten Kopie die simulierte Abgabe hinterlegen. Je Person festhalten, welchen Stand sie zuerst erhält. Die Aufgabe weder mit Bedienhinweisen noch mit der erwarteten Fassung ergänzen. Das selbstständige Erfassen einer Abgabe beim Einstieg getrennt vom Wiederfinden auf einer vorbereiteten Kopie beobachten.
 
 Jede der fünf Antworten (Stelle, Fassung, Datum, Abgabeweg, nächste Aktion) getrennt als „selbst gefunden“, „mit Hilfe“, „falsch“ oder „nicht auffindbar“ protokollieren. Beim Beobachten auch eine Abgabe über ein Portal ohne hochgeladene Datei zulassen. Einen simulierten Zeitversatz und eine echte spätere Wiederholung getrennt kennzeichnen.
-
-Die [Linux-Umgebung](dokumente.md) rendert Office und TeX. Auf MacBook und Windows mit grafischer Sitzung stehen Dateiauswahl, Anzeige, Download und erneutes Öffnen im Browser im Vordergrund. Umlaute und Leerzeichen im Dateinamen mitprüfen. Jedes System mit Version und eigenem Ergebnis ausweisen. Getrennte Geräteversuche brauchen keine Synchronisation. Ein Diensttest oder eine simulierte Bildschirmbreite ersetzt keinen Gerätetest.
 
 ## Vor echten Daten
 

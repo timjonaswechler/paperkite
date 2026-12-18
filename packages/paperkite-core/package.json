@@ -35,6 +35,10 @@
     "./DocumentStore": {
       "types": "./src/DocumentStore.ts",
       "import": "./src/DocumentStore.ts"
+    },
+    "./SubmissionStore": {
+      "types": "./src/SubmissionStore.ts",
+      "import": "./src/SubmissionStore.ts"
     }
   },
   "scripts": {

@@ -27,6 +27,10 @@
     "./documents": {
       "types": "./src/documents.ts",
       "import": "./src/documents.ts"
+    },
+    "./submissions": {
+      "types": "./src/submissions.ts",
+      "import": "./src/submissions.ts"
     }
   },
   "scripts": {

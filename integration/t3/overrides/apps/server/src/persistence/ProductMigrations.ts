@@ -1,3 +1,4 @@
+import { createSubmissions } from "@paperkite/core/SubmissionStore";
 import { createPackages } from "@paperkite/core/PackageStore";
 import { createSetup } from "@paperkite/core/Setup";
 import { addAttachmentMetadata, createAttachments } from "@paperkite/core/AttachmentStore";
@@ -38,6 +39,7 @@ const binding = createMigrationRunner(
     [123, "CoverLetters", createCoverLetters] as const,
     [124, "ApplicationReceipts", createApplicationReceipts] as const,
     [125, "Setup", createSetup] as const,
+    [126, "Submissions", createSubmissions] as const,
   ].toSorted(([a], [b]) => a - b),
 );
 
