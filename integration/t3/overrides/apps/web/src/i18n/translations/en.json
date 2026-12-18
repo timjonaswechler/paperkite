@@ -2589,6 +2589,7 @@
   "a6dd531d58080010": "Connect to this server to check releases.",
   "314cdccee9c14774": "This server does not support registry lookups. Update it before switching tracks.",
   "22da1d00403ab2fd": "Could not check this environment's npm registry. Check the connection and registry settings.",
+  "da92cc02a63e728e": "Delivery is unconfirmed. Check the chat before sending again.",
   "5189720b9436f98c": "Search is limited to {count} characters.",
   "0ef64340be272a75": "The server request failed.",
   "1e358a7392662403": "Invalid terminal launch input",

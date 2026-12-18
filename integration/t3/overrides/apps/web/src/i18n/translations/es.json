@@ -2589,6 +2589,7 @@
   "a6dd531d58080010": "Conéctate a este servidor para comprobar las versiones.",
   "314cdccee9c14774": "Este servidor no permite consultas al registro. Actualízalo antes de cambiar de canal.",
   "22da1d00403ab2fd": "No se pudo comprobar el registro npm de este entorno. Revisa la conexión y los ajustes del registro.",
+  "da92cc02a63e728e": "No se ha confirmado la entrega. Revisa el chat antes de volver a enviar el mensaje.",
   "5189720b9436f98c": "La búsqueda está limitada a {count} caracteres.",
   "0ef64340be272a75": "The server request failed.",
   "1e358a7392662403": "Datos de inicio de terminal no válidos",

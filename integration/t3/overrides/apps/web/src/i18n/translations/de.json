@@ -2589,6 +2589,7 @@
   "a6dd531d58080010": "Verbinde dich mit diesem Server, um nach Releases zu suchen.",
   "314cdccee9c14774": "Dieser Server unterstützt keine Registry-Abfragen. Aktualisiere ihn, bevor du den Kanal wechselst.",
   "22da1d00403ab2fd": "Die npm-Registry dieser Umgebung konnte nicht geprüft werden. Prüfe die Verbindung und die Registry-Einstellungen.",
+  "da92cc02a63e728e": "Es ist unklar, ob deine Nachricht angekommen ist. Prüfe den Chat, bevor du sie erneut sendest.",
   "5189720b9436f98c": "Die Suche ist auf {count} Zeichen begrenzt.",
   "0ef64340be272a75": "The server request failed.",
   "1e358a7392662403": "Ungültige Eingabe zum Starten des Terminals",

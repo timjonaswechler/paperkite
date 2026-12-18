@@ -2589,6 +2589,7 @@
   "a6dd531d58080010": "Conecte-se a este servidor para verificar as versões.",
   "314cdccee9c14774": "Este servidor não permite consultas ao registro. Atualize-o antes de trocar de canal.",
   "22da1d00403ab2fd": "Não foi possível verificar o registro npm deste ambiente. Verifique a conexão e as configurações do registro.",
+  "da92cc02a63e728e": "A entrega não foi confirmada. Confira a conversa antes de enviar a mensagem de novo.",
   "5189720b9436f98c": "A pesquisa é limitada a {count} caracteres.",
   "0ef64340be272a75": "The server request failed.",
   "1e358a7392662403": "Entrada de inicialização do terminal inválida",

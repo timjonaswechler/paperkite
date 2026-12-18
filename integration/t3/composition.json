@@ -2,13 +2,24 @@
   "productLock": "integration/t3/product-lock.yaml",
   "sourceChecks": [
     {
+      "upstream": "packages/client-runtime/src/operations/commands.ts",
+      "upstreamSha256": "ddf3cdae1f3876c04665c154030260aad089d57c61be158955e7e9fc864825b4",
+      "checks": [
+        {
+          "target": "apps/web/src/state/operations.ts",
+          "test": "apps/web/src/state/operations.test.ts",
+          "scenario": "Check a single missing confirmation on a live socket, recovery on a replacement session and progress of the next command in the chat."
+        }
+      ]
+    },
+    {
       "upstream": "packages/client-runtime/src/connection/supervisor.ts",
       "upstreamSha256": "05e3406023b439379874baaf5dbec4a472e12fd0ed9ca97c2be457913929be46",
       "checks": [
         {
           "target": "packages/client-runtime/src/single-server/connection.ts",
           "test": "packages/client-runtime/src/single-server/connection.test.ts",
-          "scenario": "Check recovery when a connected socket stops responding to a pending command."
+          "scenario": "Check recovery when a connected socket stops responding to a pending command. Keep mounted chats subscribed when the old RPC client interrupts its streams."
         }
       ]
     },
@@ -678,7 +689,12 @@
     {
       "source": "integration/t3/overrides/apps/web/src/state/operations.ts",
       "target": "apps/web/src/state/operations.ts",
-      "reason": "Remove environment identity from active product composition and consumers while retaining native feature behavior."
+      "reason": "Bind commands to the single server. Distinguish missing confirmations from lost sessions and preserve the original command and message identities across reconnects."
+    },
+    {
+      "source": "integration/t3/overrides/apps/web/src/state/operations.test.ts",
+      "target": "apps/web/src/state/operations.test.ts",
+      "reason": "Exercise the actual web send and serial scheduler. The native command tests use a different connection and command implementation."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/state/projectCommands.ts",
@@ -3007,7 +3023,7 @@
       "target": "apps/web/src/components/ChatView.browser.test.tsx",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "44cf606c45dffb24d9d16dcf441c44a3092300dc44ebb64c2b9d5f836751577e",
-      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees. Retry the selected-model fanout through the actual visible Submit message control, preserving the initial keyboard send, both explicit duplicate-send confirmations, exact root-folder/model/message ordering, distinct threads and restored draft. This avoids an extra editor-focus action before retry while retaining the composer's real disabled/busy/authorization guards. Verify application chat isolation, draft retention, explicit deletion and two-way navigation between a chat and its subagents. Check the background posting review flow and protect ongoing edits when a cover letter arrives. Check that opening the overview offers optional submission recording without a chat."
+      "reason": "Port all existing ChatView browser cases to actual product raw references, routes, descriptor and RpcSessionFactory boundaries; preserve compression/cancellation/navigation/rollback/attachment/focus/side-chat/subagent/retention assertions. Replace genuinely retired machine/Git/issue UI scenarios with explicit current product rejection and preserved ordinary guarantees. Retry the selected-model fanout through the actual visible Submit message control, preserving the initial keyboard send, both explicit duplicate-send confirmations, exact root-folder/model/message ordering, distinct threads and restored draft. This avoids an extra editor-focus action before retry while retaining the composer's real disabled/busy/authorization guards. Verify application chat isolation, draft retention, explicit deletion and two-way navigation between a chat and its subagents. Check the background posting review flow and protect ongoing edits when a cover letter arrives. Check that opening the overview offers optional submission recording without a chat. Protect a newer draft when restoring a failed image-only message."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/settingsScopeNavigation.test.ts",
@@ -9286,7 +9302,7 @@
       "target": "apps/web/src/components/chat/useComposerSend.ts",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "66fe08aea61a1323a377d732b0580f100dc9ebe6154c59fa521dc872e87c3572",
-      "reason": "Remove automatic checkout-PR linking after starting an otherwise normal native chat."
+      "reason": "Remove automatic checkout-PR linking. Preserve newer drafts and offer explicit message recovery with attachments when delivery is uncertain."
     },
     {
       "source": "integration/t3/overrides/apps/web/src/components/settings/IntegrationsSettings.tsx",

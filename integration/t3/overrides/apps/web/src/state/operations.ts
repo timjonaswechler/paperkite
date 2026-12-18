@@ -33,9 +33,12 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
+import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { msg } from "gt-react";
+import { m } from "~/i18n/messages";
 
 import { ServerConnection } from "@t3tools/client-runtime/single-server/connection";
 import {
@@ -292,19 +295,21 @@ const allocateCommandId = Effect.fn("ServerCommands.allocateCommandId")(function
 const dispatch = (command: OrchestrationV2Command) =>
   request(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, command);
 
-// The socket can close after the server accepted the frame but before it answered.
-// The server replays an accepted commandId from its receipt, so the same command
-// waits out reconnect backoff until the supervisor stops trying. The resend cap
-// stops a frame that kills the socket from looping.
+// Only operations backed by command receipts opt in. A local RpcUnavailableError
+// (including a deadline) is not evidence that the protocol lost the socket.
+const isRpcClientError = Schema.is(RpcClientError.RpcClientError);
 const MAX_LOST_TRANSPORT_RESENDS = 2;
+const MESSAGE_DISPATCH_TIMEOUT_MS = 60_000;
+const MESSAGE_CONFIRMATION_WINDOW_MS = 5_000;
 
-// A live socket can still carry a command the host never answers; the heartbeat
-// alone would leave the send pending forever.
-const MESSAGE_DISPATCH_TIMEOUT = "60 seconds";
-
-const resendAfterSocketLoss = Effect.fn("ServerCommands.resendAfterSocketLoss")(function* <A, E, R>(
-  attempt: Effect.Effect<A, E, R>,
-) {
+const resendAfterSocketLoss = Effect.fn("ServerCommands.resendAfterSocketLoss")(function* <
+  A,
+  E,
+  R,
+  B = never,
+  F = never,
+  S = never,
+>(attempt: Effect.Effect<A, E, R>, verify?: Effect.Effect<B, F, S>) {
   const supervisor = yield* ServerConnection;
   for (let resends = 0; ; resends += 1) {
     const attemptSession = yield* SubscriptionRef.get(supervisor.session);
@@ -313,15 +318,9 @@ const resendAfterSocketLoss = Effect.fn("ServerCommands.resendAfterSocketLoss")(
     // Closing the session interrupts the request, which can beat the protocol error.
     const lostTransport =
       Cause.hasInterruptsOnly(exit.cause) ||
-      exit.cause.reasons.some(
-        (reason) =>
-          reason._tag === "Fail" &&
-          typeof reason.error === "object" &&
-          reason.error !== null &&
-          "_tag" in reason.error &&
-          String(reason.error._tag).includes("Rpc"),
-      );
-    if (!lostTransport || resends >= MAX_LOST_TRANSPORT_RESENDS) return yield* exit;
+      exit.cause.reasons.some((reason) => reason._tag === "Fail" && isRpcClientError(reason.error));
+    const exhausted = resends >= MAX_LOST_TRANSPORT_RESENDS;
+    if (!lostTransport || (exhausted && !verify)) return yield* exit;
     const replacement = yield* Effect.raceFirst(
       SubscriptionRef.changes(supervisor.session).pipe(
         Stream.filter(
@@ -337,30 +336,62 @@ const resendAfterSocketLoss = Effect.fn("ServerCommands.resendAfterSocketLoss")(
         Effect.as(Option.none()),
       ),
     );
-    if (Option.isNone(replacement)) return yield* exit;
+    if (Option.isNone(replacement) || exhausted) {
+      if (verify) return yield* verify;
+      return yield* exit;
+    }
   }
-});
-
-const dispatchMessage = Effect.fn("ServerCommands.dispatchMessage")(function* (
-  command: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
-  resend: boolean,
-) {
-  const attempt = dispatch(command).pipe(
-    Effect.timeoutOrElse({
-      duration: MESSAGE_DISPATCH_TIMEOUT,
-      orElse: () =>
-        Effect.fail(
-          new RpcUnavailableError({
-            message: "The server did not confirm the message within 60 seconds.",
-          }),
-        ),
-    }),
-  );
-  return yield* resend ? resendAfterSocketLoss(attempt) : attempt;
 });
 
 const getProjection = (threadId: ThreadId) =>
   request(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, { threadId });
+
+const sendMessage = Effect.fn("ServerCommands.sendMessage")(function* <A, E, R>(
+  attempt: Effect.Effect<A, E, R>,
+  threadId: ThreadId,
+  messageId: MessageId,
+  resend: boolean,
+) {
+  const unconfirmed = () =>
+    Effect.fail(
+      new RpcUnavailableError({
+        message: m(msg("Delivery is unconfirmed. Check the chat before sending again.")),
+      }),
+    );
+  // A bounded projection can prove acceptance, never rejection. Match the user
+  // message in the target chat, not a local optimistic row or another turn.
+  const verify = getProjection(threadId).pipe(
+    Effect.map(
+      (projection) =>
+        projection.thread.id === threadId &&
+        projection.messages.some(
+          (message) =>
+            message.id === messageId && message.threadId === threadId && message.role === "user",
+        ),
+    ),
+    Effect.orElseSucceed(() => false),
+    // Closing a second socket can interrupt the lookup itself.
+    Effect.catchCauseIf(Cause.hasInterruptsOnly, () => Effect.succeed(false)),
+    Effect.flatMap((found) =>
+      found ? Effect.succeed({ confirmedMessageId: messageId }) : unconfirmed(),
+    ),
+  );
+  const send = resend ? resendAfterSocketLoss(attempt, verify) : attempt;
+  // A healthy socket can lose just the reply. Allow a read in the last five
+  // seconds, but keep listening for the original answer until the deadline.
+  return yield* Effect.raceFirst(
+    send,
+    verify.pipe(
+      Effect.delay(MESSAGE_DISPATCH_TIMEOUT_MS - MESSAGE_CONFIRMATION_WINDOW_MS),
+      Effect.catch(() => Effect.never),
+    ),
+  ).pipe(Effect.timeoutOrElse({ duration: MESSAGE_DISPATCH_TIMEOUT_MS, orElse: unconfirmed }));
+});
+
+const dispatchMessage = (
+  command: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
+  resend: boolean,
+) => sendMessage(dispatch(command), command.threadId, command.messageId, resend);
 
 const persistAttachments = Effect.fn("ServerCommands.persistAttachments")(function* (
   threadId: ThreadId,
@@ -751,7 +782,7 @@ export const startThreadTurn = Effect.fn("ServerCommands.startThreadTurn")(funct
         attachments,
       },
     });
-    return yield* resend ? resendAfterSocketLoss(launch) : launch;
+    return yield* sendMessage(launch, input.threadId, input.message.messageId, resend);
   }
 
   const requestedMode = input.dispatchMode ?? "auto";

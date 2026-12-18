@@ -470,6 +470,17 @@ it("a failed image-only first send of a new thread keeps the new draft", async (
   await expect.element(editor).toHaveTextContent("next draft");
   // With no text there is nothing to copy.
   expect(page.getByText("Copy message", { exact: true }).query()).toBeNull();
+  const restore = page.getByRole("button", { name: "Restore prompt" });
+  await restore.click();
+  await expect.element(editor).toHaveTextContent("next draft");
+  await expect.element(page.getByRole("img", { name: "shot.png" })).not.toBeInTheDocument();
+
+  await userEvent.click(editor);
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await restore.click();
+  await expect.element(page.getByRole("img", { name: "shot.png" })).toBeVisible();
+  await expect.element(restore).not.toBeInTheDocument();
+  expect(launch.calls).toHaveLength(1);
 });
 
 it.each(["new", "existing"] as const)(

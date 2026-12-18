@@ -73,6 +73,24 @@ In A den Lebenslauf öffnen und im ersten Chat eine Replay-Antwort abwarten. Mod
 2. Den Browserprozess beenden. Im selben Profil die Chatadresse von A erneut aufrufen. Eine frische Adresse darf mit der Übersicht beginnen. Anschließend den Lebenslauf wählen, nur die eigene Testinstanz am selben Port neu starten und den bestehenden Tab neu laden. Jetzt muss der Lebenslauf wieder sichtbar sein.
 3. Nach jedem Schritt gehören die Modellauswahl, Berechtigung und der ungesendete Satz zum zweiten Chat. Abschließend den ersten Chat öffnen und seine ursprüngliche Unterhaltung, Modellauswahl und Berechtigung prüfen. Im zweiten muss der Satz noch genau einmal stehen. Es gibt weiterhin zwei Chats in A und keine zusätzliche Nachricht. Der lokale Entwurf ist an das Browserprofil gebunden.
 
+### Fehlende Chatbestätigung
+
+Für [#41](https://github.com/timjonaswechler/paperkite/issues/41) zuerst die [Tests mit kontrollierter Uhr](upstream.md#den-tatsächlich-verwendeten-pfad-nachweisen) ausführen. Anschließend die obige isolierte Instanz mit Replay verwenden. Jeweils eine erste Antwort abwarten. Unter „Chats“ und in einer Bewerbung mit `/side Probe-41` und demselben kleinen PNG einen zweiten Chat starten. Während des Versands im Ausgangschat „Noch nicht gesendet“ eingeben. Einen bestehenden Chat zusätzlich ohne `/side` prüfen.
+
+Die Störung nur im Prüfprofil erzeugen, etwa über Playwright mit `page.addInitScript` vor dem Laden der Seite. Am WebSocket den ausgehenden `Request` für `orchestration.dispatchCommand` mit `type: "message.dispatch"` und dem Testtext markieren. Die Antwort `Exit` über `requestId` und denselben Socket zuordnen. Mehrteilige Antworten vor der Auswertung [zusammensetzen](../../vendor/t3/packages/shared/src/socketFrameParts.ts). Nur die markierte Nachricht stören. Für den ersten Versand eines neuen Chats zusätzlich `orchestration.launchThread` mit `initialMessage` prüfen.
+
+1. **Vor der Annahme.** Den ersten markierten Aufruf zurückhalten und den Socket schließen. Bei neuer Sitzung muss derselbe Befehl mit unveränderter Chat-, Nachrichten- und Anhangs-ID ankommen. Die Antwort muss ohne Neuladen erscheinen.
+2. **Nach der Annahme.** Dreimal die erfolgreiche Antwort abfangen und jeweils den Socket schließen. Alle drei Bestätigungen müssen auf dieselbe Annahme verweisen. Nach der dritten Unterbrechung den gespeicherten Stand über `orchestration.getThreadProjection` prüfen. Es gibt keinen vierten Sendeversuch.
+3. **Nur eine Antwort fehlt.** Die Bestätigung zurückhalten und den Socket offen lassen. Die übrigen Nachrichten passieren lassen. Nach 55 Sekunden darf der Client den Verlauf prüfen. Bei passender Nachricht ist der Versand bestätigt. Ohne Zustellung wiederholen und auch eine ausbleibende Leseantwort mit der Testuhr prüfen. Spätestens nach 60 Sekunden ab Nachrichtenaufruf muss der nächste Befehl im Chat freikommen. Die Person sieht bei unklarem Ausgang einen Hinweis, vor erneutem Senden den Chat zu prüfen.
+4. **Stumme Verbindung.** Ab dem markierten Aufruf auf diesem Socket alle Nachrichten in beide Richtungen zurückhalten, auch den Aufruf selbst. Keinen Verbindungswechsel auslösen. Automatische Erkennung, neue Sitzung und sichtbare Antwort getrennt protokollieren.
+5. **Abbruch.** Wie in Schritt 1 alle drei Versuche vor der Annahme unterbrechen. Ohne weitere Eingabe müssen Text und Bild nach F5 wieder verfügbar sein. Prüfen, dass weder Nachricht noch Lauf angelegt wurden.
+6. **Neuer Entwurf.** Schritt 5 in einem bestehenden Chat wiederholen und währenddessen weiterschreiben. „Prompt wiederherstellen“ muss den neuen Text schützen. Erst bei leerer Eingabe im ursprünglichen Chat dürfen Text und Bild zurückkehren. Die Wiederherstellung selbst löst keinen Versand aus.
+7. **Bewusste Wiederholung.** Nach Schritt 5 die wiederhergestellte Nachricht einmal absenden und einen Lauf erwarten. Als Gegenprobe nach Schritt 2 denselben Text und dasselbe Bild bewusst erneut eingeben und absenden. Dieser neue Auftrag erhält eigene IDs und startet einen zweiten Lauf.
+
+Im erfolgreichen Fall vor und nach F5 die Zuordnung im Browser und in der **eigenen Testdatenbank** vergleichen. Ein allgemeiner Nebenchat hat den Ausgangschat als Elternchat. Der zweite Bewerbungschat gehört als eigenständiger Chat zum selben Bewerbungsprojekt. Der neue Entwurf bleibt im Ausgangschat. Im Zielchat steht die gesendete Nachricht einmal, einschließlich des bytegleichen PNG.
+
+In `orchestration_command_receipts` muss die Befehls-ID genau eine Annahme für den Zielchat ergeben. Ein bestehender Chat verwendet `message.dispatch`, ein neuer Chat hier `thread.create`. Die Bestätigungen derselben ID müssen dieselbe `result_sequence` liefern. Die Nachrichten-ID in `orchestration_v2_projection_messages` und `userMessageId` in `orchestration_v2_projection_runs` müssen denselben Lauf ergeben. Über die Lauf-ID in `orchestration_v2_projection_run_attempts` und die Versuchs-ID in `orchestration_v2_projection_provider_turns` genau einen abgeschlossenen Replay-Aufruf nachweisen. Bereits vorhandene Antworten des Ausgangschats getrennt zählen.
+
 ### Gegenprobe mit einem Chatlink
 
 1. Vor dem Anlegen des ersten Chats `/threads/00000000-0000-4000-8000-000000000036` aufrufen. Mit nur einem lokalen Entwurf und anschließend mit den beiden Chats A und B wiederholen. In B einen ungesendeten Satz lassen. Vor und nach jedem Aufruf die Bewerbungs- und Chat-IDs, die Nachrichtenanzahl je Chat und die lokalen Entwürfe vergleichen. Ein Durchgang enthält zusätzlich `?prompt=Testtext`.
@@ -135,7 +153,7 @@ Zur Kontrolle die Liste erneut vom Server laden und die Dokumentbindung gesonder
 
 Der [Server](../../integration/t3/server/Applications.ts) vergleicht alle Bewerbungsfelder und die ursprüngliche Auswahl. Ein zusätzlicher Eintrag enthält nur die ID, die Analyseversion und die Vorlagenauswahl. Keine Auswahl mitzugeben übernimmt die Standards. Zwei ausdrücklich leere Werte wählen beide Vorlagen ab. Bei Altbeständen ohne diesen Nachweis gibt es keine nachträgliche Bestätigung. Der [Diensttest](../../integration/t3/server/CoverLetters.test.ts) zählt Aufträge mit einem lokalen Modellersatz. Der [Browsertest](../../integration/t3/overrides/apps/web/src/components/ChatView.browser.test.tsx) prüft auch den Fall, dass die Analyse schon aus der Seitenleiste verschwunden ist.
 
-Eine [fehlende Chatbestätigung](https://github.com/timjonaswechler/paperkite/issues/41) betrifft einen anderen Übertragungsweg.
+Eine [fehlende Chatbestätigung](#fehlende-chatbestätigung) betrifft einen anderen Übertragungsweg.
 
 ## Unterlagen erstellen und wiederfinden
 

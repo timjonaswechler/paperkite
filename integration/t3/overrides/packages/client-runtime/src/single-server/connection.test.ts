@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import { ThreadRef } from "@t3tools/contracts/single-server";
+import { ORCHESTRATION_V2_WS_METHODS, ThreadId, ThreadRef } from "@t3tools/contracts/single-server";
 import { WS_METHODS } from "@t3tools/contracts";
 import { RpcClientError } from "effect/rpc";
-import { request } from "./rpc.ts";
+import { request, subscribe } from "./rpc.ts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -22,7 +22,12 @@ import { RpcSessionFactory, type ProtocolClient, type RpcSession } from "./sessi
 
 const fixture = Effect.fn("SingleServerTest.fixture")(function* (
   ready = Effect.void,
-  client: Partial<ProtocolClient> = {},
+  client: {
+    [Tag in keyof ProtocolClient]?: (
+      input: Parameters<ProtocolClient[Tag]>[0],
+    ) => ReturnType<ProtocolClient[Tag]>;
+  } = {},
+  closeClient: Effect.Effect<void> = Effect.void,
 ) {
   const controls = yield* Queue.unbounded<Deferred.Deferred<never, ConnectionError>>();
   const opened = yield* Deferred.make<void>();
@@ -42,7 +47,7 @@ const fixture = Effect.fn("SingleServerTest.fixture")(function* (
             inboundFrames: Effect.succeed(0),
             closed: Deferred.await(closed),
           }),
-          () => Ref.update(releases, (count) => count + 1),
+          () => Ref.update(releases, (count) => count + 1).pipe(Effect.andThen(closeClient)),
         );
         yield* Queue.offer(controls, closed);
         yield* Deferred.succeed(opened, undefined);
@@ -114,6 +119,57 @@ describe("single-server connection", () => {
         expect(yield* Ref.get(h.releases)).toBe(2);
         expect(yield* SubscriptionRef.get(h.server.session)).toEqual(Option.none());
       }),
+  );
+  it.effect("keeps a mounted chat subscribed when the old RPC client interrupts its streams", () =>
+    Effect.gen(function* () {
+      const active = yield* Deferred.make<never>();
+      const closing = yield* Deferred.make<void>();
+      const released = yield* Deferred.make<void>();
+      const subscribed = yield* Deferred.make<void>();
+      const resumed = yield* Deferred.make<void>();
+      let opens = 0;
+      const h = yield* fixture(
+        Effect.void,
+        {
+          [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: () =>
+            Stream.fromEffect(
+              Effect.gen(function* () {
+                if (++opens === 1) {
+                  yield* Deferred.succeed(subscribed, undefined);
+                  return yield* Deferred.await(active);
+                }
+                yield* Deferred.succeed(resumed, undefined);
+                return yield* Effect.never;
+              }),
+            ),
+        },
+        Deferred.interrupt(active).pipe(
+          Effect.andThen(Deferred.succeed(closing, undefined)),
+          Effect.andThen(Deferred.await(released)),
+        ),
+      );
+      yield* h.phase("connected");
+      const reader = yield* h.server
+        .runStream(
+          subscribe(ORCHESTRATION_V2_WS_METHODS.subscribeThread, {
+            threadId: ThreadId.make("chat"),
+          }),
+        )
+        .pipe(Stream.runDrain, Effect.forkChild);
+      yield* Deferred.await(subscribed);
+      const closed = yield* Queue.take(h.controls);
+      yield* Deferred.fail(closed, new ConnectionError({ message: "Socket closed" }));
+      yield* Deferred.await(closing);
+      const duringTeardown = yield* SubscriptionRef.get(h.server.session);
+      yield* Deferred.succeed(released, undefined);
+      yield* h.phase("retrying");
+      expect(duringTeardown).toEqual(Option.none());
+      expect(reader.pollUnsafe()).toBeUndefined();
+      yield* h.server.retryNow();
+      yield* h.phase("connected");
+      yield* Deferred.await(resumed);
+      expect(opens).toBe(2);
+    }),
   );
   it.effect("never replays a failed mutation when a replacement session becomes ready", () =>
     Effect.gen(function* () {

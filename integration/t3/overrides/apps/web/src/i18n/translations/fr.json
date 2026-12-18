@@ -2589,6 +2589,7 @@
   "a6dd531d58080010": "Connectez-vous à ce serveur pour vérifier les versions.",
   "314cdccee9c14774": "Ce serveur ne prend pas en charge les recherches dans le registre. Mettez-le à jour avant de changer de canal.",
   "22da1d00403ab2fd": "Impossible de vérifier le registre npm de cet environnement. Vérifiez la connexion et les paramètres du registre.",
+  "da92cc02a63e728e": "La réception du message n’est pas confirmée. Vérifiez la conversation avant de le renvoyer.",
   "5189720b9436f98c": "La recherche est limitée à {count} caractères.",
   "0ef64340be272a75": "The server request failed.",
   "1e358a7392662403": "Paramètres de lancement du terminal non valides",

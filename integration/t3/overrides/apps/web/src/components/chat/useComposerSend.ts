@@ -2,6 +2,8 @@ import { type ResponseContextRecord } from "@t3tools/contracts/single-server";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { SideChatMessage } from "./useSideChat";
 import { type ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import { RpcUnavailableError } from "@t3tools/client-runtime/single-server/rpc";
+import * as Schema from "effect/Schema";
 import type { Project } from "@t3tools/client-runtime/single-server/state/models";
 import type { ThreadShell } from "@t3tools/client-runtime/single-server/state/models";
 import type { Dispatch } from "react";
@@ -131,6 +133,7 @@ import type { usePendingThreadRequests } from "./usePendingThreadRequests";
 import type { useTimelineFollow } from "./useTimelineFollow";
 import type { useUsageLimitsPanel } from "./useUsageLimitsPanel";
 const ENVIRONMENT_UNAVAILABLE_SEND_TOAST_TRAIL_SIZE = 3;
+const isRpcUnavailableError = Schema.is(RpcUnavailableError);
 function readEnvironmentPresentation() {
   return readServer();
 }
@@ -1472,50 +1475,9 @@ export function useComposerSend(input: ComposerSendInput) {
       });
       // A restored draft clones its images, so the sent copies are no longer used.
       optimisticBlobPreviews.release(optimisticMessage);
-      if (
-        composerDraftHasUserContent(
-          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget),
-        )
-      ) {
-        // A draft typed meanwhile keeps the composer, so the failed text stays reachable here.
-        const failedText = sendSnapshot.draftText;
-        const hasText = failedText.trim().length > 0;
-        // An image-only message has nothing to copy, but its failure still needs a notice.
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: isAtomCommandInterrupted(failure)
-              ? m(msg("Message may not have been sent"))
-              : m(msg("Message not sent")),
-            description: hasText
-              ? m(msg("Your new draft was kept. Copy the failed message to send it again."))
-              : m(msg("Your new draft was kept.")),
-            // The toast holds the only trace of the failed message, so it stays until dismissed.
-            timeout: 0,
-            data: {
-              hideCopyButton: true,
-            },
-            ...(hasText
-              ? {
-                  actionProps: {
-                    children: m(msg("Copy message")),
-                    onClick: () => {
-                      void writeTextToClipboard(failedText, {
-                        target: "failed message",
-                        unavailableMessage: msg(
-                          "Clipboard API is unavailable while copying failed message.",
-                        ),
-                        failureMessage: msg("Failed to copy failed message to the clipboard."),
-                      }).catch(() => undefined);
-                    },
-                  },
-                }
-              : {}),
-          }),
-        );
-      } else {
+      const restoreMessage = () => {
         const retryComposerImages = restoreComposerDraft(composerDraftTarget, sendSnapshot);
-        if (currentRouteThreadKeyRef.current === routeThreadKey) {
+        if (isCurrentRouteThread()) {
           promptRef.current = sendSnapshot.draftText;
           composerImagesRef.current = retryComposerImages;
           composerFilesRef.current = composerFilesSnapshot;
@@ -1529,6 +1491,72 @@ export function useComposerSend(input: ComposerSendInput) {
             detectTrigger: true,
           });
         }
+      };
+      const hasNewerDraft = () =>
+        composerDraftHasUserContent(
+          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget),
+        );
+      if (!hasNewerDraft()) {
+        restoreMessage();
+      } else {
+        const failedText = sendSnapshot.draftText;
+        const unconfirmed =
+          isAtomCommandInterrupted(failure) ||
+          isRpcUnavailableError(squashAtomCommandFailure(failure));
+        // Copying text loses attachments. Offer the same explicit recovery as a
+        // multi-model send, without mixing the old message into the next one.
+        const canCopyText =
+          !unconfirmed && failedText.trim().length > 0 && sendSnapshot.attachments.length === 0;
+        const toastId = toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: unconfirmed
+              ? m(msg("Message may not have been sent"))
+              : m(msg("Message not sent")),
+            description: canCopyText
+              ? m(msg("Your new draft was kept. Copy the failed message to send it again."))
+              : m(msg("Your new draft was kept.")),
+            timeout: 0,
+            data: { hideCopyButton: true },
+            actionProps: canCopyText
+              ? {
+                  children: m(msg("Copy message")),
+                  onClick: () => {
+                    void writeTextToClipboard(failedText, {
+                      target: "failed message",
+                      unavailableMessage: msg(
+                        "Clipboard API is unavailable while copying failed message.",
+                      ),
+                      failureMessage: msg("Failed to copy failed message to the clipboard."),
+                    }).catch(() => undefined);
+                  },
+                }
+              : {
+                  children: m(msg("Restore prompt")),
+                  onClick: () => {
+                    if (
+                      !isCurrentRouteThread() ||
+                      !composerRef.current ||
+                      (draftId && !useComposerDraftStore.getState().getDraftSession(draftId)) ||
+                      sendInFlightRef.current ||
+                      composerRef.current.hasPendingAttachments() ||
+                      hasNewerDraft()
+                    ) {
+                      toastManager.update(toastId, {
+                        description: m(
+                          msg(
+                            "Return to the original draft and send or clear its current prompt before restoring.",
+                          ),
+                        ),
+                      });
+                      return;
+                    }
+                    restoreMessage();
+                    toastManager.close(toastId);
+                  },
+                },
+          }),
+        );
       }
       if (!isAtomCommandInterrupted(failure)) {
         const error = squashAtomCommandFailure(failure);

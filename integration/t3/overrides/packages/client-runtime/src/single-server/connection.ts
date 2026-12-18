@@ -119,6 +119,12 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
   const waitSignal = Queue.take(signals);
+  // Unpublish the session before closing its RPC scope. Otherwise the client
+  // can interrupt mounted shell and chat streams while it is still current.
+  const clearSession = Effect.all(
+    [SubscriptionRef.set(session, Option.none()), SubscriptionRef.set(prepared, Option.none())],
+    { discard: true },
+  );
   const runAttempt = Effect.scoped(
     Effect.gen(function* () {
       const establishing = Effect.gen(function* () {
@@ -189,14 +195,7 @@ const make = Effect.gen(function* () {
           ),
         ),
       );
-    }),
-  ).pipe(
-    Effect.ensuring(
-      Effect.all([
-        SubscriptionRef.set(session, Option.none()),
-        SubscriptionRef.set(prepared, Option.none()),
-      ]),
-    ),
+    }).pipe(Effect.ensuring(clearSession)),
   );
   const loop = Effect.gen(function* () {
     while (true) {

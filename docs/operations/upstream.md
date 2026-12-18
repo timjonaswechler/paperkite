@@ -44,6 +44,8 @@ Im [eingerichteten Checkout](development.md#einrichten-und-prüfen) nach der Kom
 (
   set -e
   cd .build/t3
+  pnpm --config.verify-deps-before-run=error --filter @t3tools/web exec vp test run \
+    --project unit src/state/operations.test.ts --reporter=verbose
   pnpm --config.verify-deps-before-run=error --filter @t3tools/client-runtime exec vp test run \
     src/single-server/connection.test.ts src/rpc/session.test.ts \
     src/single-server/state/thread-inbox.test.ts src/state/threadHistoryMerge.test.ts
@@ -54,7 +56,9 @@ Im [eingerichteten Checkout](development.md#einrichten-und-prüfen) nach der Kom
 )
 ```
 
-In der Ausgabe die Testnamen und die Zahl der ausgeführten Fälle kontrollieren. Bei einer geänderten Testauswahl den Grund vermerken. Die [CI](../../.github/workflows/ci.yml) führt die Web- und Serversuiten aus. Die Typprüfung für die Client-Laufzeit führt deren Tests nicht aus. [#40](https://github.com/timjonaswechler/paperkite/issues/40) ordnet die zusätzlichen Nachweise den betroffenen Nutzerwegen zu.
+In der Ausgabe die Testnamen und die Zahl der ausgeführten Fälle kontrollieren. Bei einer geänderten Testauswahl den Grund vermerken. Die [CI](../../.github/workflows/ci.yml) führt die Web- und Serversuiten sowie die vier genannten Testdateien der Client-Laufzeit aus. [#40](https://github.com/timjonaswechler/paperkite/issues/40) ordnet die zusätzlichen Nachweise den betroffenen Nutzerwegen zu.
+
+Für [#41](https://github.com/timjonaswechler/paperkite/issues/41) ruft der Webtest `startThreadTurn` mit der seriellen Warteschlange auf. Die Testuhr trennt die Frist der Nachricht vom Wechsel der Verbindung. Die [Browserprobe](abnahme-web.md#fehlende-chatbestätigung) zählt die tatsächlich gestarteten Läufe. Beim Vergleich mit T3 die [Wiederholung nach Sitzungswechsel](https://github.com/pingdotgg/t3code/commit/31d0c2fb51335ffd52a1d36fb2c1c6f3e4d404ea) und die [Erkennung einer stummen Verbindung](https://github.com/pingdotgg/t3code/commit/0c8e46b0bf1a239db6f1566b0b84ab497bc5e26c) getrennt prüfen. Paperkite behält die Grenze von zwei Wiederholungen und den vorhandenen Verbindungswächter bei.
 
 ## Was automatisch übernommen wird
 
