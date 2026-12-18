@@ -448,6 +448,7 @@ export function useQueuedRunEdit(input: {
     const queued = workflow.queuedRuns.find(({ run }) => run.id === edited.runId);
     if (
       queued === undefined ||
+      queued.stopBlocksPromotion ||
       workflow.activeRun === null ||
       !workflow.canPromoteToSteer ||
       (queued.run.freshContext === true && !workflow.promoteSkipsCompaction)

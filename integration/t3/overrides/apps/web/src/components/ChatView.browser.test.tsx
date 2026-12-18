@@ -759,6 +759,79 @@ it("a rejected send leaves the timeline when a new draft was typed meanwhile", a
   expect(editor.element().textContent).toContain("Next draft");
 });
 
+it.each(["click", "shortcut", "stopping", "stop rejected"] as const)(
+  "promotes the queued message only before Stop (%s)",
+  async (action) => {
+    using _drafts = isolatedDrafts();
+    const history = threadWithHistory("queue-stop", 2);
+    const active = { ...history.runs[0]!, status: "starting" as const, completedAt: null };
+    const queued = { ...history.runs[1]!, status: "queued" as const, completedAt: null };
+    const stop = {
+      ...assistantItem(history.id, active.id, "stop", 1, ""),
+      type: "run_interrupt_request" as const,
+      message: "Stopping",
+    };
+    const thread = {
+      ...history,
+      runs: [active, queued],
+      items: action === "stopping" ? [history.items[0]!, stop] : [history.items[0]!],
+    };
+    using _style = await installStyles();
+    await using server = installFakeServer([thread], {
+      acceptCommands: true,
+      holdCommand: (command) => command.type === "thread.stop" || command.type === "run.interrupt",
+    });
+    using _projection = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>
+      Effect.succeed(projectionOf(thread)),
+    );
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${thread.id}`] }));
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, {
+      // AppRoot brings its own router.
+      router: false,
+    });
+    const editor = page.getByTestId("composer-editor");
+    const sendNow = page.getByRole("button", { name: "Send now", exact: true });
+    await expect.element(page.getByText("Queued message", { exact: true })).toBeVisible();
+    if (action === "stop rejected") {
+      await userEvent.click(page.getByRole("button", { name: "Stop generation" }));
+      await vi.waitFor(() => expect(server.pendingCommands).toHaveLength(1));
+      await rejectPendingCommand("Stop refused");
+      await expect.element(page.getByText("Stop refused")).toBeVisible();
+    }
+    if (action === "click" || action === "stop rejected") {
+      await userEvent.click(sendNow);
+    } else {
+      await userEvent.click(editor);
+      await userEvent.keyboard("Keep draft{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}");
+    }
+    const promotions = () =>
+      dispatchedCommands().filter((command) => command.type === "queued-message.promote-to-steer");
+    if (action === "stopping") {
+      await expect.element(sendNow).not.toBeInTheDocument();
+      await userEvent.keyboard(" intact{Enter}");
+      const dispatch = () =>
+        dispatchedCommands().find((command) => command.type === "message.dispatch");
+      await vi.waitFor(() => expect(dispatch()).toBeDefined());
+      expect(promotions()).toHaveLength(0);
+      expect(dispatch()).toMatchObject({
+        text: "Keep draft intact",
+        dispatchMode: { type: "queue_after_active" },
+      });
+      return;
+    }
+    await vi.waitFor(() =>
+      expect(promotions()).toEqual([
+        expect.objectContaining({ queuedRunId: queued.id, targetRunId: active.id }),
+      ]),
+    );
+  },
+);
+
 it("Enter on an empty prompt resumes an interrupted thread", async () => {
   const history = threadWithHistory("interrupted", 1);
   const interruptedRun = { ...history.runs[0]!, status: "interrupted" as const };

@@ -56,7 +56,7 @@
       "checks": [
         {
           "target": "packages/client-runtime/src/core/threadWorkflows.ts",
-          "test": "apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx",
+          "test": "apps/web/src/components/ChatView.browser.test.tsx",
           "scenario": "Check Send now and its shortcut for a queued message while a turn is stopping."
         }
       ]

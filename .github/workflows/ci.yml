@@ -45,12 +45,13 @@ jobs:
         run: >-
           pnpm exec vp run --filter t3 --filter @t3tools/contracts
           --filter @t3tools/client-runtime --filter @t3tools/shared typecheck
-      - name: Chat connection and history tests from the T3 update plan
+      - name: Chat connection, queue and history tests from the T3 update plan
         working-directory: .build/t3
         run: >-
           pnpm --config.verify-deps-before-run=error --filter @t3tools/client-runtime exec vp test run
           src/single-server/connection.test.ts src/rpc/session.test.ts
           src/single-server/state/thread-inbox.test.ts src/state/threadHistoryMerge.test.ts
+          src/state/threadWorkflows.test.ts
       - name: Product Web translation catalogs (including client-runtime/shared)
         run: pnpm check:i18n
       - name: Product catalog regression tests

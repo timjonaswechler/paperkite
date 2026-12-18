@@ -91,6 +91,19 @@ Im erfolgreichen Fall vor und nach F5 die Zuordnung im Browser und in der **eige
 
 In `orchestration_command_receipts` muss die Befehls-ID genau eine Annahme für den Zielchat ergeben. Ein bestehender Chat verwendet `message.dispatch`, ein neuer Chat hier `thread.create`. Die Bestätigungen derselben ID müssen dieselbe `result_sequence` liefern. Die Nachrichten-ID in `orchestration_v2_projection_messages` und `userMessageId` in `orchestration_v2_projection_runs` müssen denselben Lauf ergeben. Über die Lauf-ID in `orchestration_v2_projection_run_attempts` und die Versuchs-ID in `orchestration_v2_projection_provider_turns` genau einen abgeschlossenen Replay-Aufruf nachweisen. Bereits vorhandene Antworten des Ausgangschats getrennt zählen.
 
+### Wartende Nachricht beim Stoppen
+
+Für [#42](https://github.com/timjonaswechler/paperkite/issues/42) mit der [isolierten Instanz](#zweiter-chat-und-neustart) und einer erfundenen Bewerbung arbeiten. Die [automatisierten Prüfungen](#ausgewählte-automatisierte-prüfungen) testen Klick, Tastatur, abgewiesenen Stopp und Bearbeitung. Die [Serverfälle](upstream.md#den-tatsächlich-verwendeten-pfad-nachweisen) unterscheiden automatisches Einreihen und explizites Steuern.
+
+Für die manuelle Gegenprobe im Prüfprofil eine eigene Kopie des Replay-Agenten als Testprogramm verwenden. Nur dort den ersten markierten `session/prompt` offen halten. Bei `session/cancel` den Eingang protokollieren und erst auf Freigabe mit `cancelled` antworten. Spätere Aufträge normal abspielen. Jeder Versuch beginnt mit einem leeren Testprofil.
+
+1. Im Bewerbungschat den markierten Auftrag starten und während der Verarbeitung „A“ mit einem kleinen PNG einreihen. Ohne Stopp „Jetzt senden“ prüfen. Der Server muss `queued-message.promote-to-steer` annehmen.
+2. Erneut aufbauen und stoppen. Nach Annahme von `thread.stop` bis zum Ende des aktiven Laufs darf „Jetzt senden“ bei A nicht angeboten werden. Im Eingabefeld „B“ tippen, Strg+Umschalt+Enter drücken (macOS ⌘+Umschalt+Enter) und weiter tippen. Kein Vorziehen, zusätzlicher Zeilenumbruch oder Verlust des Entwurfs.
+3. Mit Enter absenden. Für B genau einmal `message.dispatch` mit `queue_after_active` erwarten. Im Zwischenstand bleibt der erste Lauf aktiv. A und B warten in dieser Reihenfolge. Nach Freigabe müssen A und B jeweils einmal verarbeitet werden. Erneut laden und die Anhangsbytes sowie die Reihenfolge prüfen.
+4. Schritt 2 ohne B wiederholen. Die Bearbeitung von A abbrechen, erneut öffnen und mit geändertem Text und dem ursprünglichen Anhang speichern. Nur ein `queued-run.edit`. Nach Freigabe und F5 bleibt A angehalten. „Jetzt senden“ löst genau einen `queued-run.start` aus. Nach erneutem Laden darf kein weiterer Auftrag entstehen.
+
+Dazu im jeweiligen Testprofil die Befehlsbelege, Nachrichten, Läufe und Anbieteraufrufe wie bei der [Chatbestätigung](#fehlende-chatbestätigung) vergleichen. Beim Zählen der sichtbaren Nachrichten durch den gesamten Verlauf scrollen oder das Fenster vergrößern. Der Chat rendert bei längerem Inhalt nur einen Ausschnitt.
+
 ### Gegenprobe mit einem Chatlink
 
 1. Vor dem Anlegen des ersten Chats `/threads/00000000-0000-4000-8000-000000000036` aufrufen. Mit nur einem lokalen Entwurf und anschließend mit den beiden Chats A und B wiederholen. In B einen ungesendeten Satz lassen. Vor und nach jedem Aufruf die Bewerbungs- und Chat-IDs, die Nachrichtenanzahl je Chat und die lokalen Entwürfe vergleichen. Ein Durchgang enthält zusätzlich `?prompt=Testtext`.
@@ -227,6 +240,7 @@ Die Browsergruppe benötigt Playwright-Chromium und dessen Systembibliotheken. F
   pnpm --config.verify-deps-before-run=error --filter @t3tools/web exec vp test run \
     --project browser --maxWorkers=1 src/components/ChatView.browser.test.tsx \
     src/components/chat/QueuedRunsControl.browser.test.tsx \
+    src/components/chat/useQueuedRunEdit.browser.test.tsx \
     src/components/onboarding/WelcomePage.import.browser.test.tsx \
     src/paperkite/{FirstStart,NoAuthAccess}.browser.test.tsx \
     src/paperkite/documents/{TemplateImport,NewApplicationTemplates,Attachments,ApplicationPackage}.browser.test.tsx --reporter=verbose

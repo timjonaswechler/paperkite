@@ -48,7 +48,7 @@ Im [eingerichteten Checkout](development.md#einrichten-und-prüfen) nach der Kom
     --project unit src/state/operations.test.ts --reporter=verbose
   pnpm --config.verify-deps-before-run=error --filter @t3tools/client-runtime exec vp test run \
     src/single-server/connection.test.ts src/rpc/session.test.ts \
-    src/single-server/state/thread-inbox.test.ts src/state/threadHistoryMerge.test.ts
+    src/single-server/state/thread-inbox.test.ts src/state/threadHistoryMerge.test.ts src/state/threadWorkflows.test.ts
   pnpm --config.verify-deps-before-run=error --filter t3 exec vp test run \
     src/orchestration-v2/SteeringCompletion.integration.test.ts \
     -t 'keeps a queued message queued when promoted|refuses a steer after Stop|queues a plain send behind the stopped queue' \
@@ -56,9 +56,11 @@ Im [eingerichteten Checkout](development.md#einrichten-und-prüfen) nach der Kom
 )
 ```
 
-In der Ausgabe die Testnamen und die Zahl der ausgeführten Fälle kontrollieren. Bei einer geänderten Testauswahl den Grund vermerken. Die [CI](../../.github/workflows/ci.yml) führt die Web- und Serversuiten sowie die vier genannten Testdateien der Client-Laufzeit aus. [#40](https://github.com/timjonaswechler/paperkite/issues/40) ordnet die zusätzlichen Nachweise den betroffenen Nutzerwegen zu.
+In der Ausgabe die Testnamen und die Zahl der ausgeführten Fälle kontrollieren. Bei einer geänderten Testauswahl den Grund vermerken. Die [CI](../../.github/workflows/ci.yml) führt die Web- und Serversuiten sowie die fünf genannten Testdateien der Client-Laufzeit aus. [#40](https://github.com/timjonaswechler/paperkite/issues/40) ordnet die zusätzlichen Nachweise den betroffenen Nutzerwegen zu.
 
 Für [#41](https://github.com/timjonaswechler/paperkite/issues/41) ruft der Webtest `startThreadTurn` mit der seriellen Warteschlange auf. Die Testuhr trennt die Frist der Nachricht vom Wechsel der Verbindung. Die [Browserprobe](abnahme-web.md#fehlende-chatbestätigung) zählt die tatsächlich gestarteten Läufe. Beim Vergleich mit T3 die [Wiederholung nach Sitzungswechsel](https://github.com/pingdotgg/t3code/commit/31d0c2fb51335ffd52a1d36fb2c1c6f3e4d404ea) und die [Erkennung einer stummen Verbindung](https://github.com/pingdotgg/t3code/commit/0c8e46b0bf1a239db6f1566b0b84ab497bc5e26c) getrennt prüfen. Paperkite behält die Grenze von zwei Wiederholungen und den vorhandenen Verbindungswächter bei.
+
+Für [#42](https://github.com/timjonaswechler/paperkite/issues/42) gehören die T3-Änderungen für [direkte Eingaben](https://github.com/pingdotgg/t3code/commit/9e385083d6255d4f4a94153ed25533f309f0da16) und [wartende Nachrichten](https://github.com/pingdotgg/t3code/commit/9789e3a85fa2ef16e9fc581ea3a296d12c2f1daf) zusammen. Der sichtbare Chat und der Editor für wartende Nachrichten lesen die Projektion unmittelbar. Der Test in `ChatView.browser.test.tsx` verwendet diese Berechnung. Die isolierte Komponentenprobe in `QueuedRunsControl.browser.test.tsx` gibt das Ergebnis vor. Die [Replay-Probe](abnahme-web.md#wartende-nachricht-beim-stoppen) prüft zusätzlich die Reihenfolge am Server.
 
 ## Was automatisch übernommen wird
 
