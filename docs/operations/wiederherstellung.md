@@ -4,7 +4,7 @@
 
 **Eine erfolgreiche Wiederherstellung** bedeutet, dass die Person ihre Bewerbungen auf einem leeren Testsystem weiterbearbeiten kann. Auch frühere Fassungen und die Dateien in vorhandenen Chats müssen sich öffnen lassen. **Für die persönliche Mitnahme** muss die Person ihre Unterlagen nach dem Abschalten des Servers lesen können.
 
-Die folgenden Schritte beschreiben eine manuelle Probe mit erfundenen Daten. Paperkite bietet bisher einzelne Downloads. Die Prüfung vor dem Einspielen und das Zusammenstellen einer vollständigen persönlichen Kopie übernimmt hier der Prüfer. Für echte Daten bleiben [Zugriff und Ablage #37](https://github.com/timjonaswechler/paperkite/issues/37) und eine gesonderte Freigabe offen.
+Die folgende Probe verwendet erfundene Daten. Paperkite prüft beim Start die Arbeitsordner. Bei einer mit Inventar vorbereiteten Wiederherstellung vergleicht es zusätzlich den gesicherten Bestand. Das Kopieren und die persönlich lesbare Mitnahme bleiben manuell. Für echte Daten bleiben [Zugriff und Ablage #37](https://github.com/timjonaswechler/paperkite/issues/37) und eine gesonderte Freigabe offen.
 
 ## Vor dem ersten Kopieren
 
@@ -27,7 +27,7 @@ Die [isolierte Instanz](abnahme-web.md#eine-prüfung-beginnen) mit `--profile pr
 | [Anlagen](../../packages/paperkite-core/src/AttachmentStore.ts)                                                                                    | Die Bytes stehen in `paperkite_attachments.data`. Ein leerer Bezug (`applicationId IS NULL`) kennzeichnet die Bibliothek. Auswahl, Position und Seiten je Bewerbung in `paperkite_attachment_choices` prüfen.                                                                                                            |
 | [Fertige Pakete](../../packages/paperkite-core/src/PackageStore.ts)                                                                                | `paperkite_packages.manifest` enthält Zusammenstellung und Quelldatenstände. `paperkite_package_pdfs.data` enthält die erzeugten Dateien. Die gespeicherten Bytes lesen. Erneutes Rendern kann eine andere Datei ergeben.                                                                                                |
 | [Chat und Bewerbungskontext](../../integration/t3/server/ChatContext.ts)                                                                           | Die Datenbank enthält Verlauf, Projektbezug und Kontextstand. Die Nachrichten in `orchestration_v2_projection_messages` enthalten Verweise. Hochgeladene Chatdateien unter `U/attachments/` mit Änderungszeiten erhalten. Jede erwartete Datei öffnen.                                                                   |
-| [Arbeitsordner](../../integration/t3/server/Isolation.ts)                                                                                          | `H/workspaces/` ist ein eigener Baum. Auch leere benötigte Ordner erhalten. Alle gespeicherten absoluten Projektpfade vor dem Start mit dem vorgesehenen Ziel vergleichen. Bei abweichenden oder externen Pfaden anhalten.                                                                                               |
+| [Arbeitsordner](../../integration/t3/server/Isolation.ts)                                                                                          | `H/workspaces/` enthält Bewerbungs- und Suchprojekte. Allgemeine Chats verwenden `H/single-server-v2/scratch/` mit eigenen Unterordnern. Benannte Projekte können unter `H/single-server-v2/projects/` liegen. Leere Ordner erhalten.                                                                                    |
 | Server und Werkzeuge                                                                                                                               | Nur für die Probe geprüfte Replay-Einstellungen, Tastenkürzel und deren Versionsstand einbeziehen. Weitere tatsächlich benutzte Verzeichnisse wie eigene Themes, Workflow-Dateien oder referenzierte Browserartefakte ausdrücklich erfassen. Versionen, Schriften und benötigte TeX-Pakete reproduzierbar bereitstellen. |
 | [Chatentwurf](../../integration/t3/overrides/apps/web/src/composerDraftStore.ts)                                                                   | `paperkite:single-server-v2:composer-drafts:v1` liegt im Browserprofil je Webadresse. Bilder können dort als Daten-URL liegen. Für die Textdatei der Probe steht dort nur ein Verweis auf einen noch nicht gesendeten Serverupload.                                                                                      |
 | [Paketentwurf](../../apps/web/src/paperkite/documents/ApplicationPackage.tsx) und [Auswahl](../../apps/web/src/paperkite/ApplicationWorkspace.tsx) | `paperkite:single-server-v2:package:<Bewerbungs-ID>` und `paperkite:selected-application` liegen ebenfalls im Browser. Der aktuelle Bereich gehört zum Verlauf des Tabs. Noch offene Formulare vor dem Wechsel speichern.                                                                                                |
@@ -36,42 +36,50 @@ Der Prüflauf verwendet keine echten Konten. Zugangsdaten, Anbietersitzungen, Sc
 
 ## Einspielen mit Abbruch vor dem Start
 
-- [ ] Neue Schreibvorgänge beenden und nur den eigenen Testdienst vollständig stoppen. Bei offenen Schreibern oder ausstehenden SQLite-Journalen anhalten. Insbesondere keine einzelne Datenbank bei vorhandenem Write-Ahead-Log (WAL) herauskopieren und keine Begleitdateien von Hand entfernen. Die Probe verwendet eine sauber geschlossene Datenbank ohne ausstehende Änderungen.
-- [ ] Die zuvor inventarisierten Inhalte unter Beibehaltung der relativen Pfade und Änderungszeiten in einen eigenen privaten Ordner kopieren. Browserwerte separat halten. Die Liste gegen den Sollstand prüfen, bevor die Sicherung als Referenz gilt. Eine von einer bereits unvollständigen Kopie erstellte Prüfsummenliste erkennt den ursprünglichen Verlust nicht.
-- [ ] Den Quellordner der gestoppten Probe getrennt verwahren. Das Ziel muss neu und leer sein. Niemals darüberkopieren. Verknüpfungen, unerwartete Einträge, unlesbare oder fehlende Dateien und abweichende Prüfsummen vor dem Start melden. Die unveränderte Sicherung bleibt auch bei einem Fehlschlag erhalten.
+**Der absolute Pfad von `H` muss gleich bleiben.** Einen anderen Zielpfad, einen Link zurück zur Quelle oder eine manuelle Änderung der Projektpfade unterstützt dieses Verfahren nicht. Ein Chat kann einen eigenen Arbeitsordner haben. Auch eine laufende Sitzung kann noch im alten Ordner arbeiten.
 
-Das folgende Bash-Beispiel unter Linux vergleicht zwei eigenständige Ordner mit den freigegebenen Testinhalten. `sicherung` und `kandidat` zeigen auf die beiden Ordner, `protokoll` auf ein neues leeres Verzeichnis außerhalb beider Bäume. Alle drei Pfade absolut angeben. Der Vergleich erfasst auch zusätzliche Dateien, leere Verzeichnisse und geänderte Dateizeiten. Nur bei erfolgreichem Vergleich fortfahren.
+### An der gestoppten Quelle
+
+1. Alle Schreiber beenden und die eigene Testinstanz vollständig stoppen. Bei SQLite-Begleitdateien wie `-wal`, `-shm` oder `-journal` anhalten. Die Dateien stehen lassen und die Ursache prüfen. Die Quelle bis zum Ende der Sicherung unverändert lassen.
+2. Im vorbereiteten Checkout mit dem getesteten Programmstand ein Inventar erzeugen. `H` ist das absolute Testdatenhome unter `.local/`. `inventar` bezeichnet eine **neue** Datei in einem privaten Ordner außerhalb von `H`. Dieser Aufruf endet ohne Serverstart.
+
+```bash
+node .build/t3/apps/server/src/paperkite/main.ts \
+  --root "$(pwd -P)" --home "${H:?}" --profile proof \
+  --static-dir .build/t3/apps/web/dist \
+  --write-recovery-inventory "${inventar:?}"
+```
+
+3. Das Inventar getrennt und vertrauenswürdig verwahren. Es enthält die Formatversion und SHA-256-Prüfsummen für den absoluten Pfad und den Bestand. Die [festgelegten Einträge](../../integration/t3/server/RecoveryFiles.ts) werden nach relativem Namen, Typ und Dateiinhalt verglichen. Auch fehlende und leere Ordner sowie die Änderungszeiten der Chat-Uploads zählen. Ein nachträglich aus der Zielkopie erzeugtes Inventar ist wertlos als unabhängige Referenz.
+4. Folgende Einträge, soweit vorhanden, mit beibehaltenen Unterordnern und Änderungszeiten in eine **neue private Sicherung** kopieren. Für den Test nur die geprüfte Replay-Konfiguration verwenden. Das Inventar mit den unabhängigen Nachweisen aus der Anwendung ergänzen. Bereits vor der Sicherung fehlende Inhalte lassen sich durch den Dateivergleich allein nicht erkennen.
+
+| Ort                  | Einträge                                                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `H`                  | `workspaces/`                                                                                                                    |
+| `H/single-server-v2` | `scratch/`, `projects/`, `workflows/`                                                                                            |
+| `U`                  | `statev2.sqlite`, `settings.json`, `keybindings.json`, `keybindings-migrations`, `attachments/`, `themes/`, `browser-artifacts/` |
+
+### Am leeren Ziel
+
+1. Eine getrennte Umgebung am **gleichen absoluten Pfad** verwenden. Bei einer lokalen Probe die gestoppte Quelle zuvor separat verwahren. Das Ziel muss neu sein. Die Referenz als Erstes hinterlegen. Die folgenden Befehle in Bash verwenden. `sicherung` enthält genau die oben genannten Einträge ab `H`. Sie liegt außerhalb des Ziels.
 
 ```bash
 (
   set -euo pipefail
   umask 077
-  : "${sicherung:?}" "${kandidat:?}" "${protokoll:?}"
-  test -d "$protokoll" && test ! -L "$protokoll" || exit 1
-  test -z "$(find "$protokoll" -mindepth 1 -printf x -quit)"
-  test ! "$sicherung" -ef "$kandidat"
-  export LC_ALL=C
-  pruefe_paperkite_baum() (
-    test -d "$1" && test ! -L "$1" || exit 1
-    cd -- "$1"
-    find . ! -type d ! -type f -print0 > "$protokoll/abweichungen"
-    if test -s "$protokoll/abweichungen"; then
-      xargs -0 printf 'Unerwarteter Dateityp bei %q\n' < "$protokoll/abweichungen" >&2
-      exit 1
-    fi
-    if ! test -s single-server-v2/userdata/statev2.sqlite; then
-      echo 'statev2.sqlite fehlt oder ist leer' >&2
-      exit 1
-    fi
-    find . -type d -print0 | sort -z | xargs -0 -r printf 'Ordner %q\n'
-    find . -type f -printf '%p %T@ %s\0' | sort -z | xargs -0 -r printf 'Datei %q\n'
-    find . -type f -print0 | sort -z | xargs -0 -r sha256sum --
-  )
-  pruefe_paperkite_baum "$sicherung" > "$protokoll/soll"
-  pruefe_paperkite_baum "$kandidat" > "$protokoll/ist"
-  diff -u "$protokoll/soll" "$protokoll/ist"
+  : "${H:?}" "${inventar:?}" "${sicherung:?}"
+  test -s "$inventar" && test -d "$sicherung" || exit 1
+  mkdir -m 700 -- "$H"
+  install -m 600 -- "$inventar" "$H/paperkite-restore.json"
+  cp -a --no-clobber -- "$sicherung/." "$H/"
 )
 ```
+
+2. Nur nach erfolgreichem Kopieren fortfahren. Ohne `paperkite-restore.json` behandelt Paperkite das Datenhome als normalen Start. Dabei werden die verwalteten Pfade geprüft. Eine gleichnamige Datei mit anderem Inhalt kann der Server nur mit der unabhängigen Referenz erkennen. Die Markierung deshalb bei Fehlern immer stehen lassen. Die Projekt-CLI bleibt während der Prüfung gesperrt.
+3. Der [Startschutz](../../integration/t3/server/Recovery.ts) prüft vor der Serverkonfiguration SQLite-Integrität, Fremdschlüssel, [Projekt-, Chat-, Sitzungs- und Prüfpunktpfade](../../integration/t3/server/RecoveryBindings.ts) sowie das Inventar. Externe oder zusätzliche unbekannte Pfade, Links, unerwartete Einträge und Abweichungen halten die Wiederherstellung an. Für regulär genutzte externe Projektordner ist ein eigener Sicherungsweg zu klären. Bei Fehlern den Grund dokumentieren und aus der unabhängigen Sicherung in ein neues leeres Ziel zurückkehren.
+4. Nach erfolgreicher Prüfung heißt die Markierung `paperkite-restore.verified.json`. Sie belegt den bestandenen Vergleich vor dem Start. Danach sind neue Änderungen und normale Neustarts möglich. Die Quellkopie bis zur fachlichen Abnahme behalten.
+
+### Fachliche Kontrolle
 
 Die folgenden Abfragen nur lesend auf der geschlossenen Testkopie ausführen. Die Integritätsprüfung muss `ok` liefern, die Fremdschlüsselprüfung keine Zeile. Die höchste Migration sowie alle Zuordnungen mit der Referenz vergleichen. Das lokale Prüfprotokoll kann persönliche Pfade enthalten.
 
@@ -89,15 +97,13 @@ FROM paperkite_packages p LEFT JOIN paperkite_package_pdfs f ON f.packageId = p.
 ORDER BY p.applicationId, p.id, f.position;
 ```
 
-**Den Arbeitsordner am Ziel vor dem Start prüfen.** Die [Bewerbungsliste](../../integration/t3/server/http.ts) berechnet den aktuellen Ordner. Der [Chat](../../apps/web/src/paperkite/ApplicationWorkspace.tsx) verwendet bei einem bestehenden Projekt weiterhin den gespeicherten Pfad. Bei der Gegenprobe mit geändertem Datenhome scheiterte „Dateien“ trotz identischer Prüfsummen. Falls dort noch der alte Ordner erreichbar ist, wäre der Test nicht unabhängig. Für den geprüften Weg den gleichen absoluten Pfad in einer leeren Umgebung bereitstellen. Keine alten Ordner verlinken oder Datenbankeinträge von Hand umschreiben.
-
 ## Akzeptanz und Gegenproben
 
 - [ ] Erst jetzt die Testkopie starten. A und B getrennt öffnen. Ein frischer Browser muss den gespeicherten Chat, die Antwort, den Kontextstand und die gesendete Datei wiederfinden. Den Inhalt der Arbeitsdatei im Dateipanel öffnen. Die private Anlage und alte Pakete dürfen für B auch bei direkter Abfrage mit ihrer ID keine Daten zurückgeben.
 - [ ] Dokumente, offene Importe, Signatur, Notizen und Vorlagenbindungen vergleichen. Alle früheren PDF-Dateien herunterladen, jede Seite öffnen und die Prüfsummen mit den zuvor unabhängigen Downloads vergleichen. Eine neue Fassung mit der privaten Anlage erzeugen. Alle bisherigen Dateien erneut vergleichen.
 - [ ] Die bisherige Webadresse im selben Browserprofil mit einem leeren Profil vergleichen. Die ungesendete Eingabe und der Paketplan sind nur im bisherigen Profil zu erwarten. Ausschließlich in der isolierten Probe die drei erfassten Werte in einen leeren Testkontext übertragen. Danach die Datei des Entwurfs öffnen und den Paketnamen prüfen.
-- [ ] Auf einer weiteren Kopie die Änderungszeiten der Chatdateien um 25 Stunden zurücksetzen. Beim Start greift die [Bereinigung](../../vendor/t3/apps/server/src/attachmentStore.ts). Die gesendete Datei muss lesbar bleiben, der ungesendete Text erhalten sein und sein Anhang „erneut anhängen“ anzeigen.
-- [ ] Je eine separate Kopie mit fehlender Chatdatei, fehlender Datenbank, gleich langer veränderter Arbeitsdatei, zusätzlicher WAL-Datei und einem symbolischen Link prüfen. Ein bereits belegtes Ziel gesondert ablehnen. Bei jedem Fehler vor dem Start abbrechen und den Grund festhalten. Das ist eine Kontrolle des Prüfverfahrens.
+- [ ] Auf einer bereits erfolgreich geprüften und wieder gestoppten Testkopie die Änderungszeiten der Chatdateien um 25 Stunden zurücksetzen. Beim Start greift die [Bereinigung](../../vendor/t3/apps/server/src/attachmentStore.ts). Die gesendete Datei muss lesbar bleiben, der ungesendete Text erhalten sein und sein Anhang „erneut anhängen“ anzeigen.
+- [ ] Je eine separate Kopie mit fehlender Chatdatei, fehlender Datenbank, gleich langer veränderter Arbeitsdatei, zusätzlicher WAL-Datei und einem symbolischen Link prüfen. Ein bereits belegtes Ziel gesondert ablehnen. Bei jedem Fehler vor dem Start abbrechen und den Grund festhalten. Die Markierung bleibt erhalten. Bei einem regulären Folgestart nach erfolgreicher Prüfung müssen neue Arbeitsdateien und neue Nachrichten bestehen bleiben.
 
 ### Update und Rückkehr
 

@@ -173,7 +173,7 @@ Die [Linux-Umgebung](dokumente.md) rendert Office und TeX. Auf MacBook und Windo
 
 Die lokale Testinstanz hat keine eigene Benutzeranmeldung. Sie bleibt auf die lokale Schnittstelle beschränkt. Der Betreiber muss mit der Person Speicherort, Einsicht, Mitnahme, Löschung und Wechsel des Betreibers klären. Die [geltende Zugangsregel](../internals/architecture.md) darf nur nach gesonderter Freigabe geändert werden.
 
-Für die [Wiederherstellungsprobe](wiederherstellung.md) den Versuch mit den beiden ähnlichen Stellen um Chatdateien, Browserentwürfe und eine Arbeitsdatei ergänzen. Ein anderer absoluter Arbeitsordner kann die Dateiansicht eines bestehenden Chats auch bei vollständig vorhandenen Dateien unterbrechen. Den Rückweg nach einem Update und das Öffnen der mitgenommenen Unterlagen bei gestopptem Server getrennt prüfen.
+Für die [Wiederherstellungsprobe](wiederherstellung.md) den Versuch mit den beiden ähnlichen Stellen um Chatdateien, Browserentwürfe und eine Arbeitsdatei ergänzen. Eine verschobene Kopie mit verwalteten Chatordnern muss vor dem Serverstart anhalten. Den vollständigen Dateivergleich mit einem unabhängigen Inventar am gleichen absoluten Pfad prüfen. Den Rückweg nach einem Update und das Öffnen der mitgenommenen Unterlagen bei gestopptem Server getrennt prüfen.
 
 ## Ausgewählte automatisierte Prüfungen
 

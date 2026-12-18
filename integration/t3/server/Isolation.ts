@@ -16,6 +16,25 @@ const decodeRootManifest = Schema.decodeEffect(
   Schema.fromJsonString(Schema.Struct({ name: Schema.Literal("paperkite") })),
 );
 
+export const restoreRequest = "paperkite-restore.json";
+
+// The native project CLI can also open a stopped database. Only a server start may
+// consume the request, even if a CLI invocation happens while files are being staged.
+export const checkCliHome = Effect.fn("Paperkite.checkCliHome")(function* (home: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const marker = yield* fs.lstat(path.join(home, restoreRequest)).pipe(
+    Effect.catchIf(
+      (error) => error.reason._tag === "NotFound",
+      () => Effect.undefined,
+    ),
+  );
+  if (marker)
+    return yield* new InvalidRuntimeLocation({
+      reason: "a restore is pending verification by the server",
+    });
+});
+
 export const resolve = Effect.fn("Paperkite.resolveIsolation")(function* (
   root: string,
   home: string,
