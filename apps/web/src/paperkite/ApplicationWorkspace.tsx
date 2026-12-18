@@ -355,6 +355,21 @@ export function ApplicationWorkspace({
       },
     });
   }
+  function leaveDocument(proceed: () => void, keep?: () => void) {
+    const discard = discardRef.current;
+    if (!discard) return proceed();
+    confirmDiscard(
+      true,
+      () => {
+        // A local action can navigate before React commits the reset. A single
+        // confirmation covers both the action and its route change.
+        discardRef.current = null;
+        discard();
+        proceed();
+      },
+      keep,
+    );
+  }
   // The toast can outlive the selected application and its active editor.
   const showSubmission = useStableCallback((id: string) => {
     if (busy || editing) return;
@@ -491,21 +506,6 @@ export function ApplicationWorkspace({
   }
   function cancelEditing() {
     if (!busy && editing) editingGuard.guard(hasEdits(), dismiss);
-  }
-  function leaveDocument(proceed: () => void, keep?: () => void) {
-    const discard = discardRef.current;
-    if (!discard) return proceed();
-    confirmDiscard(
-      true,
-      () => {
-        // A local action can navigate before React commits the reset. A single
-        // confirmation covers both the action and its route change.
-        discardRef.current = null;
-        discard();
-        proceed();
-      },
-      keep,
-    );
   }
   useApplicationLeave(
     () => !!discardRef.current || (!!editing?.revision && hasEdits()),

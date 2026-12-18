@@ -91,9 +91,8 @@ function SavedPdf({
       else downloadPdf(pdfName(record.plan.outputs[index]!.name), result.data);
     } catch {
       setFailed(true);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   return (
     <li className="space-y-2">
