@@ -161,7 +161,7 @@ Für das Zeugnis im selben TeX-Grundgerüst den Inhalt zwischen `\begin{document
 - [ ] A bekommt aus der Bibliothek die Seiten 3 und 1. In B ist die Datei in der Bibliothek sichtbar, die Auswahl bleibt leer.
 - [ ] Die Gesamtdatei enthält vier Seiten in der Reihenfolge Brief, Lebenslauf, Gamma, Alpha. Zwei separate Portaldateien enthalten je zwei Seiten in derselben Reihenfolge. „Mitte“ fehlt. Ein unerreichbares Größenlimit erzeugt keinen weiteren fertigen Eintrag.
 - [ ] Die frühere Gesamtdatei herunterladen, Prüfsumme festhalten und nur für den Versuch als abgegeben vermerken. Später Profil und Lebenslauf ändern und neu exportieren. Die frühere Datei erneut aus dem Verlauf herunterladen. Ihre Prüfsumme muss mit der ersten übereinstimmen. Für eine neu erzeugte PDF gelten Inhalt und Reihenfolge als Vergleich.
-- [ ] Vor dem Test die richtige Fassung, Datum, Weg und eine Rückfrage festhalten. Der Testperson diese Lösung nicht zeigen. Mit einem vorbereiteten Stand für drei Wochen später die Bewerbung, abgegebene Fassung und nächste Aktion ohne Hilfe finden lassen. Fehlende Angaben und benötigte Hilfe einzeln erfassen. Der Status „Eingereicht“ identifiziert für sich keine Datei.
+- [ ] Vor dem Test die richtige Fassung, Datum, Weg und eine Rückfrage festhalten. Der Testperson diese Lösung nicht zeigen. Mit einem vorbereiteten Stand für drei Wochen später die Bewerbung, abgegebene Fassung und nächste Aktion ohne Hilfe finden lassen. Fehlende Angaben und benötigte Hilfe einzeln erfassen. Der Status „Beworben“ identifiziert für sich keine Datei.
 
 Jede der fünf Antworten (Stelle, Fassung, Datum, Abgabeweg, nächste Aktion) getrennt als „selbst gefunden“, „mit Hilfe“, „falsch“ oder „nicht auffindbar“ protokollieren. Beim Beobachten auch eine Abgabe über ein Portal ohne hochgeladene Datei zulassen. Einen simulierten Zeitversatz und eine echte spätere Wiederholung getrennt kennzeichnen.
 
@@ -173,7 +173,7 @@ Die [Linux-Umgebung](dokumente.md) rendert Office und TeX. Auf MacBook und Windo
 
 Die lokale Testinstanz hat keine eigene Benutzeranmeldung. Sie bleibt auf die lokale Schnittstelle beschränkt. Der Betreiber muss mit der Person Speicherort, Einsicht, Mitnahme, Löschung und Wechsel des Betreibers klären. Die [geltende Zugangsregel](../internals/architecture.md) darf nur nach gesonderter Freigabe geändert werden.
 
-Die Wiederherstellung auf einer leeren getrennten Instanz erproben. Vorher und nachher IDs, Revisionen, Zuordnung der Anhänge und Prüfsummen archivierter Dateien vergleichen. Nur lokal vorhandene Entwürfe gesondert erfassen. Die Kopie einer geschlossenen Testdatenbank belegt lediglich, welche Inhalte sich aus dieser Datei wieder lesen lassen. Die vollständige Sicherung und der Rückweg nach einem Update benötigen jeweils eine eigene Probe.
+Für die [Wiederherstellungsprobe](wiederherstellung.md) den Versuch mit den beiden ähnlichen Stellen um Chatdateien, Browserentwürfe und eine Arbeitsdatei ergänzen. Ein anderer absoluter Arbeitsordner kann die Dateiansicht eines bestehenden Chats auch bei vollständig vorhandenen Dateien unterbrechen. Den Rückweg nach einem Update und das Öffnen der mitgenommenen Unterlagen bei gestopptem Server getrennt prüfen.
 
 ## Ausgewählte automatisierte Prüfungen
 

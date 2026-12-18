@@ -1,6 +1,6 @@
 import { previewImportPrompt } from "@paperkite/core/ApplicationPrompts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
+import { expect, it, vi } from "@effect/vitest";
 import type { Mapping, Original } from "@paperkite/contracts/documents";
 import {
   checkMappings,
@@ -620,6 +620,11 @@ it.effect.each(["docx", "odt", "tex", "zip"] as const)(
   (format) => {
     let fail = false;
     return Effect.gen(function* () {
+      // The test renderer returns the input bytes. JSZip timestamps each rebuilt entry with Date.
+      yield* Effect.acquireRelease(
+        Effect.sync(() => vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 0, 1) })),
+        (timers) => Effect.sync(() => timers.useRealTimers()),
+      );
       yield* createApplications;
       yield* createDocuments;
       yield* createImports;
