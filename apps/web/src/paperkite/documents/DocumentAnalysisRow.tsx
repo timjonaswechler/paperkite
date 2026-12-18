@@ -162,11 +162,9 @@ function ModelRow({
       serverScoped
       description={
         purpose
-          ? setupReady === undefined
-            ? gt("Each draft may incur charges.")
-            : gt(
-                "For each new application, the AI provider receives job details and qualifications. Each draft may incur charges.",
-              )
+          ? gt(
+              "For each new application, the AI provider receives job details and qualifications. Each draft may incur charges.",
+            )
           : value?.enabled === false
             ? gt("You can assign the fields yourself during import.")
             : gt(

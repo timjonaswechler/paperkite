@@ -237,7 +237,9 @@ function DownloadFile({ file }: { file: LibraryAttachment }) {
         >
           {loading ? <Spinner /> : <Download />}
         </TooltipTrigger>
-        <TooltipPopup>{gt("Download original")}</TooltipPopup>
+        <TooltipPopup>
+          {gt("Save a copy on this device. The original stays on the server.")}
+        </TooltipPopup>
       </Tooltip>
       {failed && (
         <p className="text-xs text-destructive" role="alert">
@@ -457,7 +459,7 @@ function Library({
           <DocumentUploadRow
             title={gt("Attachment library")}
             description={gt(
-              "Store certificates and other files here to reuse them across applications.",
+              "Anyone with access to this Paperkite server can open and reuse the files in this library.",
             )}
             status={categoryNotice}
             multiple
@@ -505,7 +507,9 @@ export function LibraryDialog({
         <DialogHeader>
           <DialogTitle>{gt("Attachment library")}</DialogTitle>
           <DialogDescription>
-            {gt("Store certificates and other files here to reuse them across applications.")}
+            {gt(
+              "Anyone with access to this Paperkite server can open and reuse the files in this library.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>

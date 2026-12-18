@@ -19,7 +19,9 @@ export function ApplicationAttachments({ applicationId }: { applicationId: strin
       <header className="space-y-1">
         <h2 className="text-lg font-medium">{gt("Application attachments")}</h2>
         <p className="text-sm text-muted-foreground">
-          {gt("Order and page selection are saved separately for this application.")}
+          {gt(
+            "Paperkite stores files on this server. Page selection and order apply only to this application.",
+          )}
         </p>
       </header>
       <div className="space-y-2">

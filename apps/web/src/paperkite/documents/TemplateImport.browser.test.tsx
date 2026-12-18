@@ -599,6 +599,11 @@ it("keeps CV and letter searches independent and previews and saves cover instru
   );
   const cv = page.getByRole("group", { name: "CV", exact: true });
   const letter = page.getByRole("group", { name: "Cover letter", exact: true });
+  for (const section of [cv, letter]) {
+    await expect
+      .element(section.getByText("Paperkite keeps the original file", { exact: false }))
+      .toBeVisible();
+  }
   const toggle = page.getByRole("switch", { name: "AI suggestions for template fields" });
   await expect.element(toggle).toBeChecked();
   await page.getByText("Codex (default)").click();
@@ -623,6 +628,11 @@ it("keeps CV and letter searches independent and previews and saves cover instru
   await expect.element(toggle).toBeChecked();
   await expect.element(page.getByRole("button", { name: /GPT-5[.]5/ })).toBeVisible();
   const auto = page.getByRole("switch", { name: "Draft automatically for new applications" });
+  await expect
+    .element(
+      page.getByText("the AI provider receives job details and qualifications", { exact: false }),
+    )
+    .toBeVisible();
   const advanced = page.getByRole("button", { name: "Advanced", exact: true });
   await expect.element(auto).not.toBeChecked();
   await expect.element(advanced).not.toBeInTheDocument();

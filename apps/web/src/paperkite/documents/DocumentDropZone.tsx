@@ -173,6 +173,7 @@ export function DocumentUploadRow({
   const content = (
     <div className={cn("min-w-0 space-y-2", !section && "mt-3 mb-2")}>
       {children}
+      {section && description && <p className="text-xs text-muted-foreground">{description}</p>}
       <div className="flex flex-col gap-2 @min-[23rem]/documents:flex-row @min-[23rem]/documents:items-center">
         <DocumentFileButton
           {...picker}

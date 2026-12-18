@@ -171,7 +171,7 @@ Die [Linux-Umgebung](dokumente.md) rendert Office und TeX. Auf MacBook und Windo
 
 [Zugriff und Ablage #37](https://github.com/timjonaswechler/paperkite/issues/37) · [Wiederherstellung #38](https://github.com/timjonaswechler/paperkite/issues/38)
 
-Die lokale Testinstanz hat keine eigene Benutzeranmeldung. Sie bleibt auf die lokale Schnittstelle beschränkt. Der Betreiber muss mit der Person Speicherort, Einsicht, Mitnahme, Löschung und Wechsel des Betreibers klären. Die [geltende Zugangsregel](../internals/architecture.md) darf nur nach gesonderter Freigabe geändert werden.
+Für die [Zugriffsprobe](zugang.md) zwei getrennte Browserprofile und eine markierte PDF verwenden. Die Testinstanz hat keine eigene Benutzeranmeldung und bleibt auf die lokale Schnittstelle beschränkt. Der Betreiber muss mit der Person Speicherort, Einsicht, Mitnahme, Löschung und Wechsel des Betreibers klären. Die [geltende Zugangsregel](../internals/architecture.md) darf nur nach gesonderter Freigabe geändert werden.
 
 Für die [Wiederherstellungsprobe](wiederherstellung.md) den Versuch mit den beiden ähnlichen Stellen um Chatdateien, Browserentwürfe und eine Arbeitsdatei ergänzen. Eine verschobene Kopie mit verwalteten Chatordnern muss vor dem Serverstart anhalten. Den vollständigen Dateivergleich mit einem unabhängigen Inventar am gleichen absoluten Pfad prüfen. Den Rückweg nach einem Update und das Öffnen der mitgenommenen Unterlagen bei gestopptem Server getrennt prüfen.
 
@@ -196,10 +196,12 @@ Die Browsergruppe benötigt Playwright-Chromium und dessen Systembibliotheken. F
     --project browser --maxWorkers=1 src/components/ChatView.browser.test.tsx \
     src/components/chat/QueuedRunsControl.browser.test.tsx \
     src/components/onboarding/WelcomePage.import.browser.test.tsx \
-    src/paperkite/FirstStart.browser.test.tsx \
-    src/paperkite/documents/{TemplateImport,NewApplicationTemplates}.browser.test.tsx --reporter=verbose
+    src/paperkite/{FirstStart,NoAuthAccess}.browser.test.tsx \
+    src/paperkite/documents/{TemplateImport,NewApplicationTemplates,Attachments,ApplicationPackage}.browser.test.tsx --reporter=verbose
   pnpm --config.verify-deps-before-run=error --filter t3 exec vp test run \
-    src/paperkite/integration/{Attachments,CoverLetters,Documents,Packages,PostingAnalyses,ProductStorage,ScheduleAvailability,Setup,TexProject}.test.ts
+    src/paperkite/integration/{Attachments,CoverLetters,Documents,Packages,PostingAnalyses,ProductStorage,Recovery,ScheduleAvailability,Setup,TexProject}.test.ts \
+    src/paperkite/integration/{PublicAccess,PublicPolicy,HttpSurface}.test.ts \
+    src/mcp/McpHttpServer.test.ts src/assets/{AssetAccess,AttachmentUpload}.test.ts
 )
 ```
 

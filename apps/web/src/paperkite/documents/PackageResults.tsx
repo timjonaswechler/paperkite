@@ -276,6 +276,9 @@ export function PackageResults({
           {new Date(latest.created).toLocaleString()}
         </time>
       </div>
+      <p className="text-sm text-muted-foreground">
+        {gt("Downloads save a copy on this device. You send the application yourself.")}
+      </p>
       {render(latest)}
       {older.length > 0 && (
         <div className="space-y-2 border-t pt-3">

@@ -88,6 +88,11 @@ it("organizes separate portal uploads, keeps explicit pages and shows an infeasi
     },
   });
   await expect.element(page.getByText("Earlier.pdf", { exact: true })).toBeVisible();
+  await expect
+    .element(
+      page.getByText("Downloads save a copy on this device. You send the application yourself."),
+    )
+    .toBeVisible();
   await button("Reuse layout").click();
   await expect.element(button("Create PDFs")).toBeDisabled();
   await button("Use current versions").click();

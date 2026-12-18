@@ -766,6 +766,9 @@ export function TemplateImport({
 }) {
   const gt = useGT();
   const versionLabel = useVersionLabel();
+  const storageHint = gt(
+    "Paperkite keeps the original file on this server after you approve the template.",
+  );
   const [data, setData] = useState<ImportSession | null>(null);
   const [mount, setMount] = useState(0);
   const [listQuery, refreshList] = useState({ kind });
@@ -939,6 +942,7 @@ export function TemplateImport({
           id={kind === "cv" ? "template-cv" : "template-cover"}
           title={kind === "cv" ? gt("CV") : gt("Cover letter")}
           section
+          description={storageHint}
           footer={kind === "cover" && <CoverLetterSettings />}
           disabled={disabled}
           loading={busy || reading}
@@ -967,12 +971,17 @@ export function TemplateImport({
           <div className="flex flex-wrap items-center gap-2">
             <TemplateFileInput
               label={kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
-              title={gt("Imports are saved on this server until you approve or delete them.")}
+              title={storageHint}
               disabled={disabled}
               loading={busy || reading}
               onFiles={onFiles}
             >
               {children}
+              {children && (
+                <p className="mb-2 w-full text-center text-xs text-muted-foreground">
+                  {storageHint}
+                </p>
+              )}
             </TemplateFileInput>
             {versionsButton}
           </div>
@@ -1074,7 +1083,7 @@ export function DocumentSetup() {
         {gt(
           "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
         )}{" "}
-        {gt("Imports are saved on this server until you approve or delete them.")}
+        {gt("Paperkite keeps the original file on this server after you approve the template.")}
       </p>
       <div className="@container">
         <div className="grid grid-cols-1 gap-2 @min-[29rem]:grid-cols-2">
