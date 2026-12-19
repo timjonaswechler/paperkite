@@ -1,3 +1,4 @@
+import { SubmissionRequest } from "@paperkite/contracts/submissions";
 import type { Application } from "@t3tools/contracts/single-server/applications";
 // Product browser fixture at the descriptor/fetch and RpcSessionFactory boundaries.
 // Each installation owns its config, revisions, RPC gates and subscription queues.
@@ -81,6 +82,7 @@ const CODEX_PROVIDER = {
 const encodeServerInfo = Schema.encodeSync(ServerInfo);
 const decodeServerInfo = Schema.decodeSync(ServerInfo);
 const decodeServerConfig = Schema.decodeUnknownSync(ServerConfig);
+const isSubmissionRequest = Schema.is(SubmissionRequest);
 const descriptor = decodeServerInfo({
   label: "Product test server",
   platform: { os: "linux", arch: "x64" },
@@ -242,6 +244,7 @@ export interface FakeThread {
   readonly providerThreads?: ReadonlyArray<OrchestrationV2ProviderThread>;
   readonly checkpoints?: OrchestrationV2ThreadProjection["checkpoints"];
   readonly issues?: OrchestrationV2ThreadShell["issues"];
+  readonly tags?: OrchestrationV2ThreadShell["tags"];
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
   readonly runtimeRequests?: OrchestrationV2ThreadProjection["runtimeRequests"];
@@ -332,6 +335,7 @@ export function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     worktreePath: null,
     activeProviderThreadId: thread.providerThreads?.[0]?.id ?? null,
     ...(thread.issues === undefined ? {} : { issues: thread.issues }),
+    ...(thread.tags === undefined ? {} : { tags: thread.tags }),
     lineage: {
       rootThreadId: parentOf(thread) ?? thread.id,
       parentThreadId: parentOf(thread) ?? null,
@@ -433,6 +437,8 @@ export type ThreadEventInput = {
   [T in ThreadEvent["type"]]: Pick<Extract<ThreadEvent, { readonly type: T }>, "type" | "payload">;
 }[ThreadEvent["type"]];
 export interface FakeServerOptions {
+  readonly emptyWorkspace?: boolean;
+  readonly setupRequest?: (request: Request) => Promise<Response>;
   readonly documentRequest?: (request: Request) => Promise<Response>;
   readonly applicationRequest?: (request: Request) => Promise<Response>;
   readonly applications?: readonly Application[];
@@ -513,8 +519,30 @@ class FakeServer implements AsyncDisposable {
         throw new Error(`Unexpected external test request: ${url.origin}`);
       if (url.origin === window.location.origin) {
         this.httpRequests.push(url.pathname);
+        if (url.pathname === "/api/paperkite/setup") {
+          if (options.setupRequest) return options.setupRequest(new Request(url, init));
+          return json({
+            state: options.applications?.length ? "existing" : "completed",
+            profile: false,
+            signature: false,
+            cv: false,
+            cover: false,
+            pendingImport: false,
+            preparing: false,
+          });
+        }
         if (url.pathname === "/api/paperkite/documents" && options.documentRequest)
           return options.documentRequest(new Request(url, init));
+        if (url.pathname === "/api/paperkite/submissions" && options.applications) {
+          const request = new Request(input instanceof Request ? input : url, init);
+          const body: unknown = await request.json();
+          if (
+            isSubmissionRequest(body) &&
+            body.action === "list" &&
+            options.applications.some((app) => app.id === body.applicationId)
+          )
+            return json({ type: "state", entries: [], packages: [] });
+        }
         if (
           url.pathname === "/api/paperkite/applications/preparations" &&
           !options.applicationRequest
@@ -523,7 +551,9 @@ class FakeServer implements AsyncDisposable {
         if (
           options.applicationRequest &&
           url.pathname.startsWith("/api/paperkite/applications") &&
-          (url.pathname !== "/api/paperkite/applications" || init?.method === "POST")
+          (url.pathname !== "/api/paperkite/applications" ||
+            init?.method === "POST" ||
+            !options.applications)
         )
           return options.applicationRequest(new Request(url, init));
         if (url.pathname === "/api/paperkite/applications" && options.applications)
@@ -639,7 +669,7 @@ class FakeServer implements AsyncDisposable {
                 schemaVersion: 1,
                 snapshotSequence: this.sequence,
                 projects: [
-                  project,
+                  ...(options.emptyWorkspace ? [] : [project]),
                   ...(this.options.extraProjects ?? []).map((extra) => ({
                     ...project,
                     ...extra,

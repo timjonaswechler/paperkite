@@ -38,6 +38,9 @@ it("selects a library file, checks page ranges and saves them only for this appl
     return { type: "error", reason: "conflict" };
   });
   await using _screen = await render(<ApplicationAttachments applicationId="first" />);
+  await expect
+    .element(page.getByText("Paperkite stores files on this server.", { exact: false }))
+    .toBeVisible();
   await expect.element(page.getByText("No attachments selected yet.")).toBeVisible();
   await button("Choose from library").click();
   await button("Add").click();
@@ -80,6 +83,9 @@ it("opens the attachment library and handles a file that became used after loadi
   await using _screen = await render(<AttachmentSettingsPanel />, {
     router: "/settings/attachments",
   });
+  await expect
+    .element(page.getByText("Anyone with access to this Paperkite server", { exact: false }))
+    .toBeVisible();
   await expect.element(page.getByText(document.name)).toBeVisible();
   expect(network).toHaveBeenCalledWith(
     { action: "list", applicationId: null },

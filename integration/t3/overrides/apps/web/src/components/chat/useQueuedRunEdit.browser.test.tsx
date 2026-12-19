@@ -32,6 +32,7 @@ interface RunStatus {
   readonly status: string;
   readonly modelSelection?: { readonly instanceId: ProviderInstanceId; readonly model: string };
   readonly activeAttemptId?: string;
+  readonly stopping?: boolean;
 }
 
 const mocks = await vi.hoisted(async () => {
@@ -78,6 +79,9 @@ vi.mock("../../state/threads", async () => {
             projection: {
               thread: { id: ref.threadId, activeProviderThreadId: null },
               runs,
+              turnItems: runs
+                .filter((run) => run.stopping)
+                .map((run) => ({ type: "run_interrupt_request", runId: run.id })),
               messages: [],
               providerThreads: [],
               providerSessions: [
@@ -280,6 +284,7 @@ describe("useQueuedRunEdit", () => {
   it.each([
     // Cmd+Enter or Cmd-click with Queue as the default: save, then steer.
     { dispatchMode: "steer", submissionIntent: "alternate", steers: true },
+    { dispatchMode: "steer", submissionIntent: "alternate", stopping: true, steers: false },
     // Enter or the Update button with Steer as the default: save in place only.
     { dispatchMode: "steer", submissionIntent: "foreground", steers: false },
     // Cmd+Enter with Steer as the default queues, so the message stays queued.
@@ -292,7 +297,12 @@ describe("useQueuedRunEdit", () => {
       mocks.promoteQueuedRun.mockResolvedValue({ _tag: "Success" });
       const activeRun = RunId.make("run-active");
       appAtomRegistry.set(mocks.threadRuns(runsKey(THREAD_A)), [
-        { id: activeRun, status: "running", activeAttemptId: "attempt-1" },
+        {
+          id: activeRun,
+          status: "running",
+          activeAttemptId: "attempt-1",
+          stopping: "stopping" in submission,
+        },
         { id: RUN, status: "queued" },
       ]);
       await using _screen = await render(view(THREAD_A, "queued", hook));

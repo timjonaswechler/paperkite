@@ -1,6 +1,6 @@
 import { previewImportPrompt } from "@paperkite/core/ApplicationPrompts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
+import { expect, it, vi } from "@effect/vitest";
 import type { Mapping, Original } from "@paperkite/contracts/documents";
 import {
   checkMappings,
@@ -175,6 +175,25 @@ it("reports explicit Word fonts and missing image relationships before PDF appro
   await expect(readSource(original)).rejects.toMatchObject({ missing: ["word/media/avatar.png"] });
 });
 
+it("does not turn profile placeholders into personal information on the first import", () => {
+  const fields = defaultFields(
+    suggestions([
+      "{{Name}}",
+      "{{Berufserfahrung}}",
+      "{{Berufserfahrung}}",
+      "me@example.org",
+      "{{Firma}}",
+    ]),
+  );
+  expect(fields.map(({ key, entries }) => [key, entries])).toEqual([
+    ["name", [""]],
+    ["experience", ["", ""]],
+    ["email", ["me@example.org"]],
+    ["company", ["{{Firma}}"]],
+  ]);
+  expect(defaultFields([mapping])).toEqual([name]);
+});
+
 it("preserves order and hides individual experience entries when filling a separate copy", async () => {
   const source = await readSource(tex("Entry A\nEntry B"));
   const mappings = source.segments.map((match, index) => ({
@@ -323,10 +342,10 @@ it.effect(
       const override = { ...fresh, id: overrideId };
       expect(
         yield* saveApplication({ ...override, templates: { cv: null, cover: template.id } }),
-      ).toBeNull();
-      expect(
-        yield* saveApplication({ ...override, templates: { cv: second, cover: null } }),
-      ).toBeNull();
+      ).toBe("templates");
+      expect(yield* saveApplication({ ...override, templates: { cv: second, cover: null } })).toBe(
+        "templates",
+      );
       expect(
         yield* saveApplication({ ...override, templates: { cv: null, cover: null } }),
       ).toMatchObject({ id: overrideId });
@@ -351,7 +370,7 @@ it.effect(
       ).toMatchObject({ id: chosenId });
       expect(
         yield* saveApplication({ ...fresh, id: chosenId, templates: { cv: null, cover: null } }),
-      ).toBeNull();
+      ).toBe("conflict");
       expect(
         yield* saveApplication({
           ...fresh,
@@ -359,7 +378,7 @@ it.effect(
           revision: 1,
           templates: { cv: null, cover: null },
         }),
-      ).toBeNull();
+      ).toBe("conflict");
       expect(
         yield* service.execute({ action: "library", kind: "cv", applicationId: chosenId }),
       ).toMatchObject({ library: { initialDraft: { templateId: template.id } } });
@@ -601,6 +620,11 @@ it.effect.each(["docx", "odt", "tex", "zip"] as const)(
   (format) => {
     let fail = false;
     return Effect.gen(function* () {
+      // The test renderer returns the input bytes. JSZip timestamps each rebuilt entry with Date.
+      yield* Effect.acquireRelease(
+        Effect.sync(() => vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 0, 1) })),
+        (timers) => Effect.sync(() => timers.useRealTimers()),
+      );
       yield* createApplications;
       yield* createDocuments;
       yield* createImports;

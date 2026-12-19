@@ -4,17 +4,22 @@ import {
   threadKey,
 } from "@t3tools/client-runtime/single-server/references";
 
-import { ThreadId, isListedThreadLineage, type ThreadRef } from "@t3tools/contracts/single-server";
-import { Navigate, useNavigate } from "@tanstack/react-router";
+import {
+  ThreadId,
+  isListedThreadLineage,
+  type ProjectId,
+  type ThreadRef,
+} from "@t3tools/contracts/single-server";
+import { Navigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 
-import { T } from "gt-react";
 import { useEffect, useState } from "react";
 
 import { useComposerDraftStore } from "../composerDraftStore";
+import { ApplicationWorkspace, WorkspaceError } from "../paperkite/ApplicationWorkspace";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
-import { useQuietThreadShell, useServerHiding, useThreadRefs } from "../state/entities";
+import { useQuietThreadShell, useServerHiding } from "../state/entities";
 import { serverUnreachableAtom } from "../state/presentation";
 
 import { useServerShellStatus } from "../state/shell";
@@ -27,8 +32,9 @@ import {
 } from "../threadRoutes";
 import ChatView from "./ChatView";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
+import { ThreadLinkPrompt } from "./promptLinks/ThreadLinkPrompt";
 import { SidebarInset } from "./ui/sidebar";
+import { Spinner } from "./ui/spinner";
 
 /**
  * Keeps the family of an open thread the shell leaves out (an older settled thread) in the shell
@@ -58,22 +64,19 @@ export function ThreadRouteView({
   target,
   background = false,
 }: {
-  target: ThreadRouteTarget;
+  target: ThreadRouteTarget | null;
   background?: boolean;
 }) {
-  const navigate = useNavigate();
-
-  const draftId = target.kind === "draft" ? target.draftId : null;
+  const draftId = target?.kind === "draft" ? target.draftId : null;
   const draftSession = useComposerDraftStore((store) =>
     draftId === null ? null : store.getDraftSession(draftId),
   );
   const draftRedirect = useComposerDraftStore((store) =>
     draftId === null ? null : store.getPromotedDraftRedirect(draftId),
   );
-  const serverThreadRef = target.kind === "server" ? target.threadRef : null;
+  const serverThreadRef = target?.kind === "server" ? target.threadRef : null;
   const serverThreadShell = useQuietThreadShell(serverThreadRef);
   const shellStatus = useServerShellStatus();
-  const serverThreadRefs = useThreadRefs();
   const serverUnreachable = useAtomValue(serverUnreachableAtom);
   const bootstrapComplete = isThreadRouteSnapshotAuthoritative(shellStatus);
   const draftThread = useComposerDraftStore((store) =>
@@ -99,17 +102,14 @@ export function ThreadRouteView({
   if (nextHandoffKey !== handoffKey) {
     setHandoffKey(nextHandoffKey);
   }
-  const serverHasDraftThreads = useComposerDraftStore(
-    (store) => Object.keys(store.draftThreadsByThreadKey).length > 0,
-  );
-  // Until the shell lists the thread, its own load (HTTP, then the socket)
-  // decides whether it exists. Read only then: once listed, ChatView keeps
-  // this stream open and its updates need not re-render the route.
+  // An older chat can be absent from the shell. Let its own subscription
+  // confirm a miss. Once listed, ChatView keeps that stream open itself.
   const unlistedThreadRef =
     serverThreadRef !== null && serverThreadShell === null && draftThread === null
       ? serverThreadRef
       : null;
   const unlistedThreadDetail = useThreadState(unlistedThreadRef);
+  useOpenThreadFamily(serverThreadRef, bootstrapComplete && unlistedThreadRef !== null);
   const hiddenKeys = useAtomValue(threadShells.hiddenThreadKeysAtom);
   const unlistedThread = Option.getOrNull(Option.map(unlistedThreadDetail.data, (p) => p.thread));
   const unlistedParentKey =
@@ -143,22 +143,19 @@ export function ThreadRouteView({
     draftThreadExists: draftThread !== null,
     serverUnreachable,
   });
-  const serverHasAnyThreads = serverThreadRefs.length > 0 || serverHasDraftThreads;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears pending file drops and navigates the router home once a server thread is confirmed missing
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- release dropped files only once their destination is confirmed missing
   useEffect(() => {
-    if (target.kind !== "server" || !bootstrapComplete) {
-      return;
+    if (serverThreadRef && renderState === "missing") {
+      useSidebarPendingFileDropStore.getState().clearPendingFileDropsForThread(serverThreadRef);
     }
-    if (renderState === "missing") {
-      const { clearPendingFileDropsForThread } = useSidebarPendingFileDropStore.getState();
-      clearPendingFileDropsForThread(target.threadRef);
-      if (serverHasAnyThreads && !background) {
-        void navigate({ to: "/", replace: true });
-      }
-    }
-  }, [background, bootstrapComplete, serverHasAnyThreads, navigate, renderState, target]);
+  }, [serverThreadRef, renderState]);
 
+  if (!target) return <ApplicationWorkspace background={background} />;
+
+  // Resolve the workspace from the same record that supplies the view. A missing
+  // shell row can still be an application draft or an older, fully loaded thread.
+  let projectId: ProjectId | undefined;
   let view: React.ReactNode = null;
   let redirect: React.ReactNode = null;
   if (target.kind === "draft") {
@@ -166,6 +163,7 @@ export function ThreadRouteView({
       // A draft whose thread is already live and hidden (mid-promotion): never mount it.
       redirect = <Navigate to="/" replace />;
     } else if (draftSession) {
+      projectId = draftSession.projectId;
       view = (
         <ChatView
           key={target.draftId}
@@ -178,57 +176,57 @@ export function ThreadRouteView({
     } else if (draftRedirect && hiddenKeys.has(threadKey(draftRedirect))) {
       // Back to a promoted draft whose thread is now hidden: never mount it.
       redirect = <Navigate to="/" replace />;
-    } else if (draftRedirect && hidingAnywhere && draftRedirectShell === null) {
-      // While hiding, a thread outside the live list is judged by the server route, unmounted here.
-      redirect = (
-        <Navigate to="/threads/$threadId" params={buildThreadRouteParams(draftRedirect)} replace />
-      );
     } else if (draftRedirect) {
-      // Same slot and key as the server route renders, so the swap keeps this instance.
-      view = <ChatView key={target.draftId} threadId={draftRedirect.threadId} routeKind="server" />;
+      if (draftRedirectShell) {
+        projectId = draftRedirectShell.projectId;
+        // Same slot and key as the server route renders, so the swap keeps this instance.
+        view = (
+          <ChatView key={target.draftId} threadId={draftRedirect.threadId} routeKind="server" />
+        );
+      }
       redirect = (
         <Navigate to="/threads/$threadId" params={buildThreadRouteParams(draftRedirect)} replace />
       );
     } else {
       redirect = <Navigate to="/" replace />;
     }
-  } else if (renderState === "unreachable") {
-    view = <UnreachableServerState />;
+  } else if (renderState === "unreachable" || renderState === "missing") {
+    view = <WorkspaceError reason={renderState} />;
   } else if (hiddenByTagFilter) {
     redirect = <Navigate to="/" replace />;
+  } else if (renderState === "loading") {
+    view = (
+      <div className="m-auto">
+        <Spinner size="md" tone="muted" />
+      </div>
+    );
   } else if (offShellBlocked) {
-    // Before the shell bootstraps, a listed visible thread can still look off-shell.
-    if (bootstrapComplete && unlistedThread !== null) redirect = <Navigate to="/" replace />;
-  } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
+    redirect = <Navigate to="/" replace />;
+  } else {
+    projectId = serverThreadShell?.projectId ?? draftThread?.projectId ?? unlistedThread?.projectId;
     view = (
       <ChatView key={nextHandoffKey?.key} threadId={target.threadRef.threadId} routeKind="server" />
     );
   }
 
+  // Cached conversations remain readable offline. A link writes to the draft,
+  // so wait for the live list, or the live detail of an older, unlisted chat.
+  const confirmed =
+    bootstrapComplete && (unlistedThreadRef === null || unlistedThreadDetail.status === "live");
   return (
-    <SidebarInset
-      className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
-      inert={background}
-    >
-      <BackgroundThreadContext value={background}>
-        <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
-      </BackgroundThreadContext>
-      {background ? null : redirect}
-    </SidebarInset>
-  );
-}
-
-function UnreachableServerState() {
-  return (
-    <Empty className="flex-1">
-      <EmptyHeader>
-        <EmptyTitle>
-          <T>Thread unavailable</T>
-        </EmptyTitle>
-        <EmptyDescription>
-          <T>Could not open the link</T>
-        </EmptyDescription>
-      </EmptyHeader>
-    </Empty>
+    <ApplicationWorkspace background={background} routeProject={projectId}>
+      <SidebarInset
+        className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
+        inert={background}
+      >
+        <BackgroundThreadContext value={background}>
+          <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
+        </BackgroundThreadContext>
+        {!background && confirmed && projectId && serverThreadRef ? (
+          <ThreadLinkPrompt threadRef={serverThreadRef} />
+        ) : null}
+        {background ? null : redirect}
+      </SidebarInset>
+    </ApplicationWorkspace>
   );
 }

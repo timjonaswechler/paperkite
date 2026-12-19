@@ -27,11 +27,11 @@ export function threadSearchRequest(
   if (!searchMessages && before === null) return null;
   return {
     query,
+    ...(scope.projectIds === undefined ? {} : { projectIds: scope.projectIds }),
     ...(before === null
       ? {}
       : {
           olderSettledBefore: before,
-          ...(scope.projectIds === undefined ? {} : { projectIds: scope.projectIds }),
           ...(searchMessages ? {} : { titlesOnly: true }),
         }),
   };
@@ -58,7 +58,15 @@ export function buildThreadSearchSubject(
     activityAt: Number.isFinite(activityAt) ? activityAt : null,
     opens:
       localOpenedAt > (thread.opens?.openedAt ?? 0)
-        ? { score: 1, picks: [], ...thread.opens, openedAt: localOpenedAt }
+        ? {
+            score: 1,
+            picks: [],
+            ...thread.opens,
+            ...(thread.opens && thread.opens.scoredAt === undefined
+              ? { scoredAt: thread.opens.openedAt }
+              : {}),
+            openedAt: localOpenedAt,
+          }
         : (thread.opens ?? null),
   };
 }

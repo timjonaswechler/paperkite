@@ -83,6 +83,7 @@ describe("thread workflows", () => {
             : [{ id: "session", status: "running", capabilities: capabilities(turns) }]),
           { id: "other", status: "ready", capabilities: capabilities({ steer: true }) },
         ],
+        turnItems: [],
         messages: [],
       } as unknown as OrchestrationV2ThreadProjection;
       expect(
@@ -188,6 +189,7 @@ describe("thread workflows", () => {
         },
         { id: "message-later", text: "Later" },
       ],
+      turnItems: [],
       providerTurns: [
         {
           id: "provider-turn-active",
@@ -235,6 +237,7 @@ describe("thread workflows", () => {
         ],
         messages: [{ id: "message", text: "Send this" }],
         providerThreads: [],
+        turnItems: [],
         providerTurns: [],
         providerSessions: [],
       } as never);
@@ -253,6 +256,7 @@ describe("thread workflows", () => {
         runs: [{ id: "active", status, ordinal: 1 }],
         messages: [],
         providerThreads: [],
+        turnItems: [],
         providerTurns: [],
         providerSessions: [],
       } as never);
@@ -260,6 +264,37 @@ describe("thread workflows", () => {
       expect(state.canSendNow).toBe(false);
     },
   );
+
+  it.each([
+    ["previous", "Follow up", false, false],
+    ["active", "Follow up", true, true],
+    ["active", "/review", true, false],
+  ] as const)("gates steering after Stop on %s for %s", (runId, text, stopping, blocked) => {
+    const projection = {
+      thread: { id: "thread", activeProviderThreadId: null },
+      runs: [
+        { id: "active", status: "running", ordinal: 1, activeAttemptId: "attempt" },
+        { id: "queued", ordinal: 2, status: "queued", userMessageId: "second" },
+      ],
+      messages: [{ id: "second", text, attachments: [] }],
+      providerThreads: [],
+      providerSessions: [
+        { id: "session", status: "running", capabilities: capabilities({ steer: true }) },
+      ],
+      providerTurns: [{ runAttemptId: "attempt", status: "running" }],
+      turnItems: [{ runId, type: "run_interrupt_request" }],
+    } as unknown as OrchestrationV2ThreadProjection;
+    const queue = deriveThreadQueueWorkflowState(projection);
+    expect(queue.canPromoteToSteer).toBe(true);
+    expect(queue.queuedRuns[0]?.stopBlocksPromotion).toBe(blocked);
+    expect(
+      threadCanSteer(projection, {
+        compactCommandIsActive: false,
+        compactionRunning: false,
+        activeRunId: projection.runs[0]!.id,
+      }),
+    ).toBe(!stopping);
+  });
 
   it("offers to skip a running compaction even when the provider cannot steer", () => {
     const state = deriveThreadQueueWorkflowState({
@@ -273,10 +308,12 @@ describe("thread workflows", () => {
         { id: "message-queued", role: "user", text: "Next", attachments: [] },
       ],
       providerThreads: [],
+      turnItems: [{ runId: "compact", type: "run_interrupt_request" }],
       providerTurns: [],
       providerSessions: [],
     } as never);
 
+    expect(state.queuedRuns[0]?.stopBlocksPromotion).toBe(false);
     expect(state.canPromoteToSteer).toBe(true);
     expect(state.promoteSkipsCompaction).toBe(true);
   });
@@ -288,6 +325,7 @@ describe("thread workflows", () => {
         runs: [{ id: "held", status, userMessageId: "message", ordinal: 1, queueHeld: true }],
         messages: [{ id: "message", text: "Saved message" }],
         providerThreads: [],
+        turnItems: [],
         providerTurns: [],
         providerSessions: [],
       } as never);
@@ -345,6 +383,7 @@ describe("thread workflows", () => {
         },
         { id: "message-visible", text: "Visible queued message" },
       ],
+      turnItems: [],
       providerTurns: [],
       providerThreads: [],
       providerSessions: [],
@@ -380,6 +419,7 @@ describe("thread workflows", () => {
         { id: "message-promoted", text: "Run now" },
         { id: "message-still-queued", text: "Wait longer" },
       ],
+      turnItems: [],
       providerTurns: [],
       providerThreads: [],
       providerSessions: [],
@@ -407,6 +447,7 @@ describe("thread workflows", () => {
           { id: "queued", status: "queued", userMessageId: "message", ordinal: 2 },
         ],
         messages: [{ id: "message", text: "Queued" }],
+        turnItems: [],
         providerTurns: [
           {
             id: "provider-turn-active",

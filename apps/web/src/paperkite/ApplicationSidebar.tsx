@@ -5,14 +5,15 @@ import {
   CheckIcon,
   FolderIcon,
   FolderPlusIcon,
-  SquarePenIcon,
+  ChevronDownIcon,
 } from "lucide-react";
 import {
   ADD_PROJECT_SCOPE_ITEM_VALUE,
   filterSidebarProjectScopeItems,
   reduceSidebarProjectScopeMenuState,
 } from "../components/Sidebar.logic";
-import { SidebarHeaderIconButton } from "../components/sidebar/SidebarThreadHeader";
+import { SidebarContent, SidebarGroup, SidebarMenuButton } from "../components/ui/sidebar";
+import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import {
   Combobox,
   ComboboxEmpty,
@@ -28,11 +29,11 @@ import { createPortal } from "react-dom";
 
 // The native sidebar moves into a sheet on narrow screens. Keep selection and
 // unsaved edits in the workspace while the navigation host mounts and unmounts.
+type RegisterNode = (node: HTMLDivElement | null) => void;
 const Host = createContext<HTMLDivElement | null>(null);
-const Register = createContext<((node: HTMLDivElement | null) => void) | null>(null);
-
-const PickerHost = createContext<HTMLDivElement | null>(null);
-const RegisterPicker = createContext<((node: HTMLDivElement | null) => void) | null>(null);
+const Register = createContext<RegisterNode | null>(null);
+const RegisterList = createContext<RegisterNode | null>(null);
+const ApplicationsVisible = createContext(false);
 
 const SignalHost = createContext<{
   trigger: HTMLButtonElement | null;
@@ -45,41 +46,86 @@ const RegisterSignal = createContext<{
 
 export function ApplicationSidebarProvider({ children }: { children: ReactNode }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const [list, setList] = useState<HTMLDivElement | null>(null);
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const [tooltip, setTooltip] = useState<HTMLSpanElement | null>(null);
-  const [picker, setPicker] = useState<HTMLDivElement | null>(null);
   return (
-    <RegisterPicker value={setPicker}>
-      <PickerHost value={picker}>
-        <Register value={setHost}>
+    <Register value={setHost}>
+      <RegisterList value={setList}>
+        <ApplicationsVisible value={list !== null}>
           <RegisterSignal value={{ trigger: setTrigger, tooltip: setTooltip }}>
             <SignalHost value={{ trigger, tooltip }}>
               <Host value={host}>{children}</Host>
             </SignalHost>
           </RegisterSignal>
-        </Register>
-      </PickerHost>
-    </RegisterPicker>
+        </ApplicationsVisible>
+      </RegisterList>
+    </Register>
   );
 }
 
 export function ApplicationSidebarSlot() {
   const register = useContext(Register);
-  return register ? <div ref={register} className="flex grow flex-col empty:hidden" /> : null;
-}
-
-export function ApplicationSidebar({ children }: { children: ReactNode }) {
-  const host = useContext(Host);
-  return host ? createPortal(children, host) : null;
+  return register ? <div ref={register} className="contents" /> : null;
 }
 
 export function useApplicationSidebar() {
-  return useContext(RegisterPicker) !== null;
+  const enabled = useContext(Register) !== null;
+  const applications = useContext(ApplicationsVisible);
+  return enabled ? { applications } : null;
 }
 
-export function ApplicationPickerSlot() {
-  const register = useContext(RegisterPicker);
-  return register ? <div ref={register} className="contents" /> : null;
+export function WorkspaceSidebar({
+  chats,
+  disabled,
+  onSwitch,
+  action,
+  children,
+}: {
+  chats: boolean;
+  disabled: boolean;
+  onSwitch: () => void;
+  action: ReactNode;
+  children?: ReactNode;
+}) {
+  const gt = useGT();
+  const host = useContext(Host);
+  const registerList = useContext(RegisterList);
+  const area = chats ? "chats" : "applications";
+  return host
+    ? createPortal(
+        <>
+          <SidebarGroup className="shrink-0">
+            <div className="flex items-center gap-1">
+              <ToggleGroup
+                aria-label={gt("Workspace")}
+                size="compact"
+                value={[area]}
+                disabled={disabled}
+                onValueChange={([next]) => {
+                  if (next && next !== area) onSwitch();
+                }}
+                className="min-w-0 flex-1"
+              >
+                <ToggleGroupItem value="applications" className="min-w-0 flex-auto">
+                  <span className="truncate">{gt("Applications")}</span>
+                </ToggleGroupItem>
+                <ToggleGroupItem value="chats" className="min-w-0 grow">
+                  <span className="truncate">{gt("Chats")}</span>
+                </ToggleGroupItem>
+              </ToggleGroup>
+              {action}
+            </div>
+          </SidebarGroup>
+          {!chats && (
+            <SidebarContent ref={registerList} className="min-h-full">
+              {children}
+            </SidebarContent>
+          )}
+        </>,
+        host,
+      )
+    : null;
 }
 
 export function ApplicationPicker({
@@ -96,13 +142,11 @@ export function ApplicationPicker({
   onScope: (id: string | null) => void;
 }) {
   const gt = useGT();
-  const host = useContext(PickerHost);
   const [menu, dispatch] = useReducer(reduceSidebarProjectScopeMenuState, {
     open: false,
     query: "",
   });
   const filter = useComboboxFilter();
-  if (!host) return null;
   const items = [
     { value: ADD_PROJECT_SCOPE_ITEM_VALUE, label: gt("Add application"), row: null },
     { value: "all", label: gt("All applications"), row: null },
@@ -114,7 +158,7 @@ export function ApplicationPicker({
     matches: (item, query) => filter.contains(item, query, (candidate) => candidate.label),
   });
   const selected = items.find((item) => item.value === (scope ?? "all")) ?? null;
-  return createPortal(
+  return (
     <>
       <Combobox
         disabled={disabled}
@@ -135,8 +179,10 @@ export function ApplicationPicker({
           else onScope(item.row?.id ?? null);
         }}
       >
-        <ComboboxTrigger render={<SidebarHeaderIconButton label={gt("Applications")} />}>
+        <ComboboxTrigger render={<SidebarMenuButton aria-label={gt("Applications")} />}>
           {scope ? <BriefcaseBusinessIcon className="size-4" /> : <FolderIcon className="size-4" />}
+          <span className="min-w-0 flex-1 truncate">{selected?.label}</span>
+          <ChevronDownIcon className="size-3.5" />
         </ComboboxTrigger>
         <ComboboxPopup
           align="start"
@@ -188,11 +234,7 @@ export function ApplicationPicker({
           </ComboboxList>
         </ComboboxPopup>
       </Combobox>
-      <SidebarHeaderIconButton label={gt("New application")} disabled={disabled} onClick={onAdd}>
-        <SquarePenIcon />
-      </SidebarHeaderIconButton>
-    </>,
-    host,
+    </>
   );
 }
 

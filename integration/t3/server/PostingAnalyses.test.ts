@@ -66,7 +66,7 @@ it.effect(
       expect(yield* jobs.execute({ ...start(1), url: "http://localhost/" })).toBe("invalid");
       yield* Effect.scoped(jobs.execute(start(1)));
       expect(yield* jobs.execute({ ...start(2), url: start(1).url })).toBe("duplicate");
-      expect(yield* saveApplication(record)).toBeNull();
+      expect(yield* saveApplication(record)).toBe("analysis");
       yield* jobs.execute({ action: "save", id, version: 1, draft: { position: "My role" } });
       yield* Deferred.succeed(finish, undefined);
       yield* jobs.drain;
@@ -78,15 +78,15 @@ it.effect(
         proposal,
         draft: { position: "My role" },
       });
-      expect(yield* saveApplication(record)).toBeNull();
+      expect(yield* saveApplication(record)).toBe("analysis");
       const reviewed = { ...record, position: "My role", analysisVersion: 2 };
       expect(
         yield* saveApplication({ ...reviewed, templates: { cv: start(2).id, cover: null } }),
-      ).toBeNull();
+      ).toBe("templates");
       expect(yield* jobs.list).toHaveLength(1);
       expect(yield* saveApplication(reviewed)).toMatchObject({ position: "My role", revision: 1 });
       expect(yield* jobs.list).toEqual([]);
-      expect(yield* saveApplication(reviewed)).toBeNull();
+      expect(yield* saveApplication(reviewed)).toBe("analysis");
       expect(yield* listApplications()).toHaveLength(1);
     }).pipe(Effect.provide(database)),
 );

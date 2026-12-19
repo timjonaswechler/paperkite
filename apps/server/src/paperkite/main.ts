@@ -4,6 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
@@ -14,6 +15,7 @@ import * as ServerConfig from "../config.ts";
 import { resolveServerConfig } from "../cli/config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as Isolation from "./integration/Isolation.ts";
+import * as Recovery from "./integration/Recovery.ts";
 import * as Runtime from "./integration/Runtime.ts";
 
 const command = Command.make(
@@ -23,10 +25,22 @@ const command = Command.make(
     home: Flag.String("home"),
     port: Flag.Int("port").pipe(Flag.withDefault(14773)),
     staticDir: Flag.String("static-dir"),
+    writeRecoveryInventory: Flag.String("write-recovery-inventory").pipe(
+      Flag.withDescription(
+        "Check the stopped data home, write a new external recovery inventory and exit.",
+      ),
+      Flag.optional,
+    ),
     profile: Flag.Literals("profile", ["native", "proof"]).pipe(Flag.withDefault("proof")),
   },
   Effect.fn("Paperkite.serve")(function* (flags) {
     const location = yield* Isolation.resolve(flags.root, flags.home);
+    // Configuration creates directories and probes persisted settings. Check the original
+    // layout first so startup cannot repair or obscure an incomplete restore.
+    yield* Recovery.preflight(location.home, Option.getOrUndefined(flags.writeRecoveryInventory));
+    if (Option.isSome(flags.writeRecoveryInventory)) {
+      return yield* Console.log("Paperkite recovery inventory written. No server started.");
+    }
     const path = yield* Path.Path;
     const config = yield* resolveServerConfig(
       {

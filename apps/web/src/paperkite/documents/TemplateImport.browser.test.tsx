@@ -24,9 +24,8 @@ function drop(target: Element, ...names: string[]) {
   }
 }
 
-it("rejects blocked and ambiguous drops, then imports and corrects only the targeted draft", async () => {
-  const id = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
-  const session: ImportSession = {
+function incompleteZip(id: string): ImportSession {
+  return {
     type: "session",
     id,
     revision: 1,
@@ -42,6 +41,11 @@ it("rejects blocked and ambiguous drops, then imports and corrects only the targ
     profile: { revision: 0, fields: [] },
     draft: { name: "Letter", mappings: [], reviewing: false, profile: null },
   };
+}
+
+it("rejects blocked and ambiguous drops, then imports and corrects only the targeted draft", async () => {
+  const id = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+  const session = incompleteZip(id);
   using network = vi.mocked(requestDocument).mockImplementation(async (request) => {
     if (request.action === "imports") return { type: "imports", templates: [], items: [] };
     if (request.action === "beginImport") return session;
@@ -91,6 +95,46 @@ it("rejects blocked and ambiguous drops, then imports and corrects only the targ
       original: { format: "zip", data: btoa("Fixed.zip") },
     },
   ]);
+});
+
+it("checks an unconfirmed upload by its own ID before accepting a second file", async () => {
+  const uploads: string[] = [];
+  const checks: string[] = [];
+  using _network = vi.mocked(requestDocument).mockImplementation(async (request) => {
+    if (request.action === "imports") return { type: "imports", templates: [], items: [] };
+    if (request.action === "beginImport") {
+      uploads.push(request.id);
+      return { type: "error", reason: "storage" };
+    }
+    if (request.action === "resumeImport") {
+      checks.push(request.id);
+      if (uploads.length === 1) return { type: "error", reason: "conflict" };
+      if (checks.length === 2) return { type: "error", reason: "storage" };
+      return incompleteZip(request.id);
+    }
+    return { type: "error", reason: "invalid" };
+  });
+  await using _screen = await render(<TemplateSettingsPanel />, {
+    router: "/settings/document-templates",
+  });
+  const group = page.getByRole("group", { name: "Cover letter", exact: true });
+  const choose = group.getByRole("button", { name: "Choose file" });
+  const area = group.getByText("Drop a file here");
+  drop(area.element(), "Letter.zip");
+  await expect
+    .element(group.getByRole("alert"))
+    .toHaveTextContent("No draft found. Choose the file again.");
+  await expect.element(choose).toBeEnabled();
+  drop(area.element(), "Letter.zip");
+  const check = group.getByRole("button", { name: "Check upload" });
+  await expect.element(check).toBeVisible();
+  await expect.element(choose).toBeDisabled();
+  drop(area.element(), "Letter.zip");
+  await check.click();
+  await expect.element(page.getByText("logo.png")).toBeVisible();
+  expect(uploads).toHaveLength(2);
+  expect(uploads[0]).not.toBe(uploads[1]);
+  expect(checks).toEqual([uploads[0], uploads[1], uploads[1]]);
 });
 
 it("allows retrying the same CV from the file picker after a failed import", async () => {
@@ -555,6 +599,11 @@ it("keeps CV and letter searches independent and previews and saves cover instru
   );
   const cv = page.getByRole("group", { name: "CV", exact: true });
   const letter = page.getByRole("group", { name: "Cover letter", exact: true });
+  for (const section of [cv, letter]) {
+    await expect
+      .element(section.getByText("Paperkite keeps the original file", { exact: false }))
+      .toBeVisible();
+  }
   const toggle = page.getByRole("switch", { name: "AI suggestions for template fields" });
   await expect.element(toggle).toBeChecked();
   await page.getByText("Codex (default)").click();
@@ -579,6 +628,11 @@ it("keeps CV and letter searches independent and previews and saves cover instru
   await expect.element(toggle).toBeChecked();
   await expect.element(page.getByRole("button", { name: /GPT-5[.]5/ })).toBeVisible();
   const auto = page.getByRole("switch", { name: "Draft automatically for new applications" });
+  await expect
+    .element(
+      page.getByText("the AI provider receives job details and qualifications", { exact: false }),
+    )
+    .toBeVisible();
   const advanced = page.getByRole("button", { name: "Advanced", exact: true });
   await expect.element(auto).not.toBeChecked();
   await expect.element(advanced).not.toBeInTheDocument();

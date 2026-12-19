@@ -77,6 +77,21 @@ function makeProject(title: string): Project {
 }
 
 describe("CommandPalette open intents", () => {
+  it("keeps explicit project choice and a chat without a project on the chats page", async () => {
+    setup({ projects: [makeProject("Haven")] });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>, {
+      router: "/chats",
+    });
+    openCommandPalette({});
+    await expect.element(page.getByRole("option", { name: /^New thread in\.\.\./ })).toBeVisible();
+    await expect
+      .element(page.getByRole("option", { name: /New thread without a project/ }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole("option", { name: /New thread in Haven/ }))
+      .not.toBeInTheDocument();
+  });
+
   it("drags a searched thread into the current composer without navigating", async () => {
     const threadId = ThreadId.make("dragged-thread");
     setup({

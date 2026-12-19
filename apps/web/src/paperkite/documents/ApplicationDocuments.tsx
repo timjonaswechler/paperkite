@@ -2,6 +2,7 @@ import { CoverDraft, type LetterProps } from "./CoverDraft";
 import { useDiscardGuard } from "./useDiscardGuard";
 import type { DocumentKind, Library, Snapshot, Template } from "@paperkite/contracts/documents";
 import { useChatEditor, DocumentChanges } from "./ChatDocumentReview";
+import * as Equal from "effect/Equal";
 import { useGT } from "gt-react";
 import { FileText, RefreshCw, UserRound } from "lucide-react";
 import { useEffect, useImperativeHandle, type Ref, useState } from "react";
@@ -92,9 +93,9 @@ function Preview({
 
 type Target = { applicationId: string; kind: DocumentKind };
 
-type GuardProps = { dirtyRef?: Ref<boolean> | undefined };
+type GuardProps = { discardRef?: Ref<() => void> | undefined };
 function Editor({
-  dirtyRef,
+  discardRef,
   initial,
   letter,
   refreshLetters,
@@ -123,21 +124,28 @@ function Editor({
   const [beforeAgent, setBeforeAgent] = useState<Snapshot | null>(null);
   const { busy, run, error } = useDocumentActions();
   const template = templates.find((t) => t.id === draft?.templateId);
-  const dirty = draft !== stored;
+  const dirty = !Equal.equals(draft, stored);
   const [letterEdit, setLetterEdit] = useState<string | null>(null);
-  const changed =
-    letterEdit !== null || (dirty && draft !== (stored ?? initial.initialDraft ?? null));
-  useImperativeHandle(dirtyRef, () => changed, [changed]);
+  const original = stored ?? initial.initialDraft ?? null;
+  const changed = letterEdit !== null || (stored ? dirty : !Equal.equals(draft, original));
   const { guard, confirmation } = useDiscardGuard();
   const signature = draft?.fields.find((f) => f.key === "signature");
   const missingSignature = !!signature && !signature.signature;
   const title = target.kind === "cv" ? gt("CV") : gt("Cover letter");
-  const change = (next: Snapshot, previous: Snapshot | null = null) => {
+  const change = (next: Snapshot | null, previous: Snapshot | null = null) => {
     setBeforeAgent(previous);
     setSuggestion(null);
     setPdf(null);
     setDraft(next);
   };
+  useImperativeHandle(
+    changed ? discardRef : null,
+    () => () => {
+      setLetterEdit(null);
+      change(original);
+    },
+    [original, change],
+  );
   const [pending, setPending] = useState<{
     next: Snapshot;
     lost: Snapshot["fields"];
@@ -500,7 +508,7 @@ function Editor({
 }
 
 export function ApplicationDocuments({
-  dirtyRef,
+  discardRef,
   letter,
   refreshLetters,
   ...target
@@ -511,7 +519,7 @@ export function ApplicationDocuments({
         <Editor
           letter={letter}
           refreshLetters={refreshLetters}
-          dirtyRef={dirtyRef}
+          discardRef={discardRef}
           initial={library}
           target={target}
           reload={reload}

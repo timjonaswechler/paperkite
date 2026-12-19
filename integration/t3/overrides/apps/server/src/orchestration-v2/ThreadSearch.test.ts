@@ -291,7 +291,7 @@ it.layer(layerTest)("ThreadSearch", (it) => {
       for (const match of ['"needle"', null]) {
         const plan = yield* sql<{
           readonly detail: string;
-        }>`EXPLAIN QUERY PLAN ${ThreadSearch.messageHitsQuery(sql, { match, substrings: "[]", shortSpellings: "[]", projectId: null, excludedThreadIds: "[]" })}`;
+        }>`EXPLAIN QUERY PLAN ${ThreadSearch.messageHitsQuery(sql, { match, substrings: "[]", shortSpellings: "[]", projectIds: null, excludedThreadIds: "[]" })}`;
         assert.isFalse(
           plan.some((row) => row.detail.includes("TEMP B-TREE")),
           plan.map((row) => row.detail).join("\n"),
@@ -1266,6 +1266,80 @@ it.layer(layerTest)("ThreadSearch.searchOlderSettled", (it) => {
     }),
   );
 });
+
+it.effect.each([true, false])(
+  "reserves the message limit for the requested projects (indexed: %s)",
+  (indexed) =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const search = yield* ThreadSearch.ThreadSearch;
+      const sql = yield* SqlClient.SqlClient;
+      const a = ProjectId.make("project:visible");
+      const b = ProjectId.make("application-hidden");
+      yield* createProject(a);
+      yield* createProject(b);
+      const target = ThreadId.make("visible");
+      const title = ThreadId.make("older-title");
+      yield* projections.apply(thread(target, a));
+      yield* projections.apply(message(target, "earliest", "assistant", "quartz"));
+      yield* projections.apply(thread(title, a, { title: "quartz", settledAt: at(1) }));
+      if (!indexed) {
+        yield* sql`DROP TRIGGER orchestration_v2_message_search_insert`;
+        yield* sql`DROP TRIGGER orchestration_v2_message_search_update`;
+        yield* sql`DROP TRIGGER orchestration_v2_message_search_delete`;
+        yield* sql`DROP TABLE orchestration_v2_message_search`;
+      }
+      const run = (scope: {
+        projectIds?: ProjectId[];
+        olderSettledBefore?: string;
+        titlesOnly?: boolean;
+      }) =>
+        ThreadSearch.searchThreadsWithOlderSettledRows({
+          request: { query: "quartz", ...scope },
+          search: search.search,
+          searchOlderSettled: search.searchOlderSettled,
+          sql,
+          readThreads: (threadIds) =>
+            projections.readShellSnapshot({ location: "active", threadIds }),
+          latestSequence: Effect.succeed(7),
+        });
+      const scopedResults: ThreadId[][] = [];
+      for (let i = 1; i <= 51; i++) {
+        const hidden = ThreadId.make("hidden-" + i);
+        yield* projections.apply(thread(hidden, b, { title: "quartz", settledAt: at(2) }));
+        yield* projections.apply(
+          message(hidden, "newer-" + i, "assistant", "quartz", { minute: i + 1 }),
+        );
+        if (i < 49) continue;
+        const all = yield* run({});
+        const ids = all.matches.map((m) => m.threadId);
+        assert.lengthOf(ids, 50);
+        assert.equal(ids.includes(target), i === 49);
+        assert.deepEqual((yield* run({ projectIds: [a, b] })).matches, all.matches);
+        const scoped = yield* run({ projectIds: [a] });
+        scopedResults.push(scoped.matches.map((m) => m.threadId));
+        assert.isUndefined(scoped.threads);
+      }
+      assert.deepEqual(scopedResults, [[target], [target], [target]]);
+      assert.deepEqual((yield* run({ projectIds: [] })).matches, []);
+      const older = ThreadId.make("older-message");
+      yield* projections.apply(thread(older, a, { settledAt: at(3) }));
+      yield* projections.apply(message(older, "older-body", "assistant", "quartz"));
+      const scope = { projectIds: [a], olderSettledBefore: DateTime.formatIso(at(30)) };
+      const both = yield* run(scope);
+      assert.sameMembers(
+        both.matches.map((m) => m.threadId),
+        [target, older],
+      );
+      assert.sameMembers(both.threads?.map((t) => t.id) ?? [], [title, older]);
+      const titles = yield* run({ ...scope, titlesOnly: true });
+      assert.deepEqual(titles.matches, []);
+      assert.deepEqual(
+        titles.threads?.map((t) => t.id),
+        [title],
+      );
+    }).pipe(Effect.provide(layerTest)),
+);
 
 it.layer(layerTest)("ThreadSearch.searchThreadsWithOlderSettledRows", (it) => {
   it.effect("adds older settled rows to message hits, or alone for titles only", () =>

@@ -1,9 +1,8 @@
 import { Outlet, createFileRoute, useMatches } from "@tanstack/react-router";
 
-import { ApplicationWorkspace } from "../paperkite/ApplicationWorkspace";
+import { ThreadRouteView } from "../components/ThreadRouteView";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { retainThreadFindForRoute } from "../components/chat/threadFindStore";
-import { ThreadLinkPrompt } from "../components/promptLinks/ThreadLinkPrompt";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
@@ -11,15 +10,17 @@ import { resolveThreadRouteTarget } from "../threadRoutes";
 
 function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
-  const home = useMatches({ select: (matches) => matches.at(-1)?.pathname === "/" });
+  const home = useMatches({
+    select: (matches) => {
+      const path = matches.at(-1)?.pathname;
+      return path === "/" || path === "/chats";
+    },
+  });
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   return (
     <>
-      {shownTarget?.kind === "server" && !modalOpen ? (
-        <ThreadLinkPrompt threadRef={shownTarget.threadRef} />
-      ) : null}
       {shownTarget || home || modalOpen ? (
-        <ApplicationWorkspace target={shownTarget ?? null} background={modalOpen} />
+        <ThreadRouteView target={shownTarget ?? null} background={modalOpen} />
       ) : (
         <Outlet />
       )}

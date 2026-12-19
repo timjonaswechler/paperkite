@@ -241,6 +241,7 @@ function hookContextFixture(t) {
     "integration/t3/upstream.json",
     JSON.stringify({ commit: pin, repository: f.upstream }),
   );
+  f.write(f.project, "integration/t3/composition.json", JSON.stringify(empty()));
   NodeFS.mkdirSync(NodePath.join(f.project, "tooling"));
   NodeFS.copyFileSync(
     new URL("./bootstrap.mjs", import.meta.url),
@@ -377,6 +378,7 @@ function updateFixture(t, next) {
   git("init", "--quiet");
   f.write(f.upstream, "entry.ts", base);
   f.write(f.upstream, "native.ts", "native-v1\n");
+  f.write(f.upstream, "native.test.ts", "native test\n");
   f.write(f.upstream, "retired.ts", "retired native module\n");
   const from = commit();
   for (const [file, text] of Object.entries(next)) {
@@ -411,11 +413,37 @@ function updateFixture(t, next) {
   return { ...f, from, to, composition, git };
 }
 
+function addSourceChecks(f) {
+  f.write(f.project, "local/session.ts", "session\n");
+  f.write(f.project, "local/socket.ts", "socket\n");
+  f.write(f.project, "local/session.test.ts", "session test\n");
+  f.composition.additions.push({ source: "local", target: "runtime" });
+  const test = "runtime/session.test.ts";
+  f.composition.sourceChecks = [
+    {
+      upstream: "native.ts",
+      upstreamSha256: NodeCrypto.createHash("sha256").update("native-v1\n").digest("hex"),
+      checks: [
+        { target: "runtime/session.ts", test, scenario: "Reconnect without replaying writes" },
+        { target: "runtime/socket.ts", test, scenario: "Release the old socket" },
+      ],
+    },
+    {
+      upstream: "entry.ts",
+      upstreamSha256: f.composition.overrides[0].upstreamSha256,
+      checks: [
+        { target: "new.ts", test: "native.test.ts", scenario: "Keep chat placement on resume" },
+      ],
+    },
+  ];
+}
+
 NodeTest.test("a two-pin proposal merges independent edits without applying them", (t) => {
   const f = updateFixture(t, {
     "entry.ts": "first\nsecond\nthird\nupstream\nfifth\n",
     "native.ts": "native-v2\n",
   });
+  addSourceChecks(f);
   const plan = planUpstreamUpdate(f.project, f.upstream, f.composition, f.from, f.to);
   NodeAssert.deepEqual(plan.collisions, []);
   NodeAssert.equal(plan.removals[0].status, "unchanged-upstream");
@@ -423,6 +451,15 @@ NodeTest.test("a two-pin proposal merges independent edits without applying them
   NodeAssert.equal(plan.removals[0].upstreamSha256, f.composition.removals[0].upstreamSha256);
   NodeAssert.equal(plan.overrides[0].status, "merge-proposal");
   NodeAssert.equal(plan.overrides[0].proposal, "first\npaperkite\nthird\nupstream\nfifth\n");
+  const [native, overridden] = plan.sourceReviews;
+  NodeAssert.equal(native.upstream, "native.ts");
+  NodeAssert.equal(native.status, "review-source");
+  NodeAssert.deepEqual(native.checks, [
+    { ...f.composition.sourceChecks[0].checks[0], source: "local/session.ts" },
+    { ...f.composition.sourceChecks[0].checks[1], source: "local/socket.ts" },
+  ]);
+  NodeAssert.equal(overridden.upstream, "entry.ts");
+  NodeAssert.equal(overridden.checks[0].source, "added.ts");
   NodeAssert.equal(
     NodeFS.readFileSync(NodePath.join(f.project, "replacement.ts"), "utf8"),
     "first\npaperkite\nthird\nfourth\nfifth\n",
@@ -444,6 +481,12 @@ NodeTest.test("a two-pin proposal merges independent edits without applying them
   };
   f.write(f.project, "replacement.ts", plan.overrides[0].proposal);
   f.write(f.output, "native.ts", "native-v2\n");
+  reviewed.sourceChecks[0].upstreamSha256 = native.upstreamSha256;
+  NodeAssert.throws(
+    () => applyOverlay(f.project, f.upstream, f.output, reviewed),
+    /Source check does not match the base pin: entry.ts/,
+  );
+  reviewed.sourceChecks[1].upstreamSha256 = overridden.upstreamSha256;
   applyOverlay(f.project, f.upstream, f.output, reviewed);
   NodeAssert.equal(
     NodeFS.readFileSync(NodePath.join(f.output, "entry.ts"), "utf8"),
@@ -454,6 +497,128 @@ NodeTest.test("a two-pin proposal merges independent edits without applying them
     "native-v2\n",
   );
 });
+
+NodeTest.test(
+  "a moved upstream source flags both consumers and leaves unchanged sources quiet",
+  (t) => {
+    const f = updateFixture(t, { "native.ts": null, "moved.ts": "native-v1\n" });
+    addSourceChecks(f);
+    const plan = (to) => planUpstreamUpdate(f.project, f.upstream, f.composition, f.from, to);
+    NodeAssert.deepEqual(plan(f.from).sourceReviews, []);
+    const { sourceReviews } = plan(f.to);
+    NodeAssert.equal(sourceReviews.length, 1);
+    NodeAssert.equal(sourceReviews[0].upstream, "native.ts");
+    NodeAssert.equal(sourceReviews[0].upstreamSha256, null);
+    NodeAssert.equal(sourceReviews[0].status, "removed-upstream");
+    NodeAssert.equal(sourceReviews[0].checks.length, 2);
+  },
+);
+
+NodeTest.test(
+  "source checks reject stale hashes and dangling mappings before replacing output",
+  (t) => {
+    const f = updateFixture(t, { "another.ts": "unrelated change\n" });
+    addSourceChecks(f);
+    const [group] = f.composition.sourceChecks;
+    const [check] = group.checks;
+    f.write(f.output, "old.ts", "last good composition\n");
+    f.write(f.project, "unmapped.ts", "not part of the composed workspace\n");
+    const apply = (sourceChecks) =>
+      applyOverlay(f.project, f.upstream, f.output, { ...f.composition, sourceChecks }, ["old.ts"]);
+    const change = (patch) => [{ ...group, checks: [{ ...check, ...patch }] }];
+    for (const [invalid, error] of [
+      [[{ ...group, upstreamSha256: "0".repeat(64) }], /base pin/],
+      [[{ ...group, upstream: "../outside.ts" }], /Unsafe composition path/],
+      [[group, group], /Duplicate source checks/],
+      [[{ ...group, checks: [] }], /Missing review targets/],
+      [[{ ...group, checks: [check, check] }], /distinct Paperkite review target/],
+      [change({ target: "unmapped.ts" }), /review target/],
+      [change({ scenario: " " }), /review scenario/],
+      [change({ test: "missing.test.ts" }), /review test/],
+      [change({ test: "retired.ts" }), /review test/],
+    ]) {
+      NodeAssert.throws(() => apply(invalid), error);
+      NodeAssert.throws(
+        () =>
+          planUpstreamUpdate(
+            f.project,
+            f.upstream,
+            { ...f.composition, sourceChecks: invalid },
+            f.from,
+            f.to,
+          ),
+        error,
+      );
+    }
+    NodeAssert.equal(
+      NodeFS.readFileSync(NodePath.join(f.output, "old.ts"), "utf8"),
+      "last good composition\n",
+    );
+    apply(f.composition.sourceChecks);
+    NodeAssert.equal(NodeFS.existsSync(NodePath.join(f.output, "old.ts")), false);
+  },
+);
+
+NodeTest.test(
+  "the CLI requests a manual check for a native change without an override conflict",
+  (t) => {
+    const f = hookContextFixture(t);
+    const run = (...args) =>
+      NodeChildProcess.spawnSync(process.execPath, ["tooling/bootstrap.mjs", ...args], {
+        cwd: f.project,
+        encoding: "utf8",
+      });
+    const composition = {
+      ...empty(),
+      additions: [{ source: "implementation", target: "client" }],
+      sourceChecks: [
+        {
+          upstream: "entry.ts",
+          upstreamSha256: NodeCrypto.createHash("sha256")
+            .update("clean vendor fixture\n")
+            .digest("hex"),
+          checks: [
+            {
+              target: "client/queue.ts",
+              test: "client/queue.test.ts",
+              scenario: "Stop while queued",
+            },
+          ],
+        },
+      ],
+    };
+    f.write(f.project, "integration/t3/composition.json", JSON.stringify(composition));
+    f.write(f.project, "implementation/queue.ts", "local queue\n");
+    f.write(f.project, "implementation/queue.test.ts", "test\n");
+    f.write(f.vendor, "entry.ts", "new vendor behavior\n");
+    f.gitAt(f.vendor, [
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "commit",
+      "-qam",
+      "update",
+    ]);
+    const next = f.gitAt(f.vendor, ["rev-parse", "HEAD"]);
+    f.gitAt(f.vendor, ["checkout", "--quiet", "--detach", f.pin]);
+    const result = run("update-plan", next);
+    NodeAssert.equal(result.status, 1, result.stderr);
+    NodeAssert.match(result.stdout, /implementation\/queue\.ts/);
+    NodeAssert.match(result.stdout, /client\/queue\.test\.ts/);
+    const local = NodePath.join(f.project, ".local");
+    const [dir] = NodeFS.readdirSync(local);
+    const plan = JSON.parse(NodeFS.readFileSync(NodePath.join(local, dir, "plan.json"), "utf8"));
+    NodeAssert.equal(plan.sourceReviews[0].checks[0].scenario, "Stop while queued");
+    NodeAssert.equal(f.gitAt(f.vendor, ["rev-parse", "HEAD"]), f.pin);
+    NodeAssert.equal(run("update-plan", f.pin).status, 0);
+    NodeAssert.equal(run("verify").status, 0);
+    NodeFS.rmSync(NodePath.join(f.project, "implementation/queue.test.ts"));
+    const invalid = run("verify");
+    NodeAssert.equal(invalid.status, 1);
+    NodeAssert.match(invalid.stderr, /Missing review test/);
+  },
+);
 
 NodeTest.test("compose rejects stale override pins before touching managed output", (t) => {
   const f = fixture(t);

@@ -101,9 +101,9 @@ it.each([375, 960])(
       if (r.action === "save") return { type: "saved" };
       return { type: "error", reason: "invalid" };
     });
-    const dirtyRef = { current: null as boolean | null };
+    const discardRef = { current: null as (() => void) | null };
     await using _screen = await render(
-      <ApplicationDocuments dirtyRef={dirtyRef} applicationId="app" kind="cv" />,
+      <ApplicationDocuments discardRef={discardRef} applicationId="app" kind="cv" />,
     );
     const change = async () => {
       await picker("Template").click();
@@ -118,20 +118,20 @@ it.each([375, 960])(
       .element(picker("Template").getByText("Classic · Version 1", { exact: true }))
       .toBeVisible();
     await expect.element(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
-    expect(dirtyRef.current).toBe(false);
+    expect(discardRef.current).toBeNull();
     await change();
     await page.getByRole("button", { name: "Switch template", exact: true }).click();
     await expect
       .element(picker("Template").getByText("Modern · Version 2", { exact: true }))
       .toBeVisible();
-    expect(dirtyRef.current).toBe(true);
+    expect(discardRef.current).toBeTypeOf("function");
     await page.getByRole("button", { name: "Reset from profile and application" }).click();
     await expect.element(page.getByRole("alertdialog", { name: "Unsaved changes" })).toBeVisible();
     await page.getByRole("button", { name: "Keep editing" }).click();
-    expect(dirtyRef.current).toBe(true);
+    expect(discardRef.current).toBeTypeOf("function");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect.element(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
-    expect(dirtyRef.current).toBe(false);
+    expect(discardRef.current).toBeNull();
     expect(network.mock.calls.map(([r]) => r).find((r) => r.action === "save")).toMatchObject({
       document: { templateId: "cv1", revision: 3, fields: fields.slice(0, 2) },
     });
@@ -180,25 +180,25 @@ it("reviews letter text independently of a missing signature and previews a fiel
         ? { ...result, state: "saved" as const, revision: 3, body: r.body }
         : result,
     );
-  const dirtyRef = { current: null as boolean | null };
-  await using screen = await render(<ApplicationDocuments dirtyRef={dirtyRef} {...target} />);
+  const discardRef = { current: null as (() => void) | null };
+  await using screen = await render(<ApplicationDocuments discardRef={discardRef} {...target} />);
   const editor = page.getByRole("textbox", { name: "Cover letter draft" });
   await expect.element(editor).toHaveValue("Generated text");
   await expect.element(page.getByText("This template requires a signature.")).toBeVisible();
   expect(screen.container.scrollWidth).toBeLessThanOrEqual(375);
   await editor.fill("Reviewed text");
-  expect(dirtyRef.current).toBe(true);
+  expect(discardRef.current).toBeTypeOf("function");
   await page.getByRole("button", { name: "Save text" }).click();
   await page.getByRole("button", { name: "Apply to template" }).click();
   const dialog = page.getByRole("dialog", { name: "Apply to template" });
   await expect.element(dialog.getByText("Original text")).toBeVisible();
   await expect.element(dialog.getByText("Reviewed text")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  expect(dirtyRef.current).toBe(false);
+  expect(discardRef.current).toBeNull();
   await page.getByRole("button", { name: "Apply to template" }).click();
   await dialog.getByRole("button", { name: "Apply suggestion" }).click();
   await expect.element(dialog).not.toBeInTheDocument();
-  expect(dirtyRef.current).toBe(true);
+  expect(discardRef.current).toBeTypeOf("function");
   expect(
     requests.mock.calls.some(
       ([r]) => r.action === "save" && r.revision === 2 && r.body === "Reviewed text",

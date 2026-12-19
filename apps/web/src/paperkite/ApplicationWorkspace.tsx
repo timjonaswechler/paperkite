@@ -1,5 +1,6 @@
 import { ChatDocumentProvider } from "./documents/ChatDocumentReview";
 import { useDiscardGuard } from "./documents/useDiscardGuard";
+import { useApplicationLeave } from "./useApplicationLeave";
 import {
   NewApplicationTemplates,
   useApplicationTemplates,
@@ -12,22 +13,38 @@ import {
   Application,
   ApplicationInput,
   type ApplicationSave,
+  ApplicationSaveResult,
   type AnalysisCommand,
   type PostingDraft,
   isAnalyzing,
   applicationProject,
   isApplicationProject,
 } from "@t3tools/contracts/single-server/applications";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useMatches, useNavigate, useRouter } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { useGT } from "gt-react";
-import { ClipboardPenLineIcon, PencilIcon, PlusIcon } from "lucide-react";
-import { useRef, useEffect, useState, type ReactNode } from "react";
+import {
+  BriefcaseBusinessIcon,
+  ClipboardPenLineIcon,
+  MessagesSquareIcon,
+  PencilIcon,
+  PlusIcon,
+  SquarePenIcon,
+} from "lucide-react";
+import {
+  useRef,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { settlePromise } from "@t3tools/client-runtime/single-server/state/runtime";
 import { readLocalApi } from "../localApi";
 import { toastManager } from "../components/ui/toast";
+import { useStableCallback } from "../hooks/useStableCallback";
 import { usePostingAnalyses } from "./usePostingAnalyses";
 import {
   PostingPreparations,
@@ -36,10 +53,14 @@ import {
   Suggestion,
 } from "./PostingPreparations";
 import { ApplicationStages } from "./ApplicationStages";
+import { ApplicationSubmissions } from "./ApplicationSubmissions";
 import { ApplicationNavigation } from "./ApplicationNavigation";
-import { ApplicationPicker, ApplicationSidebar } from "./ApplicationSidebar";
-import { SidebarGroup, useSidebar } from "../components/ui/sidebar";
-import { ThreadRouteView, useOpenThreadFamily } from "../components/ThreadRouteView";
+import { ApplicationPicker, WorkspaceSidebar } from "./ApplicationSidebar";
+import { SidebarGroup, SidebarInset, useSidebar } from "../components/ui/sidebar";
+import { SidebarHeaderIconButton } from "../components/sidebar/SidebarThreadHeader";
+import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
+import { useScratchProject } from "../hooks/useScratchProject";
 import { Button } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
 import { Input } from "../components/ui/input";
@@ -58,19 +79,24 @@ import { runtime } from "../lib/runtime";
 import { randomUUID } from "../lib/utils";
 import {
   readProject,
-  useQuietThreadShell,
   useServerShellBootstrapped,
   useVisibleThreadShells,
   waitForProject,
 } from "../state/entities";
 import { projectCommands } from "../state/projects";
 import { useAtomCommand } from "../state/use-atom-command";
-import { useServerShellStatus } from "../state/shell";
-import { isThreadRouteSnapshotAuthoritative, type ThreadRouteTarget } from "../threadRoutes";
+import { serverConnection } from "../connection/catalog";
 
 import { ApplicationPanel, ApplicationPanelControls, type PanelRequest } from "./ApplicationPanel";
 const endpoint = "/api/paperkite/applications";
 const selectionKey = "paperkite:selected-application";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    paperkiteApplication?: { id: string; area: string };
+  }
+}
+
 const load = HttpClient.get(endpoint).pipe(
   Effect.flatMap(HttpClientResponse.filterStatusOk),
   Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Array(Application))),
@@ -81,7 +107,7 @@ function save(record: ApplicationSave) {
       HttpClientRequest.bodyJson(record),
       Effect.flatMap(HttpClient.execute),
       Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.NullOr(Application))),
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(ApplicationSaveResult)),
     ),
   );
 }
@@ -101,32 +127,48 @@ function blank(id: string = randomUUID()): ApplicationInput {
 }
 
 export function ApplicationWorkspace({
-  target,
+  children: thread,
+  routeProject,
   background,
+  welcome: Welcome,
 }: {
-  target: ThreadRouteTarget | null;
+  children?: ReactElement;
+  welcome?: ComponentType<{ onCreate: () => void }>;
+  routeProject?: ProjectId | undefined;
   background: boolean;
 }) {
   const gt = useGT();
   const navigate = useNavigate();
+  const router = useRouter();
+  const location = useLocation();
+  // The location advances before the next thread or home view has mounted.
+  const path = useMatches({ select: (matches) => matches.at(-1)?.pathname });
+  const visit = path === location.pathname ? location.state.paperkiteApplication : undefined;
+  const chats = path === "/chats" || (!!routeProject && !isApplicationProject(routeProject));
   const { isMobile, setOpenMobile, open, setOpen } = useSidebar();
   const [records, setRecords] = useState<readonly Application[] | null>(null);
   const [selection, setSelection] = useState(() =>
     getLocalStorageItem(selectionKey, Schema.String),
   );
-  const dirtyRef = useRef<boolean | null>(null);
-  const { guard, confirmation } = useDiscardGuard();
+  const discardRef = useRef<(() => void) | null>(null);
+  const { guard: confirmDiscard, confirmation } = useDiscardGuard();
   const editingGuard = useDiscardGuard();
   const postingUrlInput = useRef<HTMLInputElement>(null);
-  const analyses = usePostingAnalyses();
+  const companyInput = useRef<HTMLInputElement>(null);
+  const analyses = usePostingAnalyses(!Welcome);
   const review = analyses.current;
   const [base, setEditing] = useState<ApplicationInput | null>(null);
   const [changes, setChanges] = useState<PostingDraft>({});
   const draft = { ...review?.draft, ...changes };
   const editing = review && base ? { ...base, ...review.proposal, ...draft } : base;
   const analyzing = review && isAnalyzing(review);
+  // A successful POST consumes the analysis even if the response never reaches this tab.
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const canContinue =
-    !analyzing && !analyses.stale && !!editing?.company.trim() && !!editing.position.trim();
+    !analyzing &&
+    (!analyses.stale || unconfirmed) &&
+    !!editing?.company.trim() &&
+    !!editing.position.trim();
   function change(patch: PostingDraft) {
     if (review) setChanges({ ...changes, ...patch });
     else if (editing) setEditing({ ...editing, ...patch });
@@ -138,33 +180,25 @@ export function ApplicationWorkspace({
   const [error, setError] = useState("");
   const panelRequest = useRef<PanelRequest | null>(null);
   const [scopeId, setScopeId] = useState<string | null>(null);
-  const [area, setArea] = useState("overview");
+  const [sections, setSections] = useState<Readonly<Record<string, string>>>({});
+  const [submissionRequest, setSubmissionRequest] = useState<string | null>(null);
   const [request, setRequest] = useState(() => load);
   const createProject = useAtomCommand(projectCommands.create, { reportFailure: false });
   const openDraft = useNewThreadHandler();
   const ready = useServerShellBootstrapped();
   const threads = useVisibleThreadShells();
-  // Promotion removes the draft before ThreadRouteView redirects to the server URL.
-  // Keep the route mounted through that handoff so its panel and composer survive.
-  const redirect = useComposerDraftStore((store) =>
-    target?.kind === "draft" ? store.getPromotedDraftRedirect(target.draftId) : null,
-  );
-  const serverThread = target?.kind === "server" ? target.threadRef : null;
-  const shell = useQuietThreadShell(serverThread ?? redirect);
-  // An older settled thread can be absent from the initial shell. Hold its family
-  // across the switch between the ordinary and application thread surfaces.
-  const starting = useComposerDraftStore(
-    (store) => serverThread !== null && store.getDraftThreadByRef(serverThread) !== null,
-  );
-  const authoritative = isThreadRouteSnapshotAuthoritative(useServerShellStatus());
-  useOpenThreadFamily(serverThread, authoritative && shell === null && !starting);
-  const draftProject = useComposerDraftStore((store) =>
-    target?.kind === "draft" ? store.getDraftSession(target.draftId)?.projectId : undefined,
-  );
-  const routeProject = shell?.projectId ?? draftProject;
-  const active = routeProject
+  const active = thread
     ? records?.find((row) => applicationProject(row.id) === routeProject)
-    : (records?.find((row) => row.id === selection) ?? records?.[0]);
+    : visit && path === "/"
+      ? records?.find((row) => row.id === visit.id)
+      : (records?.find((row) => row.id === selection) ?? records?.[0]);
+  const visibleId = !chats && !background && path === location.pathname ? active?.id : undefined;
+  if (!thread && visibleId && selection !== visibleId) setSelection(visibleId);
+  if (visit?.area && visit.id === visibleId && sections[visit.id] === undefined) {
+    setSections({ ...sections, [visit.id]: visit.area });
+  }
+  if (base && base.revision !== 0 && base.id !== active?.id) setEditing(null);
+  const area = (active && sections[active.id]) ?? "overview";
   const conversations = threads
     .filter(
       (thread) =>
@@ -187,6 +221,7 @@ export function ApplicationWorkspace({
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- load the server application list and cancel it when leaving the workspace
   useEffect(() => {
+    if (Welcome) return;
     const controller = new AbortController();
     const signal = controller.signal;
     void runtime.runPromise(request, { signal }).then(
@@ -198,20 +233,45 @@ export function ApplicationWorkspace({
       },
     );
     return () => controller.abort();
-  }, [request]);
+  }, [request, Welcome]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the current browser entry reloadable without adding a Back step for each section
+  useEffect(() => {
+    if (!visibleId || router.history.location.state.__TSR_key !== location.state.__TSR_key) return;
+    if (location.pathname === "/") setLocalStorageItem(selectionKey, visibleId, Schema.String);
+    else if (!visit && area === "overview") return;
+    if (visit?.id === visibleId && visit.area === area) return;
+    void navigate({
+      to: ".",
+      replace: true,
+      search: true,
+      hash: true,
+      resetScroll: false,
+      state: (previous) => ({ ...previous, paperkiteApplication: { id: visibleId, area } }),
+    });
+  }, [visibleId, area, visit, location, navigate, router]);
 
   function rememberApplication(id: string) {
     setSelection(id);
     setLocalStorageItem(selectionKey, id, Schema.String);
   }
-  function select(id: string, next = "overview") {
-    setArea(next);
+  function selectArea(id: string, next: string) {
+    setSections((current) => ({ ...current, [id]: next }));
+  }
+  function select(id: string, next?: string) {
+    if (next) selectArea(id, next);
     panelRequest.current = null;
-    rememberApplication(id);
     setError("");
-    if (target) void navigate({ to: "/" });
+    if (thread || id !== active?.id) {
+      void navigate({
+        to: "/",
+        state: { paperkiteApplication: { id, area: next ?? sections[id] ?? "overview" } },
+        replace: !thread && !active,
+      });
+    }
   }
   function dismiss() {
+    setUnconfirmed(false);
     analyses.setCurrent(null);
     setChanges({});
     setEditing(null);
@@ -255,7 +315,8 @@ export function ApplicationWorkspace({
         analyses.setCurrent(result);
       } else {
         dismiss();
-        if ((isMobile || !open) && command.action !== "save") {
+        if (Welcome) await navigate({ to: "/", replace: true });
+        else if ((isMobile || !open) && command.action !== "save") {
           const toast = toastManager.add({
             title: gt("In preparation"),
             description: result.company || result.host,
@@ -294,27 +355,81 @@ export function ApplicationWorkspace({
       },
     });
   }
+  function leaveDocument(proceed: () => void, keep?: () => void) {
+    const discard = discardRef.current;
+    if (!discard) return proceed();
+    confirmDiscard(
+      true,
+      () => {
+        // A local action can navigate before React commits the reset. A single
+        // confirmation covers both the action and its route change.
+        discardRef.current = null;
+        discard();
+        proceed();
+      },
+      keep,
+    );
+  }
+  // The toast can outlive the selected application and its active editor.
+  const showSubmission = useStableCallback((id: string) => {
+    if (busy || editing) return;
+    const show = () => {
+      if (isMobile) setOpenMobile(false);
+      if (scopeId && id !== scopeId) setScopeId(null);
+      if (active?.id !== id || area !== "overview") select(id, "overview");
+      setSubmissionRequest(id);
+    };
+    if (active?.id === id && area === "overview") show();
+    else leaveDocument(show);
+  });
   async function submit(record: ApplicationSave) {
     setBusy(true);
     setError("");
     try {
       const row = await save(record);
-      if (!row) {
-        if (record.templates) {
-          templates.refresh();
-          setError(gt("Check your template selection and try again."));
-        } else setError(gt("This application was changed elsewhere. Reload before saving."));
+      setUnconfirmed(false);
+      if (row === "templates") {
+        templates.refresh();
+        setError(gt("Check your template selection and try again."));
+      } else if (row === "analysis") {
+        analyses.reload();
+        setError(gt("This preparation changed. Reopen it from the sidebar."));
+      } else if (row === "conflict") {
+        setError(
+          record.revision
+            ? gt("This application was changed elsewhere. Reload before saving.")
+            : gt(
+                "This application already exists with different details. Reload to see the saved version.",
+              ),
+        );
       } else {
+        if (
+          row.status === "sent" &&
+          records?.find((item) => item.id === row.id)?.status !== "sent"
+        ) {
+          const toast = toastManager.add({
+            title: gt("Submitted"),
+            description: row.company + " · " + row.position,
+            data: { hideCopyButton: true },
+            actionProps: {
+              children: gt("Record submission"),
+              onClick: () => {
+                toastManager.close(toast);
+                showSubmission(row.id);
+              },
+            },
+          });
+        }
         setRecords((current) =>
           record.revision && current
             ? current.map((item) => (item.id === row.id ? row : item))
-            : [row, ...(current ?? [])],
+            : [row, ...(current ?? []).filter((item) => item.id !== row.id)],
         );
         if (record.analysisVersion !== undefined) analyses.forget(record.id);
         else if (!record.revision) analyses.reload();
         dismiss();
         if (!record.revision) {
-          if (dirtyRef.current && active) rememberApplication(active.id);
+          if (discardRef.current && active) rememberApplication(active.id);
           else {
             setScopeId(null);
             select(row.id);
@@ -322,7 +437,12 @@ export function ApplicationWorkspace({
         }
       }
     } catch {
-      setError(gt("Could not save the application."));
+      setUnconfirmed(record.revision === 0);
+      setError(
+        record.revision
+          ? gt("Could not save the application.")
+          : gt("Could not confirm the save. Try again with the same details."),
+      );
     }
     setBusy(false);
   }
@@ -374,81 +494,121 @@ export function ApplicationWorkspace({
     setEditing(blank());
     if (isMobile) setOpenMobile(false);
   }
-  function cancelEditing() {
-    if (busy) return;
-    if (!editing) return;
+  function hasEdits() {
+    if (!editing) return false;
     const original = editing.revision === 0 ? blank(editing.id) : active;
-    const changed = review
+    return review
       ? Object.keys(changes).length > 0
       : (editing.revision === 0 && !!postingUrl) ||
-        (Object.keys(editing) as (keyof ApplicationInput)[]).some(
-          (key) => editing[key] !== original?.[key],
-        );
-    editingGuard.guard(changed, dismiss);
+          (Object.keys(editing) as (keyof ApplicationInput)[]).some(
+            (key) => editing[key] !== original?.[key],
+          );
   }
+  function cancelEditing() {
+    if (!busy && editing) editingGuard.guard(hasEdits(), dismiss);
+  }
+  useApplicationLeave(
+    () => !!discardRef.current || (!!editing?.revision && hasEdits()),
+    (proceed, keep) => {
+      if (busy) return keep();
+      if (discardRef.current) return leaveDocument(proceed, keep);
+      editingGuard.guard(
+        true,
+        () => {
+          dismiss();
+          proceed();
+        },
+        keep,
+      );
+    },
+  );
   const scope = active?.id === scopeId ? scopeId : null;
-  const navigation = records && (
+  function switchArea() {
+    leaveDocument(() => {
+      if (!chats && active) rememberApplication(active.id);
+      if (isMobile) setOpenMobile(false);
+      void navigate({ to: chats ? "/" : "/chats" });
+    });
+  }
+  const navigation = (
     <>
       <PreparationIndicator rows={analyses.rows} offline={analyses.offline} />
-      <ApplicationPicker
-        records={records}
+      <WorkspaceSidebar
+        chats={false}
+        onSwitch={switchArea}
         disabled={busy || !!editing}
-        scope={scope}
-        onAdd={addApplication}
-        onScope={(id) => {
-          guard(!!dirtyRef.current && !!id && id !== active?.id, () => {
-            setScopeId(id);
-            if (id && id !== active?.id) select(id);
-            if (id && isMobile) setOpenMobile(false);
-          });
-        }}
-      />
-      <ApplicationSidebar>
-        <SidebarGroup className="grow" role="navigation" aria-label={gt("Applications")}>
-          <PostingPreparations
-            rows={analyses.rows}
-            offline={analyses.offline}
-            disabled={busy || !!editing}
-            onOpen={(row) => void analyze({ action: "read", id: row.id })}
-            onReload={analyses.reload}
-          />
-          <ApplicationStages
-            letters={analyses.letters}
-            offline={analyses.offline}
-            records={scope ? records.filter((row) => row.id === scope) : records}
-            labels={statuses}
-            selected={active?.id}
-            disabled={busy || !!editing}
-            onSelect={(id, next) => {
-              if (isMobile) setOpenMobile(false);
-              if (active?.id !== id || target || (next && next !== area))
-                guard(!!dirtyRef.current, () => select(id, next));
-            }}
-            onChange={({ workspaceRoot: _, ...input }, status) => {
-              void submit({ ...input, status });
-            }}
-          />
-          {records.length === 0 && analyses.rows.length === 0 && (
-            <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-              <span>{gt("No applications yet")}</span>
-              <button
-                type="button"
-                disabled={busy || !!editing}
-                onClick={addApplication}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground disabled:cursor-default disabled:opacity-64"
-              >
-                <PlusIcon className="-mx-0.5 size-3" />
-                {gt("Add application")}
-              </button>
-            </div>
-          )}
-        </SidebarGroup>
-      </ApplicationSidebar>
+        action={
+          <SidebarHeaderIconButton
+            label={gt("New application")}
+            disabled={!records || busy || !!editing}
+            onClick={addApplication}
+          >
+            <SquarePenIcon />
+          </SidebarHeaderIconButton>
+        }
+      >
+        {records && (
+          <SidebarGroup className="grow" role="navigation" aria-label={gt("Applications")}>
+            <ApplicationPicker
+              records={records}
+              disabled={busy || !!editing}
+              scope={scope}
+              onAdd={addApplication}
+              onScope={(id) => {
+                const apply = () => {
+                  setScopeId(id);
+                  if (id && id !== active?.id) select(id);
+                  if (id && isMobile) setOpenMobile(false);
+                };
+                if (id && id !== active?.id) leaveDocument(apply);
+                else apply();
+              }}
+            />
+            <PostingPreparations
+              rows={analyses.rows}
+              offline={analyses.offline}
+              disabled={busy || !!editing}
+              onOpen={(row) => void analyze({ action: "read", id: row.id })}
+              onReload={analyses.reload}
+            />
+            <ApplicationStages
+              letters={analyses.letters}
+              offline={analyses.offline}
+              records={scope ? records.filter((row) => row.id === scope) : records}
+              labels={statuses}
+              selected={active?.id}
+              disabled={busy || !!editing}
+              onSelect={(id, next) => {
+                if (isMobile) setOpenMobile(false);
+                if (active?.id !== id || thread || (next && next !== area))
+                  leaveDocument(() => select(id, next));
+              }}
+              onChange={({ workspaceRoot: _, ...input }, status) => {
+                void submit({ ...input, status });
+              }}
+            />
+            {records.length === 0 && analyses.rows.length === 0 && (
+              <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
+                <span>{gt("No applications yet")}</span>
+                <button
+                  type="button"
+                  disabled={busy || !!editing}
+                  onClick={addApplication}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground disabled:cursor-default disabled:opacity-64"
+                >
+                  <PlusIcon className="-mx-0.5 size-3" />
+                  {gt("Add application")}
+                </button>
+              </div>
+            )}
+          </SidebarGroup>
+        )}
+      </WorkspaceSidebar>
     </>
   );
   const creating = editing?.revision === 0;
   const firstStep = creating && step === "position";
-  const mounted = target && active && routeProject === applicationProject(active.id);
+  const mounted = thread && active && routeProject === applicationProject(active.id);
   const form = editing && (
     <form
       className={creating ? "flex min-h-0 flex-col" : "space-y-6"}
@@ -488,7 +648,7 @@ export function ApplicationWorkspace({
                 : editing.position + " · " + editing.company}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {analyses.stale
+              {analyses.stale && !unconfirmed
                 ? gt("This preparation changed. Reopen it from the sidebar.")
                 : !firstStep
                   ? gt("These details are optional. You can add them later.")
@@ -591,6 +751,7 @@ export function ApplicationWorkspace({
                     }[key]
                   }
                   <Input
+                    ref={key === "company" ? companyInput : undefined}
                     type={key === "deadline" ? "date" : "text"}
                     required={required}
                     autoFocus={creating && key === "contact"}
@@ -672,6 +833,7 @@ export function ApplicationWorkspace({
               disabled={busy}
               onClick={() => {
                 setError("");
+                setUnconfirmed(false);
                 setStep("position");
               }}
             >
@@ -719,7 +881,7 @@ export function ApplicationWorkspace({
     >
       <DialogPopup
         aria-label={gt("New application")}
-        initialFocus={review ? false : postingUrlInput}
+        initialFocus={review ? false : Welcome ? companyInput : postingUrlInput}
         showCloseButton={false}
         bottomStickOnMobile={false}
         className="max-w-xl overflow-hidden"
@@ -729,31 +891,47 @@ export function ApplicationWorkspace({
       </DialogPopup>
     </Dialog>
   );
-  if (target && (!routeProject || !isApplicationProject(routeProject))) {
+  if (Welcome)
+    return (
+      <>
+        <Welcome onCreate={addApplication} />
+        {createDialog}
+      </>
+    );
+  if (chats) {
+    return (
+      <GeneralChats background={background} onSwitch={switchArea}>
+        {thread}
+      </GeneralChats>
+    );
+  }
+  if (thread && !routeProject) {
     return (
       <>
         {navigation}
         {createDialog}
-        <ThreadRouteView target={target} background={background} />
+        {thread}
       </>
     );
   }
   if (!records)
     return (
-      <div className="m-auto text-sm text-muted-foreground">
-        {error ? (
-          <Button
-            onClick={() => {
-              setError("");
-              setRequest(() => Effect.suspend(() => load));
-            }}
-          >
-            {gt("Try again")}
-          </Button>
-        ) : (
-          gt("Loading…")
-        )}
-      </div>
+      <>
+        {navigation}
+        <SidebarInset className="h-dvh" inert={background}>
+          {error ? (
+            <WorkspaceError
+              reason="load"
+              onRetry={() => {
+                setError("");
+                setRequest(() => Effect.suspend(() => load));
+              }}
+            />
+          ) : (
+            <div className="m-auto text-sm text-muted-foreground">{gt("Loading…")}</div>
+          )}
+        </SidebarInset>
+      </>
     );
   const overview = (details: ReactNode) => (
     <main className="min-h-0 min-w-0 flex-1">
@@ -764,9 +942,9 @@ export function ApplicationWorkspace({
           applicationId={active.id}
           key={active.id}
           selected={area}
-          dirtyRef={dirtyRef}
+          discardRef={discardRef}
           setSelected={(next) => {
-            if (next !== area) guard(!!dirtyRef.current, () => setArea(next));
+            if (next !== area) leaveDocument(() => selectArea(active.id, next));
           }}
           controls={
             mounted ? (
@@ -774,7 +952,7 @@ export function ApplicationWorkspace({
             ) : (
               <ApplicationPanelControls
                 available={ready && !busy}
-                open={(request) => guard(!!dirtyRef.current, () => void openPanel(active, request))}
+                open={(request) => leaveDocument(() => void openPanel(active, request))}
               />
             )
           }
@@ -792,8 +970,10 @@ export function ApplicationWorkspace({
                 title={gt("Edit")}
                 disabled={busy}
                 onClick={() => {
-                  const { workspaceRoot: _, ...input } = active;
-                  setEditing(input);
+                  leaveDocument(() => {
+                    const { workspaceRoot: _, ...input } = active;
+                    setEditing(input);
+                  });
                 }}
               >
                 <PencilIcon />
@@ -809,6 +989,13 @@ export function ApplicationWorkspace({
                 <span>{value || gt("Not set")}</span>
               </div>
             ))}
+            <ApplicationSubmissions
+              key={active.id}
+              applicationId={active.id}
+              discardRef={discardRef}
+              requested={submissionRequest === active.id}
+              onRequestHandled={() => setSubmissionRequest(null)}
+            />
           </section>
           {[
             [gt("Job posting"), active.posting],
@@ -852,13 +1039,13 @@ export function ApplicationWorkspace({
       {confirmation}
       {!creating && editingGuard.confirmation}
       {createDialog}
-      {mounted && target && active ? (
+      {mounted && active ? (
         <ChatDocumentProvider key={active.id}>
           <ApplicationPanel
             value={{
               projectId: applicationProject(active.id),
               guardNavigation: (action) =>
-                guard(!!dirtyRef.current, () => {
+                leaveDocument(() => {
                   // A direct link need not match the last sidebar selection. Keep the
                   // current application when deleting its last chat returns to the index.
                   rememberApplication(active.id);
@@ -872,12 +1059,125 @@ export function ApplicationWorkspace({
               },
             }}
           >
-            <ThreadRouteView target={target} background={background} />
+            {thread}
           </ApplicationPanel>
         </ChatDocumentProvider>
+      ) : (thread || visit) && !active ? (
+        <SidebarInset className="h-dvh">
+          <WorkspaceError reason="application" fromChat={!!thread} />
+        </SidebarInset>
       ) : (
         overview(null)
       )}
     </div>
+  );
+}
+
+export function WorkspaceError(
+  props:
+    | { reason: "missing" | "unreachable" }
+    | { reason: "application"; fromChat: boolean }
+    | { reason: "load"; onRetry: () => void },
+) {
+  const gt = useGT();
+  const reconnect = useAtomCommand(serverConnection.retryNow);
+  const { title, description, retry } = {
+    missing: {
+      title: gt("Chat not found"),
+      description: gt("Check the link. The chat may have been deleted or archived."),
+      retry: null,
+    },
+    application: {
+      title: gt("Application not found"),
+      description:
+        props.reason === "application" && props.fromChat
+          ? gt("The application this chat belongs to is no longer available.")
+          : null,
+      retry: null,
+    },
+    unreachable: {
+      title: gt("Could not reach the server"),
+      description: gt("Check your connection and try again."),
+      retry: () => void reconnect(),
+    },
+    load: {
+      title: gt("Could not load applications"),
+      description: null,
+      retry: props.reason === "load" ? props.onRetry : null,
+    },
+  }[props.reason];
+  return (
+    <Empty>
+      <EmptyHeader role="alert">
+        <EmptyTitle>{title}</EmptyTitle>
+        {description && <EmptyDescription>{description}</EmptyDescription>}
+      </EmptyHeader>
+      <div className="flex flex-wrap justify-center gap-2">
+        {retry && <Button onClick={retry}>{gt("Try again")}</Button>}
+        {props.reason !== "load" && (
+          <Button variant="outline" render={<Link to="/" replace />}>
+            <BriefcaseBusinessIcon />
+            {gt("Applications")}
+          </Button>
+        )}
+        <Button variant="outline" render={<Link to="/chats" replace />}>
+          <MessagesSquareIcon />
+          {gt("Chats")}
+        </Button>
+      </div>
+    </Empty>
+  );
+}
+
+function GeneralChats({
+  background,
+  onSwitch,
+  children,
+}: {
+  background: boolean;
+  onSwitch: () => void;
+  children: ReactElement | undefined;
+}) {
+  const gt = useGT();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const { startScratchThread, scratchWorkspaceRootFor } = useScratchProject();
+  const [starting, setStarting] = useState(false);
+  const disabled = starting || scratchWorkspaceRootFor() === null;
+  async function start() {
+    if (disabled) return;
+    setStarting(true);
+    if (isMobile) setOpenMobile(false);
+    await startScratchThread().finally(() => setStarting(false));
+  }
+  return (
+    <>
+      <WorkspaceSidebar
+        chats
+        disabled={starting}
+        onSwitch={onSwitch}
+        action={
+          <SidebarHeaderIconButton
+            label={gt("New chat")}
+            onClick={() => void start()}
+            disabled={disabled}
+          >
+            <SquarePenIcon />
+          </SidebarHeaderIconButton>
+        }
+      />
+      {children ?? (
+        <SidebarInset inert={background} className="h-dvh">
+          <WorkspacePageHeader>
+            <h1 className="text-sm font-medium">{gt("Chats")}</h1>
+          </WorkspacePageHeader>
+          <Empty>
+            <Button onClick={() => void start()} disabled={disabled}>
+              <SquarePenIcon />
+              {gt("New chat")}
+            </Button>
+          </Empty>
+        </SidebarInset>
+      )}
+    </>
   );
 }

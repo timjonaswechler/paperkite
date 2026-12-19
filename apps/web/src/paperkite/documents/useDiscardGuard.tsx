@@ -12,16 +12,23 @@ import { Button } from "../../components/ui/button";
 
 export function useDiscardGuard() {
   const gt = useGT();
-  const [pending, setPending] = useState<(() => void) | null>(null);
-  function guard(changed: boolean, proceed: () => void) {
-    if (changed) setPending(() => proceed);
+  const [pending, setPending] = useState<{
+    proceed: () => void;
+    keep?: (() => void) | undefined;
+  } | null>(null);
+  function guard(changed: boolean, proceed: () => void, keep?: () => void) {
+    if (changed) setPending({ proceed, keep });
     else proceed();
+  }
+  function keepEditing() {
+    setPending(null);
+    pending?.keep?.();
   }
   const confirmation = (
     <AlertDialog
       open={pending !== null}
       onOpenChange={(open) => {
-        if (!open) setPending(null);
+        if (!open) keepEditing();
       }}
     >
       <AlertDialogPopup>
@@ -29,14 +36,14 @@ export function useDiscardGuard() {
           <AlertDialogTitle>{gt("Unsaved changes")}</AlertDialogTitle>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogAction variant="outline" onClick={() => setPending(null)}>
+          <AlertDialogAction variant="outline" onClick={keepEditing}>
             {gt("Keep editing")}
           </AlertDialogAction>
           <Button
             variant="destructive"
             onClick={() => {
               setPending(null);
-              pending?.();
+              pending?.proceed();
             }}
           >
             {gt("Discard changes")}

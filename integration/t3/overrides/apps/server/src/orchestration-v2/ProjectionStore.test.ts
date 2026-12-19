@@ -3390,6 +3390,12 @@ it.effect("SQL list older settled threads below a cursor", () =>
     assert.deepEqual(next.threadIds, [id("c"), id("d"), id("snoozed")]);
     assert.deepEqual(yield* list(before, 25, []), { threadIds: [], counts: [] });
     yield* assertShellIndexCoversShells();
+    const scope = [ProjectId.make("project:a")] as const;
+    assert.deepEqual((yield* list(before, 0, scope)).counts, [{ projectId: scope[0], count: 4 }]);
+    const page = yield* list(before, 2, scope);
+    assert.deepEqual(page.threadIds, [id("a"), id("b")]);
+    const cursor = { settledAt: DateTime.formatIso(at(4)), threadId: id("b") };
+    assert.deepEqual((yield* list(cursor, 2, scope)).threadIds, [id("c"), id("snoozed")]);
     const scoped = yield* list(before, 0, [ProjectId.make("project:b")]);
     assert.deepEqual(scoped, {
       threadIds: [],

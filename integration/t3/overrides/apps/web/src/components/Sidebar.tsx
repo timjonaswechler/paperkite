@@ -210,11 +210,7 @@ import { stackedThreadToast, toastManager } from "./ui/toast";
 import { titleRegenerationToast } from "./threadTitleRegenerationToast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "../lib/threadReference";
-import {
-  ApplicationPickerSlot,
-  ApplicationSidebarSlot,
-  useApplicationSidebar,
-} from "../paperkite/ApplicationSidebar";
+import { ApplicationSidebarSlot, useApplicationSidebar } from "../paperkite/ApplicationSidebar";
 import { SidebarContent, SidebarGroup, useSidebar } from "./ui/sidebar";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
@@ -804,9 +800,28 @@ function readRouteThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : threadRefKey(ref);
 }
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
+  const workspace = useApplicationSidebar();
+  return (
+    <SidebarFolderDrop>
+      <SidebarChromeHeader isElectron={isElectron} />
+      <ApplicationSidebarSlot />
+      {!workspace?.applications && (
+        <ThreadList routeReveal={routeReveal} workspaceHeader={workspace !== null} />
+      )}
+      <SidebarChromeFooter />
+    </SidebarFolderDrop>
+  );
+}
+
+function ThreadList({
+  routeReveal,
+  workspaceHeader,
+}: {
+  routeReveal: SidebarRouteReveal;
+  workspaceHeader: boolean;
+}) {
   const gt = useGT();
   const messages = useMessages();
-  const applicationSidebar = useApplicationSidebar();
   const {
     projects,
     serverConfig,
@@ -969,7 +984,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? null
       : new Set(
           chosenProjectGroups.flatMap((project) =>
-            project.memberProjectRefs.map((projectRef) => `${projectRef.projectId}`),
+            project.memberProjectRefs
+              .filter((ref) => !isApplicationProject(ref.projectId))
+              .map((ref) => ref.projectId),
           ),
         );
   const threads = useQuietThreadShells().filter(
@@ -1028,24 +1045,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   // Pinning from a row keeps rows in place while the menu is open.
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
-  const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  // Apply the same boundary to paged, older conversations and their counts.
+  // Search, older pages and counts must all exclude hidden application projects.
   const scopedProjectKeys =
     (revealWidensScope ? null : chosenScopeProjectKeys) ??
     (projects.some((project) => isApplicationProject(project.id))
       ? new Set(
           projects
             .filter((project) => !isApplicationProject(project.id))
-            .map((project) => String(project.id)),
+            .map((project) => project.id),
         )
       : null);
   const threadSearch = useThreadSearch(
     threadSearchQuery,
-    scopedProjectGroups.length === 0
-      ? {}
-      : {
-          projectIds: scopedProjectRefs.map((projectRef) => projectRef.projectId),
-        },
+    scopedProjectKeys === null ? {} : { projectIds: [...scopedProjectKeys] },
   );
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const visibleDraftSessionCount = useComposerDraftStore((store) => {
@@ -1057,7 +1069,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       if (!composerDraftHasUserContent(store.draftsByThreadKey[draftKey])) {
         continue;
       }
-      if (scopedProjectKeys !== null && !scopedProjectKeys.has(`${session.projectId}`)) {
+      if (scopedProjectKeys !== null && !scopedProjectKeys.has(session.projectId)) {
         continue;
       }
       count += 1;
@@ -2941,8 +2953,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
-    <SidebarFolderDrop>
-      <SidebarChromeHeader isElectron={isElectron} />
+    <section aria-label={gt("Chats")} className="flex min-h-0 flex-1 flex-col">
       <SidebarContent
         ref={sidebarContentRef}
         className="min-h-full"
@@ -2950,8 +2961,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects
-              projectScope={<ApplicationPickerSlot />}
-              scopeIncludesCreate={applicationSidebar}
+              projectScope={null}
+              scopeIncludesCreate={workspaceHeader}
               onNewThread={handleNewThreadClick}
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
@@ -2978,11 +2989,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           </SidebarGroup>
         }
       >
-        {!isSearchingThreads && <ApplicationSidebarSlot />}
-        <SidebarGroup
-          className={applicationSidebar && !isSearchingThreads ? undefined : "flex-1"}
-          role="presentation"
-        >
+        <SidebarGroup className="flex-1" role="presentation">
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <TooltipProvider
@@ -3434,7 +3441,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
-      <SidebarChromeFooter />
-    </SidebarFolderDrop>
+    </section>
   );
 }

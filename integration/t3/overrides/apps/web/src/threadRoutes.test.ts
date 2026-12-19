@@ -169,7 +169,7 @@ describe("threadRoutes", () => {
         draftThreadExists: false,
       }),
     ).toBe("missing");
-    // A link to an environment this app has no connection to never bootstraps.
+    // A failed server connection cannot confirm that a chat is missing.
     expect(
       resolveThreadRouteRenderState({
         bootstrapComplete: false,
@@ -228,7 +228,7 @@ describe("threadRoutes", () => {
   });
 
   it.each(["missing", "deleted", "archived"] as const)(
-    "redirects an unlisted thread only after detail confirms it is %s",
+    "reports an unlisted thread as missing only after detail confirms it is %s",
     (outcome) => {
       const route = {
         bootstrapComplete: isThreadRouteSnapshotAuthoritative("live"),
@@ -271,7 +271,7 @@ describe("threadRoutes", () => {
     },
   );
 
-  it("waits for the live shell before redirecting a deleted thread", () => {
+  it("waits for the live shell before reporting a deleted thread as missing", () => {
     expect(
       resolveThreadRouteRenderState({
         bootstrapComplete: isThreadRouteSnapshotAuthoritative("cached"),

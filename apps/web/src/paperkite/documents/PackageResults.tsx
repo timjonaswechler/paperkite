@@ -5,8 +5,6 @@ import {
   type PackagePlan,
   type Measurement,
 } from "@paperkite/contracts/packages";
-import { Base64 } from "effect/encoding";
-import * as Result from "effect/Result";
 import { useGT } from "gt-react";
 import { Download, Eye, Archive, History, Copy } from "lucide-react";
 import { useState } from "react";
@@ -22,15 +20,7 @@ import { Spinner } from "../../components/ui/spinner";
 import { Pdf } from "./Controls";
 import { partKeys, sizeLabel, sourceTitle } from "./packageDraft";
 import { requestPackage } from "./packageApi";
-
-function download(name: string, blob: Blob) {
-  const link = document.createElement("a");
-  const url = URL.createObjectURL(blob);
-  link.href = url;
-  link.download = name;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
+import { download, downloadPdf } from "./packageDownload";
 
 function measured(bytes: number, limit: number | null) {
   return (
@@ -82,11 +72,6 @@ async function downloadArchive(
     archive.file(pdfName(output.name), await read(i), { base64: true });
   }
   download(name, await archive.generateAsync({ type: "blob", compression: "STORE" }));
-}
-function downloadPdf(name: string, data: string) {
-  const bytes = Base64.decode(data);
-  if (Result.isFailure(bytes)) throw new Error("Invalid PDF");
-  download(name, new Blob([new Uint8Array(bytes.success)], { type: "application/pdf" }));
 }
 
 function SavedPackage({
@@ -276,6 +261,9 @@ export function PackageResults({
           {new Date(latest.created).toLocaleString()}
         </time>
       </div>
+      <p className="text-sm text-muted-foreground">
+        {gt("Downloads save a copy on this device. You send the application yourself.")}
+      </p>
       {render(latest)}
       {older.length > 0 && (
         <div className="space-y-2 border-t pt-3">

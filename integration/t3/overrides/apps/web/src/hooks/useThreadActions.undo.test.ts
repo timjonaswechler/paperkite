@@ -22,13 +22,14 @@ const commands = vi.hoisted(() => ({
   reorderActive: vi.fn(),
 }));
 const router = vi.hoisted(() => {
-  const listeners = new Set<(event: { action: { type: string } }) => void>();
+  type Listener = (event: { action: { type: string }; location: { pathname: string } }) => void;
+  const listeners = new Set<Listener>();
   return {
     navigate: vi.fn(async () => {}),
     state: { location: { href: "/" }, matches: [{ params: {} as Record<string, string> }] },
     history: {
       listeners,
-      subscribe: (listener: (event: { action: { type: string } }) => void) => {
+      subscribe: (listener: Listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
@@ -271,14 +272,21 @@ describe("archive navigation", () => {
 
 describe("delete navigation", () => {
   it.each([
-    { type: "REPLACE", by: "the app's missing-thread redirect", fallsBack: true },
-    { type: "PUSH", by: "the user opening another thread", fallsBack: false },
-  ])("falls back: $fallsBack after $by while deleting", async ({ type, fallsBack }) => {
+    {
+      type: "REPLACE",
+      pathname: "/threads/thread",
+      by: "clearing the prompt parameter",
+      fallsBack: true,
+    },
+    { type: "REPLACE", pathname: "/chats", by: "choosing the Chats link", fallsBack: false },
+    { type: "PUSH", pathname: "/threads/other", by: "opening another thread", fallsBack: false },
+  ])("falls back: $fallsBack after $by while deleting", async ({ type, pathname, fallsBack }) => {
     router.state.matches[0]!.params = {
       threadId: target.threadId,
     };
     commands.delete.mockImplementation(async () => {
-      for (const listener of router.history.listeners) listener({ action: { type } });
+      for (const listener of router.history.listeners)
+        listener({ action: { type }, location: { pathname } });
       return { _tag: "Success", value: undefined };
     });
     expect((await useThreadActions().deleteThread(target))._tag).toBe("Success");

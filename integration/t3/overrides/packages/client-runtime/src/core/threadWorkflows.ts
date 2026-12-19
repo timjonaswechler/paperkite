@@ -9,6 +9,7 @@ import type {
   OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts";
 import { isCompactionCommandMessage } from "@t3tools/contracts";
+import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import { copySorted } from "@t3tools/shared/Array";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
@@ -24,6 +25,7 @@ export interface WorkflowProjection {
     | "archivedAt"
     | "deletedAt"
   >;
+  readonly turnItems: ReadonlyArray<Pick<OrchestrationV2TurnItem, "type" | "runId">>;
   readonly runs: ReadonlyArray<
     Pick<
       OrchestrationV2Run,
@@ -66,6 +68,7 @@ type OrchestrationV2ProjectedTurnItem = {
 
 export interface QueuedThreadRun<ProjectionData extends WorkflowProjection = WorkflowProjection> {
   readonly run: ProjectionData["runs"][number];
+  readonly stopBlocksPromotion: boolean;
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly messageId: ProjectionData["messages"][number]["id"];
@@ -172,6 +175,17 @@ export function createThreadWorkflows<Projection extends WorkflowProjection>() {
     );
   }
 
+  // The server rejects steering as soon as Stop reaches this run, even while it reads as running.
+  function runStopRequested(projection: Projection | null, runId: Run["id"] | null | undefined) {
+    return (
+      runId != null &&
+      projection !== null &&
+      projection.turnItems.some(
+        (item) => item.runId === runId && item.type === "run_interrupt_request",
+      )
+    );
+  }
+
   function threadCanSteer(
     projection: Projection | null,
     input: {
@@ -183,6 +197,7 @@ export function createThreadWorkflows<Projection extends WorkflowProjection>() {
     const turns = projection && resolveThreadProviderSession(projection)?.capabilities.turns;
     // A steer submitted before the session attaches can wait for its provider turn.
     if (turns && !supportsSteering(turns)) return false;
+    if (runStopRequested(projection, input.activeRunId)) return false;
     return !compactionBlocksSteering({
       compactCommandIsActive: input.compactCommandIsActive,
       compactionRunning: input.compactionRunning,
@@ -250,8 +265,11 @@ export function createThreadWorkflows<Projection extends WorkflowProjection>() {
       projection.providerTurns.some(
         (turn) => turn.runAttemptId === activeRun.activeAttemptId && turn.status === "running",
       );
+    const waiting = getUserQueuedThreadRuns(projection);
+    const stopRequested =
+      waiting.length > 0 && !promoteSkipsCompaction && runStopRequested(projection, activeRun?.id);
     const queuedRuns = copySorted(
-      getUserQueuedThreadRuns(projection),
+      waiting,
       (left, right) =>
         (left.queuePosition ?? left.ordinal) - (right.queuePosition ?? right.ordinal) ||
         left.ordinal - right.ordinal,
@@ -259,6 +277,8 @@ export function createThreadWorkflows<Projection extends WorkflowProjection>() {
       const message = projection.messages.find((candidate) => candidate.id === run.userMessageId);
       return {
         run,
+        // A standalone slash command moves to the front of the queue without steering.
+        stopBlocksPromotion: stopRequested && !(message && isSlashCommand(message)),
         // A queued guest message shows the guest's words; the agent still gets the attributed text.
         text: message?.context?.guest?.text ?? message?.text ?? resolve(msg("Queued message")),
         attachments: message?.attachments ?? [],

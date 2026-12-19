@@ -766,6 +766,9 @@ export function TemplateImport({
 }) {
   const gt = useGT();
   const versionLabel = useVersionLabel();
+  const storageHint = gt(
+    "Paperkite keeps the original file on this server after you approve the template.",
+  );
   const [data, setData] = useState<ImportSession | null>(null);
   const [mount, setMount] = useState(0);
   const [listQuery, refreshList] = useState({ kind });
@@ -776,6 +779,7 @@ export function TemplateImport({
   const [saved, setSaved] = useState("");
   const { busy, run, error, setError } = useDocumentActions();
   const [reading, setReading] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const { guard, confirmation } = useDiscardGuard();
   const [failed, setFailed] = useState(false);
   const [locked, lock] = useState(false);
@@ -797,6 +801,22 @@ export function TemplateImport({
     );
     return () => controller.abort();
   }, [listQuery, data]);
+  const resume = async (id: string, verifyUpload = false) => {
+    setSaved("");
+    const response = await run({ action: "resumeImport", id });
+    if (verifyUpload) {
+      if (response.type === "error" && response.reason === "storage") {
+        setUnconfirmed(id);
+        setError(gt("The server did not confirm the upload."));
+        return;
+      }
+      setUnconfirmed(null);
+      if (response.type === "error" && response.reason === "conflict")
+        setError(gt("No draft found. Choose the file again."));
+    }
+    if (response.type === "session") show(response);
+    else refreshList({ kind });
+  };
   const read = async (files: File[], ticket?: { id: string; revision: number }) => {
     setSaved("");
     const [file] = files;
@@ -824,20 +844,21 @@ export function TemplateImport({
           .slice(0, -ext.length - 1)
           .trim()
           .slice(0, 120) || ext;
-      const response = await run(
-        ticket
-          ? { action: "replaceImport", ...ticket, original }
-          : { action: "beginImport", id: randomUUID(), kind, name, original },
-      );
+      const request: DocumentRequest = ticket
+        ? { action: "replaceImport", ...ticket, original }
+        : { action: "beginImport", id: randomUUID(), kind, name, original };
+      const response = await run(request);
       if (response.type === "session") show(response);
+      else if (
+        request.action === "beginImport" &&
+        response.type === "error" &&
+        response.reason === "storage"
+      ) {
+        // The server may have stored the original before its response was lost.
+        await resume(request.id, true);
+      }
     } else setError(gt("Could not read the file."));
     setReading(false);
-  };
-  const resume = async (id: string) => {
-    setSaved("");
-    const response = await run({ action: "resumeImport", id });
-    if (response.type === "session") show(response);
-    else refreshList({ kind });
   };
   const close = () => {
     setFailed(false);
@@ -845,14 +866,14 @@ export function TemplateImport({
     select(null);
     setError("");
   };
-  const disabled = busy || reading || !!data || !!selected;
+  const disabled = busy || reading || !!data || !!selected || !!unconfirmed;
   const onFiles = (files: File[]) => void read(files);
   const versionsButton = versions.length > 0 && (
     <Button
       variant="outline"
       size="multiline"
       className="max-w-full"
-      disabled={busy || reading}
+      disabled={disabled}
       onClick={() => {
         setError("");
         select(versions.find((v) => v.id === selectedId) ?? versions[0]!);
@@ -864,7 +885,11 @@ export function TemplateImport({
       </span>
     </Button>
   );
-  const notices = (catalog === null || (!inSettings && !!items?.length) || error || saved) && (
+  const notices = (catalog === null ||
+    (!inSettings && !!items?.length) ||
+    error ||
+    saved ||
+    unconfirmed) && (
     <div className="min-w-0 space-y-1">
       {catalog !== null ? (
         !inSettings &&
@@ -874,7 +899,7 @@ export function TemplateImport({
               variant="ghost"
               size="sm"
               className="max-w-[min(100%,15rem)]"
-              disabled={busy || reading}
+              disabled={disabled}
               onClick={() => void resume(item.id)}
             >
               <span className="truncate">
@@ -893,6 +918,16 @@ export function TemplateImport({
           {error}
         </p>
       )}
+      {unconfirmed && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy || reading}
+          onClick={() => void resume(unconfirmed, true)}
+        >
+          {gt("Check upload")}
+        </Button>
+      )}
       {saved && (
         <p className="text-xs text-muted-foreground wrap-anywhere" role="status">
           {gt("Saved {name}", { name: saved })}
@@ -907,6 +942,7 @@ export function TemplateImport({
           id={kind === "cv" ? "template-cv" : "template-cover"}
           title={kind === "cv" ? gt("CV") : gt("Cover letter")}
           section
+          description={storageHint}
           footer={kind === "cover" && <CoverLetterSettings />}
           disabled={disabled}
           loading={busy || reading}
@@ -935,12 +971,17 @@ export function TemplateImport({
           <div className="flex flex-wrap items-center gap-2">
             <TemplateFileInput
               label={kind === "cv" ? gt("Import CV") : gt("Import cover letter")}
-              title={gt("Imports are saved on this server until you approve or delete them.")}
+              title={storageHint}
               disabled={disabled}
               loading={busy || reading}
               onFiles={onFiles}
             >
               {children}
+              {children && (
+                <p className="mb-2 w-full text-center text-xs text-muted-foreground">
+                  {storageHint}
+                </p>
+              )}
             </TemplateFileInput>
             {versionsButton}
           </div>
@@ -1042,7 +1083,7 @@ export function DocumentSetup() {
         {gt(
           "For LaTeX projects, upload a ZIP containing only the files you want to share on this server.",
         )}{" "}
-        {gt("Imports are saved on this server until you approve or delete them.")}
+        {gt("Paperkite keeps the original file on this server after you approve the template.")}
       </p>
       <div className="@container">
         <div className="grid grid-cols-1 gap-2 @min-[29rem]:grid-cols-2">

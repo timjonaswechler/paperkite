@@ -806,7 +806,7 @@ function OpenCommandPaletteDialog(props: {
       projectPickerEntries.find((entry) => entry.isPreferred)?.group.displayName ??
       currentProject?.title ??
       null;
-    if (activeProjectTitle) {
+    if (activeProjectTitle && pathname !== "/chats") {
       actionItems.push({
         kind: "action",
         value: "action:new-thread",

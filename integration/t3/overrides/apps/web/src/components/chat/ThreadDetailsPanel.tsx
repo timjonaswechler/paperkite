@@ -1,10 +1,9 @@
-import type { EditorId } from "@t3tools/contracts/single-server";
-import type { ProjectId } from "@t3tools/contracts/single-server";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/single-server";
-import type { ThreadId } from "@t3tools/contracts/single-server";
-import type { ComposerThreadTarget } from "../../composerDraftStore";
+import type {
+  EditorId,
+  ResolvedKeybindingsConfig,
+  ThreadId,
+} from "@t3tools/contracts/single-server";
 import type { DraftId } from "../../composerDraftStore";
-import type { EnvMode } from "../../paperkite/WorkspacePresentation";
 
 import { T, useGT } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
@@ -35,32 +34,13 @@ interface ThreadDetailsPanelProps extends Pick<
   "anchor" | "handle"
 > {
   applicationChats?: ReactNode;
-  forceNewWorktree?: boolean;
   threadId: ThreadId;
-  projectId: ProjectId;
-  worktreePath: string | null;
-  isServerThread: boolean;
-  draftId?: DraftId;
-  composerDraftTarget: ComposerThreadTarget;
-  activeProjectName: string | undefined;
+  draftId?: DraftId | undefined;
   keybindings: ResolvedKeybindingsConfig;
   availableEditors: ReadonlyArray<EditorId>;
   showOpenInPicker: boolean;
   openInShortcutEnabled: boolean;
   gitCwd: string | null;
-  workspaceMutationId: string | null;
-  isGitRepo: boolean;
-  /** False when no worktree can come from this folder, so it offers no workspace modes. */
-  offersWorkspaceModes: boolean;
-  onEnvModeChange: (mode: EnvMode) => void;
-  envMode: EnvMode;
-  activeThreadBranchOverride?: string | null;
-  onActiveThreadBranchOverrideChange?: (branch: string | null) => void;
-  startFromOrigin?: boolean;
-  onStartFromOriginChange?: (startFromOrigin: boolean) => void;
-  onCheckoutPullRequestRequest?: (reference: string) => void;
-  onComposerFocusRequest?: () => void;
-  onOpenChanges?: () => void;
   usage: ThreadDetailsUsageInput;
 }
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
@@ -104,37 +84,29 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       }}
     >
       {(density) => {
-        // Section flags follow the rows that will render, so no empty section steals the divider rule.
-        const show = {
-          environment: false,
-          openIn:
-            !props.applicationChats &&
-            density !== "essential" &&
-            visible.openIn &&
-            props.showOpenInPicker,
-        };
+        const showOpenIn =
+          !props.applicationChats &&
+          density !== "essential" &&
+          visible.openIn &&
+          props.showOpenInPicker;
         return (
           <>
             <div className="group/details-items">
               {props.applicationChats}
-              {show.environment || show.openIn ? (
+              {showOpenIn ? (
                 <ThreadDetailsSection
                   headingId="thread-details-workspace-heading"
                   title={gt("Workspace")}
                   separated={false}
                   showHeading={false}
                 >
-                  <div className="flex flex-col">
-                    {show.openIn ? (
-                      <OpenInPicker
-                        keybindings={props.keybindings}
-                        availableEditors={props.availableEditors}
-                        openInCwd={props.gitCwd}
-                        enableShortcut={props.openInShortcutEnabled}
-                        displayMode="panel"
-                      />
-                    ) : null}
-                  </div>
+                  <OpenInPicker
+                    keybindings={props.keybindings}
+                    availableEditors={props.availableEditors}
+                    openInCwd={props.gitCwd}
+                    enableShortcut={props.openInShortcutEnabled}
+                    displayMode="panel"
+                  />
                 </ThreadDetailsSection>
               ) : null}
 

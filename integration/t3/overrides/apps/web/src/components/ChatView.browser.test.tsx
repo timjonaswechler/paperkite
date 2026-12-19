@@ -1,11 +1,17 @@
-import type { Letter, LetterRequest } from "@paperkite/contracts/documents";
+import type {
+  DocumentRequest,
+  Letter,
+  LetterRequest,
+  Snapshot,
+} from "@paperkite/contracts/documents";
 import type {
   AnalysisCommand,
   PostingAnalysis,
   ApplicationSave,
 } from "@t3tools/contracts/single-server/applications";
 import { readLocalApi } from "~/localApi";
-import { createMemoryHistory } from "@tanstack/react-router";
+import { createBrowserHistory, createMemoryHistory } from "@tanstack/react-router";
+import { ConnectionError } from "@t3tools/client-runtime/single-server/model";
 import { projectRef, threadRef } from "@t3tools/client-runtime/single-server/references";
 import type { CDPSession } from "vite-plus/test/browser-playwright";
 import * as Schema from "effect/Schema";
@@ -20,11 +26,14 @@ import {
   ProviderSessionId,
   ProviderInstanceId,
   ProviderDriverKind,
+  OrchestrationDispatchCommandError,
+  OrchestrationV2GetThreadProjectionError,
   OrchestrationV2ThreadLaunchError,
   type ThreadContextRecord,
   OrchestrationV2ThreadShell,
   ORCHESTRATION_V2_WS_METHODS,
   RunId,
+  ScheduledTaskId,
   ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts/single-server";
@@ -33,7 +42,9 @@ import {
   compileResolvedKeybindingsConfig,
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
@@ -54,6 +65,7 @@ import { usePromptStashStore } from "~/promptStashStore";
 import { selectSelectedRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { serverShell } from "~/state/shell";
 import { threadDetails, threadShells } from "~/state/threads";
 import {
   PROJECT_ID,
@@ -458,6 +470,17 @@ it("a failed image-only first send of a new thread keeps the new draft", async (
   await expect.element(editor).toHaveTextContent("next draft");
   // With no text there is nothing to copy.
   expect(page.getByText("Copy message", { exact: true }).query()).toBeNull();
+  const restore = page.getByRole("button", { name: "Restore prompt" });
+  await restore.click();
+  await expect.element(editor).toHaveTextContent("next draft");
+  await expect.element(page.getByRole("img", { name: "shot.png" })).not.toBeInTheDocument();
+
+  await userEvent.click(editor);
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await restore.click();
+  await expect.element(page.getByRole("img", { name: "shot.png" })).toBeVisible();
+  await expect.element(restore).not.toBeInTheDocument();
+  expect(launch.calls).toHaveLength(1);
 });
 
 it.each(["new", "existing"] as const)(
@@ -735,6 +758,89 @@ it("a rejected send leaves the timeline when a new draft was typed meanwhile", a
   await expect.element(page.getByText("Failed prompt")).not.toBeInTheDocument();
   expect(editor.element().textContent).toContain("Next draft");
 });
+
+it.each(["click", "shortcut", "stopping", "live stop", "stop rejected"] as const)(
+  "promotes the queued message only before Stop (%s)",
+  async (action) => {
+    using _drafts = isolatedDrafts();
+    const history = threadWithHistory("queue-stop", 2);
+    const active = { ...history.runs[0]!, status: "starting" as const, completedAt: null };
+    const queued = { ...history.runs[1]!, status: "queued" as const, completedAt: null };
+    const stop = {
+      ...assistantItem(history.id, active.id, "stop", 1, ""),
+      type: "run_interrupt_request" as const,
+      message: "Stopping",
+    };
+    const thread = {
+      ...history,
+      runs: [active, queued],
+      items: action === "stopping" ? [history.items[0]!, stop] : [history.items[0]!],
+    };
+    using _style = await installStyles();
+    await using server = installFakeServer([thread], {
+      acceptCommands: true,
+      holdCommand: (command) => command.type === "thread.stop" || command.type === "run.interrupt",
+    });
+    using _projection = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>
+      Effect.succeed(projectionOf(thread)),
+    );
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const router = getRouter(createMemoryHistory({ initialEntries: [`/threads/${thread.id}`] }));
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, {
+      // AppRoot brings its own router.
+      router: false,
+    });
+    const editor = page.getByTestId("composer-editor");
+    const sendNow = page.getByRole("button", { name: "Send now", exact: true });
+    await expect.element(page.getByText("Queued message", { exact: true })).toBeVisible();
+    if (action === "live stop") {
+      const status = threadDetails.runStopAtom(threadRef(thread.id));
+      await expect.element(sendNow).toBeEnabled();
+      expect(appAtomRegistry.get(status)).toBeNull();
+      await act(() => emitThreadEvent(thread.id, { type: "turn-item.updated", payload: stop }));
+      await vi.waitFor(() =>
+        expect(appAtomRegistry.get(status)).toMatchObject({ state: "stopping", runId: active.id }),
+      );
+      await expect.element(sendNow).not.toBeInTheDocument();
+    }
+    if (action === "stop rejected") {
+      await userEvent.click(page.getByRole("button", { name: "Stop generation" }));
+      await vi.waitFor(() => expect(server.pendingCommands).toHaveLength(1));
+      await rejectPendingCommand("Stop refused");
+      await expect.element(page.getByText("Stop refused")).toBeVisible();
+    }
+    if (action === "click" || action === "stop rejected") {
+      await userEvent.click(sendNow);
+    } else {
+      await userEvent.click(editor);
+      await userEvent.keyboard("Keep draft{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}");
+    }
+    const promotions = () =>
+      dispatchedCommands().filter((command) => command.type === "queued-message.promote-to-steer");
+    if (action === "stopping" || action === "live stop") {
+      await expect.element(sendNow).not.toBeInTheDocument();
+      await userEvent.keyboard(" intact{Enter}");
+      const dispatch = () =>
+        dispatchedCommands().find((command) => command.type === "message.dispatch");
+      await vi.waitFor(() => expect(dispatch()).toBeDefined());
+      expect(promotions()).toHaveLength(0);
+      expect(dispatch()).toMatchObject({
+        text: "Keep draft intact",
+        dispatchMode: { type: "queue_after_active" },
+      });
+      return;
+    }
+    await vi.waitFor(() =>
+      expect(promotions()).toEqual([
+        expect.objectContaining({ queuedRunId: queued.id, targetRunId: active.id }),
+      ]),
+    );
+  },
+);
 
 it("Enter on an empty prompt resumes an interrupted thread", async () => {
   const history = threadWithHistory("interrupted", 1);
@@ -1375,6 +1481,68 @@ it("opens the new application dialog from the sidebar and dismisses it without n
   expect(router.state.location.pathname).toBe("/");
 });
 
+it("keeps the form after an unconfirmed save and distinguishes conflicts from invalid templates", async () => {
+  using _style = await installStyles();
+  const saves: ApplicationSave[] = [];
+  let catalogReads = 0;
+  await using _server = installFakeServer([], {
+    applications: [],
+    applicationRequest: async (request) => {
+      if (request.method === "GET") return Response.json({ postings: [], letters: [] });
+      const input: ApplicationSave = await request.json();
+      saves.push(input);
+      if (saves.length === 1) return new Response(null, { status: 503 });
+      if (saves.length === 2) return Response.json("conflict");
+      if (saves.length === 3) return Response.json("templates");
+      return Response.json({ ...input, revision: 1, workspaceRoot: "/workspace/new" });
+    },
+    documentRequest: async () => {
+      catalogReads++;
+      return Response.json({ type: "imports", items: [], templates: [] });
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  // AppRoot owns navigation between the dialog and the saved record.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await page.getByRole("button", { name: "New application", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New application" });
+  await dialog.getByLabelText("Company").fill("Studio Anker");
+  await dialog.getByLabelText("Position").fill("UX Design");
+  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+  const submit = dialog.getByRole("button", { name: "Create application" });
+  const message = dialog.getByRole("alert");
+  await expect.element(submit).toBeEnabled();
+  const initialReads = catalogReads;
+  await submit.click();
+  await expect
+    .element(message)
+    .toHaveTextContent("Could not confirm the save. Try again with the same details.");
+  await submit.click();
+  await expect
+    .element(message)
+    .toHaveTextContent(
+      "This application already exists with different details. Reload to see the saved version.",
+    );
+  expect(catalogReads).toBe(initialReads);
+  await submit.click();
+  await expect.element(message).toHaveTextContent("Check your template selection and try again.");
+  await expect.element(submit).toBeEnabled();
+  expect(catalogReads).toBeGreaterThan(initialReads);
+  await submit.click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect
+    .element(page.getByLabelText("Application navigation").getByText("Studio Anker"))
+    .toBeVisible();
+  expect(saves).toHaveLength(4);
+  expect(saves[0]).toMatchObject({ company: "Studio Anker", position: "UX Design", revision: 0 });
+  for (const attempt of saves) expect(attempt).toEqual(saves[0]);
+});
+
 it("opens the letter status from the sidebar and preserves typing when the generated text arrives", async () => {
   using _drafts = isolatedDrafts();
   using _style = await installStyles();
@@ -1435,109 +1603,124 @@ it("opens the letter status from the sidebar and preserves typing when the gener
   expect(letter).toMatchObject({ state: "saved", body: "My own opening" });
 });
 
-it("continues a posting analysis in the sidebar and preserves manual changes until review and confirmation", async () => {
-  using _drafts = isolatedDrafts();
-  using _style = await installStyles();
-  const existing = applicationFixture("913b122e-5d1b-4258-afbc-20a3652d811c", "Hafenwerk");
-  const url = "https://example.org/jobs/123";
-  let job: PostingAnalysis | undefined;
-  let saved: ApplicationSave | undefined;
-  await using _server = installFakeServer([], {
-    applications: [existing.application],
-    applicationRequest: async (request) => {
-      if (request.method === "GET")
-        return Response.json({ postings: job ? [job] : [], letters: [] });
-      if (request.url.endsWith("/applications")) {
-        const input: ApplicationSave = await request.json();
-        saved = input;
-        job = undefined;
-        return Response.json({ ...input, revision: 1, workspaceRoot: "/workspace/new" });
-      }
-      const command: AnalysisCommand = await request.json();
-      if (command.action === "start" && command.url !== url) return Response.json("invalid");
-      if (command.action === "start")
-        job = {
-          id: command.id,
-          version: 1,
-          url: command.url,
-          host: "example.org",
-          state: "running",
-          startedAt: "2026-01-01T00:00:00.000Z",
-          company: "",
-          position: "",
-          draft: command.draft,
-          proposal: null,
-        };
-      return Response.json(job);
-    },
-  });
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
-  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, { router: false });
-  const dialog = page.getByRole("dialog", { name: "New application" });
-  const sidebar = page.getByRole("navigation", { name: "Applications" });
-  await page.getByRole("button", { name: "New application", exact: true }).click();
-  await dialog.getByLabelText("Job posting link").fill("invalid");
-  await dialog.getByRole("button", { name: "Start analysis" }).click();
-  await expect.element(dialog.getByRole("alert")).toBeVisible();
-  await expect.element(dialog.getByLabelText("Job posting link")).toHaveValue("invalid");
-  await dialog.getByLabelText("Job posting link").fill(url);
-  expect(job).toBeUndefined();
-  await dialog.getByRole("button", { name: "Start analysis" }).click();
-  await expect.element(dialog).not.toBeInTheDocument();
-  await expect.element(page.getByRole("main").getByText("Hafenwerk")).toBeVisible();
-  expect(router.state.location.pathname).toBe("/");
-  const group = sidebar.getByRole("button", { name: /In preparation/ });
-  await group.click();
-  await expect.element(group.getByText("Analysis", { exact: false })).toBeVisible();
-  await group.click();
-  const toggle = page.getByRole("button", { name: "Toggle main sidebar" });
-  await toggle.click();
-  await userEvent.unhover(toggle);
-  await userEvent.hover(toggle);
-  const tooltip = page.getByRole("tooltip");
-  await expect.element(tooltip).toBeVisible();
-  await expect.element(tooltip).toMatchTextContent(/example\.org.*Analysis/);
-  await toggle.click();
-  await sidebar.getByRole("button", { name: /example.org/ }).click();
-  await dialog.getByLabelText("Position").fill("My role");
-  if (!job) throw new Error("Missing preparation");
-  const proposal = {
-    company: "Nordlicht",
-    position: "Designer",
-    posting: "Text",
-    contact: "",
-    deadline: "",
-  };
-  job = { ...job, ...proposal, state: "review", proposal };
-  window.dispatchEvent(new Event("online"));
-  await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
-  await expect.element(dialog.getByLabelText("Position")).toHaveValue("My role");
-  await dialog.getByText("Show suggestion").click();
-  await expect.element(dialog.getByText("Designer")).toBeVisible();
-  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
-  expect(saved).toBeUndefined();
-  await dialog.getByRole("button", { name: "Continue without templates" }).click();
-  await dialog.getByRole("button", { name: "Create application" }).click();
-  await expect.element(dialog).not.toBeInTheDocument();
-  expect(saved).toMatchObject({
-    company: "Nordlicht",
-    position: "My role",
-    analysisVersion: 1,
-    templates: { cv: null, cover: null },
-  });
-  await expect.element(group).not.toBeInTheDocument();
-  await expect.element(sidebar.getByText("My role")).toBeVisible();
-  await toggle.click();
-  await userEvent.unhover(toggle);
-  await userEvent.hover(toggle);
-  await expect.element(tooltip).toMatchTextContent(/^Toggle main sidebar/);
-  await toggle.click();
-});
+it.each([false, true])(
+  "continues a posting analysis in the sidebar and preserves manual changes until review and confirmation (response lost: %s)",
+  async (loseResponse) => {
+    using _drafts = isolatedDrafts();
+    using _style = await installStyles();
+    const existing = applicationFixture("913b122e-5d1b-4258-afbc-20a3652d811c", "Hafenwerk");
+    const url = "https://example.org/jobs/123";
+    let job: PostingAnalysis | undefined;
+    let saved: ApplicationSave | undefined;
+    await using _server = installFakeServer([], {
+      applications: [existing.application],
+      applicationRequest: async (request) => {
+        if (request.method === "GET")
+          return Response.json({ postings: job ? [job] : [], letters: [] });
+        if (request.url.endsWith("/applications")) {
+          const input: ApplicationSave = await request.json();
+          const first = !saved;
+          if (saved) expect(input).toEqual(saved);
+          saved = input;
+          job = undefined;
+          if (loseResponse && first) return new Response(null, { status: 504 });
+          return Response.json({ ...input, revision: 1, workspaceRoot: "/workspace/new" });
+        }
+        const command: AnalysisCommand = await request.json();
+        if (command.action === "start" && command.url !== url) return Response.json("invalid");
+        if (command.action === "start")
+          job = {
+            id: command.id,
+            version: 1,
+            url: command.url,
+            host: "example.org",
+            state: "running",
+            startedAt: "2026-01-01T00:00:00.000Z",
+            company: "",
+            position: "",
+            draft: command.draft,
+            proposal: null,
+          };
+        return Response.json(job);
+      },
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, { router: false });
+    const dialog = page.getByRole("dialog", { name: "New application" });
+    const sidebar = page.getByRole("navigation", { name: "Applications" });
+    await page.getByRole("button", { name: "New application", exact: true }).click();
+    await dialog.getByLabelText("Job posting link").fill("invalid");
+    await dialog.getByRole("button", { name: "Start analysis" }).click();
+    await expect.element(dialog.getByRole("alert")).toBeVisible();
+    await expect.element(dialog.getByLabelText("Job posting link")).toHaveValue("invalid");
+    await dialog.getByLabelText("Job posting link").fill(url);
+    expect(job).toBeUndefined();
+    await dialog.getByRole("button", { name: "Start analysis" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(page.getByRole("main").getByText("Hafenwerk")).toBeVisible();
+    expect(router.state.location.pathname).toBe("/");
+    const group = sidebar.getByRole("button", { name: /In preparation/ });
+    await group.click();
+    await expect.element(group.getByText("Analysis", { exact: false })).toBeVisible();
+    await group.click();
+    const toggle = page.getByRole("button", { name: "Toggle main sidebar" });
+    await toggle.click();
+    await userEvent.unhover(toggle);
+    await userEvent.hover(toggle);
+    const tooltip = page.getByRole("tooltip");
+    await expect.element(tooltip).toBeVisible();
+    await expect.element(tooltip).toMatchTextContent(/example\.org.*Analysis/);
+    await toggle.click();
+    await sidebar.getByRole("button", { name: /example.org/ }).click();
+    await dialog.getByLabelText("Position").fill("My role");
+    if (!job) throw new Error("Missing preparation");
+    const proposal = {
+      company: "Nordlicht",
+      position: "Designer",
+      posting: "Text",
+      contact: "",
+      deadline: "",
+    };
+    job = { ...job, ...proposal, state: "review", proposal };
+    window.dispatchEvent(new Event("online"));
+    await expect.element(dialog.getByLabelText("Company")).toHaveValue("Nordlicht");
+    await expect.element(dialog.getByLabelText("Position")).toHaveValue("My role");
+    await dialog.getByText("Show suggestion").click();
+    await expect.element(dialog.getByText("Designer")).toBeVisible();
+    await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+    expect(saved).toBeUndefined();
+    await dialog.getByRole("button", { name: "Continue without templates" }).click();
+    await dialog.getByRole("button", { name: "Create application" }).click();
+    if (loseResponse) {
+      await expect
+        .element(dialog.getByRole("alert"))
+        .toHaveTextContent("Could not confirm the save. Try again with the same details.");
+      // The analysis disappears on successful creation, before this client can retry.
+      window.dispatchEvent(new Event("online"));
+      await expect.element(group).not.toBeInTheDocument();
+      await dialog.getByRole("button", { name: "Create application" }).click();
+    }
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(saved).toMatchObject({
+      company: "Nordlicht",
+      position: "My role",
+      analysisVersion: 1,
+      templates: { cv: null, cover: null },
+    });
+    await expect.element(group).not.toBeInTheDocument();
+    await expect.element(sidebar.getByText("My role")).toBeVisible();
+    await toggle.click();
+    await userEvent.unhover(toggle);
+    await userEvent.hover(toggle);
+    await expect.element(tooltip).toMatchTextContent(/^Toggle main sidebar/);
+    await toggle.click();
+  },
+);
 
 it("reopens a phone preparation, asks for text and starts a retry only on explicit request", async () => {
   using _drafts = isolatedDrafts();
@@ -1606,13 +1789,78 @@ it("reopens a phone preparation, asks for text and starts a retry only on explic
   expect(router.state.location.pathname).toBe("/");
 });
 
+// A launch acknowledges the client's message ID. A separate generated ID
+// would leave the optimistic message beside the one in the projection.
+function firstReply(thread: FakeThread, { initialMessage }: Parameters<Launch>[0]): FakeThread {
+  if (!initialMessage?.messageId || thread.runs.length !== 1)
+    throw new Error("Expected one launch with a client message ID");
+  const { messageId, text } = initialMessage;
+  return {
+    ...thread,
+    runs: thread.runs.map((run) => ({ ...run, threadId: thread.id, userMessageId: messageId })),
+    items: thread.items.map((item) =>
+      item.type === "user_message"
+        ? { ...item, threadId: thread.id, messageId, text }
+        : { ...item, threadId: thread.id },
+    ),
+  };
+}
+
+function savedDocument(applicationId: string, kind: "cv" | "cover") {
+  const templateId = "703a50d9-5178-4ed4-93e6-d75a47cb1422";
+  const snapshot = (name: string, revision: number) => ({
+    templateId,
+    revision,
+    fields: [{ key: "name", label: "Name", entries: [name] }],
+  });
+  let stored: Snapshot = snapshot("Saved Birke " + kind, 3);
+  const changes: (DocumentRequest | LetterRequest)[] = [];
+  const api = {
+    applicationRequest: async (request: Request) => {
+      if (request.method === "GET") return Response.json({ postings: [], letters: [] });
+      const command: LetterRequest = await request.json();
+      if (command.action !== "read") changes.push(command);
+      return Response.json("missing");
+    },
+    documentRequest: async (request: Request) => {
+      const input: DocumentRequest = await request.json();
+      if (
+        input.action === "library" &&
+        input.applicationId === applicationId &&
+        input.kind === kind
+      )
+        return Response.json({
+          type: "library",
+          library: {
+            profile: { revision: 0, fields: [] },
+            templates: [
+              { id: templateId, name: "Classic", kind, version: 1, baseId: null, format: "docx" },
+            ],
+            document: stored,
+          },
+        });
+      if (input.action === "save") {
+        changes.push(input);
+        stored = { ...input.document, revision: input.document.revision + 1 };
+        return Response.json({ type: "saved" });
+      }
+      if (!["chatContext", "imports", "preview"].includes(input.action)) changes.push(input);
+      return Response.json({ type: "error", reason: "invalid" });
+    },
+  };
+  return { api, changes, snapshot };
+}
+
 it("keeps the first application send in its tab through draft promotion", async () => {
   using _drafts = isolatedDrafts();
   using _style = await installStyles();
   const id = "913b122e-5d1b-4258-afbc-20a3652d811c";
   const projectId = ProjectId.make("application-" + id);
   const thread = { ...threadWithHistory("application-send", 1), projectId };
+  const { api, changes } = savedDocument(id, "cv");
   await using server = installFakeServer([], {
+    ...api,
+    acceptCommands: true,
     extraProjects: [{ id: projectId, title: "Old title" }],
     applications: [
       {
@@ -1646,7 +1894,9 @@ it("keeps the first application send in its tab through draft promotion", async 
   drafts.setProjectDraftThreadId(projectRef(projectId), draftId, { threadId: thread.id });
   drafts.setPrompt(draftId, "application-send: question 0");
   useRightPanelStore.getState().open(threadRef(thread.id), "assistant");
-  const launch = vi.fn(() => server.launch(thread));
+  const launch = vi.fn((request: Parameters<Launch>[0]) =>
+    server.launch(firstReply(thread, request)),
+  );
   using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
   const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
   await router.load();
@@ -1670,12 +1920,19 @@ it("keeps the first application send in its tab through draft promotion", async 
   await userEvent.keyboard("{Escape}");
   await expect.element(editor).toHaveTextContent("application-send: question 0");
   expect(launch).not.toHaveBeenCalled();
+  await page.viewport(1760, 980);
+  await page.getByRole("button", { name: "CV", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Name", exact: true });
+  await field.fill("Unsaved during first send");
   await editor.click();
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/threads/" + thread.id), {
     timeout: 4000,
   });
   await expect.element(editor).toBeVisible();
+  await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
+  await expect.element(field).toHaveValue("Unsaved during first send");
+  expect(changes).toEqual([]);
   const context = page.getByRole("button", { name: "Application context" });
   await expect.element(context).toBeVisible();
   expect(context.element().textContent).not.toContain("Nordlicht");
@@ -1697,6 +1954,11 @@ it("keeps the first application send in its tab through draft promotion", async 
   expect(reopened.state.location.pathname).toBe(path);
   expect(launch).toHaveBeenCalledOnce();
   expect(messages()).toEqual(sent);
+  await editor.click();
+  await userEvent.keyboard("Follow up after reload{Enter}");
+  await vi.waitFor(() => expect(messages()).toHaveLength(sent.length + 1));
+  expect(messages().at(-1)).toMatchObject({ threadId: thread.id, text: "Follow up after reload" });
+  expect(launch).toHaveBeenCalledOnce();
 
   await page.getByRole("button", { name: "Toggle right panel" }).click();
   await expect.element(context).not.toBeInTheDocument();
@@ -1734,6 +1996,1027 @@ function applicationFixture(id: string, company: string) {
     },
   };
 }
+
+it("opens a linked application chat on a fresh browser and respects the saved panel on return", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8175", "Canal");
+  await using _server = installFakeServer([a.thread], {
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const path = "/threads/" + a.thread.id;
+  const history = createMemoryHistory({ initialEntries: [path] });
+  const router = getRouter(history);
+  await router.load();
+  // AppRoot owns the router. No local panel state was seeded for this link.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const title = page.getByLabelText("Application navigation").getByText("Canal", { exact: true });
+  const question = page.getByText("Canal: question 0", { exact: true });
+  await expect.element(title).toBeVisible();
+  await expect.element(question).toBeVisible();
+  expect(question.element().closest("[data-chat-column]")).toBeNull();
+  await page.getByRole("button", { name: "Toggle right panel", exact: true }).click();
+  await expect.element(question).not.toBeInTheDocument();
+  await act(() => router.navigate({ to: "/chats" }));
+  await expect
+    .element(page.getByRole("main").getByRole("heading", { name: "Chats" }))
+    .toBeVisible();
+  await act(() => history.back());
+  await expect.element(title).toBeVisible();
+  await expect.element(question).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe(path);
+  await page.getByRole("button", { name: "Toggle right panel", exact: true }).click();
+  await expect.element(question).toBeVisible();
+  expect(
+    dispatchedCommands().filter(
+      (command) => command.type === "thread.create" || command.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+});
+
+it.each(["no other chats", "another chat", "only a local draft", "no matching application"])(
+  "shows an unavailable link with %s without creating a conversation or selecting another application",
+  async (reason) => {
+    using _drafts = isolatedDrafts();
+    using _style = await installStyles();
+    const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8176", "Wharf");
+    const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8177", "Elsewhere");
+    const orphaned = reason === "no matching application";
+    const threads = orphaned ? [a.thread] : reason === "another chat" ? [b.thread] : [];
+    await using server = installFakeServer(threads, {
+      extraProjects: orphaned ? [a.project, b.project] : [b.project],
+      applications: [b.application],
+    });
+    const store = useComposerDraftStore.getState();
+    if (reason === "only a local draft") {
+      const draft = DraftId.make("elsewhere");
+      store.setProjectDraftThreadId(projectRef(b.project.id), draft, { threadId: b.thread.id });
+      store.setPrompt(draft, "Unsent draft for Elsewhere");
+    }
+    const before = useComposerDraftStore.getState();
+    // Unknown fixture IDs normally wait for their first message. A real missing thread fails
+    // its initial socket snapshot, then the native loader confirms the miss over HTTP.
+    using _subscription = orphaned
+      ? undefined
+      : answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribeThread, ({ threadId }) =>
+          Stream.fail(
+            new OrchestrationV2GetThreadProjectionError({
+              threadId,
+              message: `Failed to load orchestration V2 thread ${threadId}`,
+            }),
+          ),
+        );
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const path = "/threads/" + a.thread.id;
+    const query = reason === "another chat" ? "" : "?prompt=Do+not+store+this";
+    const router = getRouter(createMemoryHistory({ initialEntries: [path + query] }));
+    await router.load();
+    // AppRoot owns the router for this unavailable link.
+    await using _app = await render(<AppRoot router={router} />, { router: false });
+    const alert = page.getByRole("alert");
+    await expect
+      .element(
+        alert.getByText(orphaned ? "Application not found" : "Chat not found", { exact: true }),
+      )
+      .toBeVisible();
+    if (!orphaned) {
+      expect(server.httpRequests).toContain(`/api/orchestration/threads/${a.thread.id}/bounded`);
+    }
+    expect(router.state.location.pathname).toBe(path);
+    expect(server.threads).toEqual(threads);
+    const after = useComposerDraftStore.getState();
+    expect(after.draftThreadsByThreadKey).toEqual(before.draftThreadsByThreadKey);
+    expect(after.draftsByThreadKey).toEqual(before.draftsByThreadKey);
+    const other = page.getByRole("button", { name: /Elsewhere.*Design/ });
+    await expect.element(other).toBeVisible();
+    expect(other.element().hasAttribute("aria-current")).toBe(false);
+    expect(document.querySelector('[data-testid="composer-editor"]')).toBeNull();
+    await expect.element(page.getByLabelText("Application navigation")).not.toBeInTheDocument();
+    expect(
+      dispatchedCommands().filter(
+        (command) => command.type === "thread.create" || command.type === "message.dispatch",
+      ),
+    ).toEqual([]);
+    if (reason === "another chat") {
+      const applications = page.getByRole("link", { name: "Applications", exact: true });
+      await act(() => applications.element().focus());
+      await userEvent.keyboard("{Enter}");
+      await expect
+        .element(
+          page.getByLabelText("Application navigation").getByText("Elsewhere", { exact: true }),
+        )
+        .toBeVisible();
+      expect(router.state.location.pathname).toBe("/");
+      return;
+    }
+    await page.getByRole("link", { name: "Chats", exact: true }).click();
+    await expect
+      .element(page.getByRole("main").getByRole("heading", { name: "Chats" }))
+      .toBeVisible();
+  },
+);
+
+it("keeps a tagged chat hidden and ignores its linked prompt", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8179", "Wharf");
+  await using server = installFakeServer([{ ...a.thread, tags: ["hidden"] }], {
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  server.config = {
+    ...server.config,
+    settings: { ...server.config.settings, hideTaggedThreads: true, hiddenThreadTags: ["hidden"] },
+  };
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const path = "/threads/" + a.thread.id + "?prompt=Not+for+this+chat";
+  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await router.load();
+  // AppRoot owns the filtered shell and the redirect from a hidden thread.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByLabelText("Application navigation")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/");
+  expect(useComposerDraftStore.getState().getComposerDraft(threadRef(a.thread.id))).toBeNull();
+  await expect.element(page.getByTestId("composer-editor")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Wharf: question 0")).not.toBeInTheDocument();
+});
+
+it("keeps a failed connection distinct from a missing chat and retries the same link", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8178", "Jetty");
+  await using server = installFakeServer([a.thread], {
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  const connect = server.connect.bind(server);
+  using connection = vi
+    .spyOn(server, "connect")
+    .mockReturnValueOnce(Effect.fail(new ConnectionError({ message: "Offline", blocked: true })));
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const path = "/threads/" + a.thread.id;
+  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await router.load();
+  // AppRoot handles connection recovery and the original route together.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText("Could not reach the server")).toBeVisible();
+  expect(router.state.location.pathname).toBe(path);
+  await expect.element(page.getByLabelText("Application navigation")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect.element(page.getByText("Jetty: question 0")).toBeVisible();
+  expect(router.state.location.pathname).toBe(path);
+
+  // Another browser could have deleted this chat while disconnected. Cached
+  // messages may remain visible, but a prompt must wait for the next snapshot.
+  const held = Promise.withResolvers<void>();
+  using _release = { [Symbol.dispose]: () => held.resolve() };
+  connection.mockImplementation((target) =>
+    Effect.promise(() => held.promise).pipe(Effect.andThen(connect(target))),
+  );
+  await act(() => {
+    for (const closed of server.closed) {
+      Deferred.doneUnsafe(closed, Effect.fail(new ConnectionError({ message: "Disconnected" })));
+    }
+  });
+  await vi.waitFor(() => expect(appAtomRegistry.get(serverShell.statusAtom)).not.toBe("live"));
+  await act(() => router.navigate({ href: path + "?prompt=After+reconnect" }));
+  await expect.element(page.getByText("Jetty: question 0")).toBeVisible();
+  expect(useComposerDraftStore.getState().getComposerDraft(threadRef(a.thread.id))).toBeNull();
+  expect(router.state.location.searchStr).toContain("prompt=");
+  held.resolve();
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("After reconnect");
+  expect(router.state.location.searchStr).toBe("");
+});
+
+it("retries a failed application lookup before accepting the linked prompt", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8180", "Riverside");
+  let available = false;
+  await using _server = installFakeServer([a.thread], {
+    extraProjects: [a.project],
+    applicationRequest: async (request) => {
+      if (new URL(request.url).pathname.endsWith("/preparations")) {
+        return Response.json({ postings: [], letters: [] });
+      }
+      return available ? Response.json([a.application]) : new Response(null, { status: 503 });
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const path = "/threads/" + a.thread.id;
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [path + "?prompt=For+Riverside"] }),
+  );
+  await router.load();
+  // AppRoot loads chat history and the application list independently.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Could not load applications");
+  expect(useComposerDraftStore.getState().getComposerDraft(threadRef(a.thread.id))).toBeNull();
+  await expect.element(page.getByTestId("composer-editor")).not.toBeInTheDocument();
+  available = true;
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect.element(page.getByText("Riverside: question 0")).toBeVisible();
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("For Riverside");
+  expect(router.state.location.pathname).toBe(path);
+  expect(router.state.location.searchStr).toBe("");
+});
+
+it.each(["a local draft", "an older thread"])(
+  "keeps the application in the center when %s opens by thread link before its shell arrives",
+  async (source) => {
+    using _drafts = isolatedDrafts();
+    using _style = await installStyles();
+    const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8171", "Harbor");
+    const local = source === "a local draft";
+    const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8172", "Marina");
+    await using server = installFakeServer(
+      local ? [] : [b.thread, { ...a.thread, olderSettled: true }],
+      {
+        extraProjects: [b.project, a.project],
+        applications: [b.application, a.application],
+      },
+    );
+    // The full thread arrives before the summary of its family.
+    using _family = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadFamily, () => Effect.never);
+    const held = Promise.withResolvers<void>();
+    using _release = { [Symbol.dispose]: () => held.resolve() };
+    const subscribe = server.handlers[ORCHESTRATION_V2_WS_METHODS.subscribeThread];
+    if (!subscribe) throw new Error("Missing thread subscription fixture.");
+    using _slow = local
+      ? undefined
+      : answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribeThread, (input) =>
+          Stream.unwrap(Effect.promise(() => held.promise).pipe(Effect.as(subscribe(input)))),
+        );
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    if (local) {
+      const draft = DraftId.make("harbor-draft");
+      const store = useComposerDraftStore.getState();
+      store.setProjectDraftThreadId(projectRef(a.project.id), draft, { threadId: a.thread.id });
+      store.setPrompt(draft, "Only in the local draft");
+    }
+    useRightPanelStore.getState().open(threadRef(a.thread.id), "assistant");
+    const path = "/threads/" + a.thread.id;
+    const router = getRouter(
+      createMemoryHistory({ initialEntries: [path + (local ? "" : "?prompt=Linked+note")] }),
+    );
+    await router.load();
+    // AppRoot owns the router for the direct link.
+    await using _app = await render(<AppRoot router={router} />, { router: false });
+    const editor = page.getByTestId("composer-editor");
+    if (local) await expect.element(editor).toHaveTextContent("Only in the local draft");
+    else {
+      await expect.element(page.getByRole("button", { name: /Marina.*Design/ })).toBeVisible();
+      expect(router.state.location.pathname).toBe(path);
+      expect(useComposerDraftStore.getState().getComposerDraft(threadRef(a.thread.id))).toBeNull();
+      await expect.element(page.getByLabelText("Application navigation")).not.toBeInTheDocument();
+      await expect
+        .element(page.getByRole("status", { name: "Loading", exact: true }))
+        .toBeVisible();
+      await expect.element(editor).not.toBeInTheDocument();
+      held.resolve();
+      await expect.element(page.getByText("Harbor: question 0")).toBeVisible();
+      await expect.element(editor).toHaveTextContent("Linked note");
+      expect(router.state.location.searchStr).toBe("");
+    }
+    await expect.element(editor).toBeVisible();
+    expect(editor.element().closest("[data-chat-column]") !== null).toBe(false);
+    await expect
+      .element(page.getByLabelText("Application navigation").getByText("Harbor", { exact: true }))
+      .toBeVisible();
+    expect(dispatchedCommands().filter((command) => command.type === "thread.create")).toEqual([]);
+  },
+);
+
+it("restores each application's own section and unsent prompt across history and direct links", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await page.viewport(1760, 980);
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8172", "Anker");
+  const b = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8173", "Birke");
+  const general = threadWithHistory("General", 1);
+  await using _server = installFakeServer([a.thread, b.thread, general], {
+    extraProjects: [a.project, b.project],
+    applications: [a.application, b.application],
+    documentRequest: async () =>
+      Response.json({
+        type: "library",
+        library: { profile: { revision: 0, fields: [] }, document: null, templates: [] },
+      }),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  useRightPanelStore.getState().open(threadRef(a.thread.id), "assistant");
+  const history = createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] });
+  const router = getRouter(history);
+  await router.load();
+  // AppRoot owns the router and its in-memory history.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  const navigation = page.getByLabelText("Application navigation");
+  const section = navigation.getByRole("heading");
+  const prompt = "Draft only for Anker";
+  await page.getByRole("button", { name: "CV", exact: true }).click();
+  await expect.element(section).toHaveTextContent("CV");
+  await editor.click();
+  await insertText(prompt);
+  await expect.element(editor).toHaveTextContent(prompt);
+  const sidebar = page.getByRole("navigation", { name: "Applications", exact: true });
+  await sidebar.getByRole("button", { name: /Birke.*Design/ }).click();
+  await expect.element(navigation.getByText("Birke", { exact: true })).toBeVisible();
+  await expect.element(section).toHaveTextContent("Overview");
+  await act(() => history.back());
+  await expect.element(editor).toHaveTextContent(prompt);
+  await expect.element(section).toHaveTextContent("CV");
+
+  const open = (thread: FakeThread) =>
+    act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: thread.id } }));
+  await open(b.thread);
+  await expect.element(navigation.getByText("Birke", { exact: true })).toBeVisible();
+  await expect.element(section).toHaveTextContent("Overview");
+  await page.getByRole("button", { name: "Cover letter", exact: true }).click();
+  await expect.element(section).toHaveTextContent("Cover letter");
+  await open(general);
+  await expect.element(page.getByText("General: question 0")).toBeVisible();
+  expect(editor.element().textContent).not.toContain(prompt);
+  await expect
+    .element(page.getByRole("button", { name: "Application context" }))
+    .not.toBeInTheDocument();
+  await open(a.thread);
+  await expect.element(editor).toHaveTextContent(prompt);
+  await expect.element(section).toHaveTextContent("CV");
+  await open(b.thread);
+  await expect.element(section).toHaveTextContent("Cover letter");
+  await act(() => router.navigate({ href: "/threads/" + b.thread.id + "?prompt=Only+Birke" }));
+  await expect.element(editor).toHaveTextContent("Only Birke");
+  expect(editor.element().textContent).toBe("Only Birke");
+  expect(router.state.location.searchStr).toBe("");
+  await expect.element(section).toHaveTextContent("Cover letter");
+  await open(a.thread);
+  await expect.element(editor).toHaveTextContent(prompt);
+  expect(dispatchedCommands().filter((command) => command.type === "message.dispatch")).toEqual([]);
+});
+
+// Memory history skips blockers on back and forward. A same-origin frame gives
+// the router real popstate events without navigating the test runner.
+async function applicationHistory(path: string) {
+  const frame = document.createElement("iframe");
+  frame.hidden = true;
+  frame.src = "/favicon-16x16.png";
+  await new Promise<void>((resolve) => {
+    frame.onload = () => resolve();
+    document.body.append(frame);
+  });
+  const win = frame.contentWindow!;
+  win.history.replaceState(null, "", path);
+  const history = createBrowserHistory({ window: win });
+  return {
+    history,
+    win,
+    [Symbol.dispose]() {
+      history.destroy();
+      frame.remove();
+    },
+  };
+}
+
+it("restores applications without a chat on reload, back and forward and guards edits on the same path", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const key = "paperkite:selected-application";
+  const previous = localStorage.getItem(key);
+  using _selection = {
+    [Symbol.dispose]() {
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+    },
+  };
+  localStorage.removeItem(key);
+  await page.viewport(1480, 910);
+  const a = applicationFixture("28f9d4e4-738e-4439-a9fa-80787139434d", "Anker");
+  const b = applicationFixture("220ad70f-6f9e-4e51-958b-acb0f26c2213", "Birke");
+  const applications = [a.application, b.application];
+  const letter = { applicationId: b.application.id, state: "review", revision: 1, startedAt: null };
+  const writes: unknown[] = [];
+  await using _server = installFakeServer([], {
+    applications,
+    applicationRequest: async (request) => {
+      if (request.method === "GET") return Response.json({ postings: [], letters: [letter] });
+      const input: LetterRequest = await request.json();
+      if (input.action !== "read") writes.push(input);
+      return Response.json(
+        input.applicationId === letter.applicationId ? { ...letter, body: "For Birke" } : "missing",
+      );
+    },
+    documentRequest: async () =>
+      Response.json({
+        type: "library",
+        library: { profile: { revision: 0, fields: [] }, document: null, templates: [] },
+      }),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const before = useComposerDraftStore.getState();
+  using visit = await applicationHistory("/");
+  const router = getRouter(visit.history);
+  await router.load();
+  // AppRoot owns the router for the frame's browser history.
+  await using app = await render(<AppRoot router={router} />, { router: false });
+  const navigation = page.getByLabelText("Application navigation");
+  const sidebar = page.getByRole("navigation", { name: "Applications", exact: true });
+  const row = (company: string) =>
+    sidebar.getByRole("button", { name: new RegExp(company + ".*Design") });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const field = page.getByRole("textbox", { name: "Cover letter draft" });
+  const dialog = page.getByRole("alertdialog");
+  const check = async (company: string, area: string) => {
+    await expect.element(navigation.getByText(company, { exact: true })).toBeVisible();
+    await expect.element(navigation.getByRole("heading")).toHaveTextContent(area);
+    await expect.element(row(company)).toHaveAttribute("aria-current", "page");
+    await expect.element(page.getByTestId("composer-editor")).not.toBeInTheDocument();
+    expect(visit.win.location.pathname).toBe("/");
+  };
+  await check("Anker", "Overview");
+  await expect.element(button("Record submission")).toBeVisible();
+  const length = visit.history.length;
+  await button("CV").click();
+  await check("Anker", "CV");
+  await row("Birke").click();
+  await button("CV").click();
+  await check("Birke", "CV");
+  await row("Anker").click();
+  await check("Anker", "CV");
+  await row("Anker").click();
+  expect(visit.history.length).toBe(length + 2);
+
+  await sidebar.getByRole("button", { name: /Cover letter.*Review/ }).click();
+  await check("Birke", "Cover letter");
+  await expect.element(field).toHaveValue("For Birke");
+  const index = visit.history.location.state.__TSR_index;
+  expect(visit.history.length).toBe(length + 3);
+  await field.fill("Unsaved Birke");
+  visit.history.back();
+  await expect.element(dialog).toBeVisible();
+  await button("Keep editing").click();
+  await vi.waitFor(() => expect(visit.win.history.state.__TSR_index).toBe(index));
+  await expect.element(field).toHaveValue("Unsaved Birke");
+  visit.history.back();
+  await button("Discard changes").click();
+  await check("Anker", "CV");
+  await app.unmount();
+
+  // Another tab most recently opened Birke. This entry still belongs to Anker.
+  localStorage.setItem(key, JSON.stringify(b.application.id));
+  const reopened = getRouter(visit.history);
+  await reopened.load();
+  // Recreate the application with only the browser's persisted state.
+  await using reloaded = await render(<AppRoot router={reopened} />, { router: false });
+  await check("Anker", "CV");
+  visit.history.forward();
+  await check("Birke", "Cover letter");
+  await expect.element(field).toHaveValue("For Birke");
+  expect(visit.history.length).toBe(length + 3);
+  await reloaded.unmount();
+
+  // A stale entry must not silently open the remaining application.
+  applications.pop();
+  const stale = getRouter(visit.history);
+  await stale.load();
+  await using _missing = await render(<AppRoot router={stale} />, { router: false });
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Application not found");
+  await expect.element(navigation).not.toBeInTheDocument();
+  await page.getByRole("link", { name: "Applications", exact: true }).click();
+  await check("Anker", "Overview");
+  expect(writes).toEqual([]);
+  expect(useComposerDraftStore.getState().draftThreadsByThreadKey).toEqual(
+    before.draftThreadsByThreadKey,
+  );
+  expect(
+    dispatchedCommands().filter(
+      (command) => command.type === "thread.create" || command.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+});
+
+it("keeps an edited application with its own chat through back, forward, discard and save", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("47c2c581-c0d5-48bc-82be-977ac1f0882a", "Anker");
+  const b = applicationFixture("b36a2d37-4601-4adf-9408-20ce91451c33", "Birke");
+  const saves: ApplicationSave[] = [];
+  await using _server = installFakeServer([a.thread, b.thread], {
+    extraProjects: [a.project, b.project],
+    applications: [a.application, b.application],
+    applicationRequest: async (request) => {
+      if (request.method === "GET") return Response.json({ postings: [], letters: [] });
+      const input: ApplicationSave = await request.json();
+      saves.push(input);
+      return Response.json({ ...b.application, ...input, revision: input.revision + 1 });
+    },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  useRightPanelStore.getState().open(threadRef(b.thread.id), "assistant");
+  const pathA = "/threads/" + a.thread.id;
+  const pathB = "/threads/" + b.thread.id;
+  using visit = await applicationHistory(pathA);
+  const router = getRouter(visit.history);
+  await router.load();
+  // AppRoot owns the router for the entire browser history.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  const navigation = page.getByLabelText("Application navigation");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const notes = page.getByRole("textbox", { name: "Notes", exact: true });
+  const dialog = page.getByRole("alertdialog");
+  await expect.element(page.getByText("Anker: question 0")).toBeVisible();
+  await editor.click();
+  await insertText("Draft for A");
+  await expect.element(editor).toHaveTextContent("Draft for A");
+  await page.getByRole("button", { name: /Birke.*Design/ }).click();
+  await expect.element(navigation.getByText("Birke", { exact: true })).toBeVisible();
+  expect(router.state.location.pathname).toBe("/");
+  await button("Toggle right panel").click();
+  await expect.element(page.getByText("Birke: question 0", { exact: true })).toBeVisible();
+  expect(router.state.location.pathname).toBe(pathB);
+  await editor.click();
+  await insertText("Draft for B");
+  await expect.element(editor).toHaveTextContent("Draft for B");
+  const length = visit.history.length;
+  await button("Edit").click();
+  await notes.fill("Only for B");
+  await button("Cancel").click();
+  await button("Keep editing").click();
+  await expect.element(dialog).not.toBeInTheDocument();
+
+  visit.history.back();
+  await vi.waitFor(() => expect(visit.win.location.pathname).toBe("/"));
+  await expect.element(dialog).toBeVisible();
+  visit.history.back();
+  await vi.waitFor(() => expect(visit.win.location.pathname).toBe(pathA));
+  expect(dialog.elements()).toHaveLength(1);
+  expect(router.state.location.pathname).toBe(pathB);
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(visit.win.location.pathname).toBe(pathB));
+  await expect.element(notes).toHaveValue("Only for B");
+  await expect.element(editor).toHaveTextContent("Draft for B");
+  await expect.element(page.getByText("Anker: question 0")).not.toBeInTheDocument();
+  expect(saves).toEqual([]);
+  await button("Save").click();
+  // The pending form already contains the same text as the saved overview.
+  await expect.element(notes).not.toBeInTheDocument();
+  await expect.element(page.getByText("Only for B")).toBeVisible();
+  expect(saves).toMatchObject([{ id: b.application.id, revision: 1, notes: "Only for B" }]);
+  visit.history.back();
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  await expect.element(navigation.getByText("Birke", { exact: true })).toBeVisible();
+  await button("Edit").click();
+  await notes.fill("Discard this note");
+  visit.history.back();
+  await button("Discard changes").click();
+  await expect.element(page.getByText("Anker: question 0")).toBeVisible();
+  await expect.element(editor).toHaveTextContent("Draft for A");
+  await expect.element(notes).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe(pathA);
+
+  await button("Edit").click();
+  await notes.fill("Keep A");
+  visit.history.forward();
+  await button("Keep editing").click();
+  await vi.waitFor(() => expect(visit.win.location.pathname).toBe(pathA));
+  await expect.element(notes).toHaveValue("Keep A");
+  visit.history.forward();
+  await button("Discard changes").click();
+  await expect.element(navigation.getByText("Birke", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Only for B")).toBeVisible();
+  visit.history.forward();
+  await expect.element(editor).toHaveTextContent("Draft for B");
+  expect(visit.history.length).toBe(length);
+  expect(saves).toHaveLength(1);
+});
+
+it.each(["cv", "cover"] as const)(
+  "protects a local %s on the way back from the chat and forward from the overview",
+  async (kind) => {
+    using _drafts = isolatedDrafts();
+    using _style = await installStyles();
+    const narrow = kind === "cover";
+    await page.viewport(narrow ? 1120 : 1760, 960);
+    const b = applicationFixture("b36a2d37-4601-4adf-9408-20ce91451c33", "Birke-" + kind);
+    const { api, changes, snapshot } = savedDocument(b.application.id, kind);
+    await using _server = installFakeServer([b.thread], {
+      extraProjects: [b.project],
+      applications: [b.application],
+      ...api,
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    useRightPanelStore.getState().open(threadRef(b.thread.id), "assistant");
+    using visit = await applicationHistory("/");
+    const router = getRouter(visit.history);
+    await router.load();
+    // AppRoot owns the router for the entire browser history.
+    await using _app = await render(<AppRoot router={router} />, { router: false });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const field = page.getByRole("textbox", { name: "Name", exact: true });
+    const dialog = page.getByRole("alertdialog");
+    const chat = page.getByText(b.application.company + ": question 0", { exact: true });
+    const path = "/threads/" + b.thread.id;
+    await button("Toggle right panel").click();
+    await expect.element(chat).toBeVisible();
+    if (narrow) {
+      await page.getByRole("combobox", { name: "Application sections" }).click();
+      await page.getByRole("option", { name: "Cover letter" }).click();
+    } else await button("CV").click();
+    await expect.element(field).toHaveValue("Saved Birke " + kind);
+    const length = visit.history.length;
+    const updated = "Edited Birke " + kind;
+    await field.fill(updated);
+    await expect.element(button("Discard")).toBeVisible();
+    visit.history.back();
+    await vi.waitFor(() => expect(visit.win.location.pathname).toBe("/"));
+    await vi.waitFor(() => expect(dialog.elements()).toHaveLength(1));
+    await expect.element(dialog).toBeVisible();
+    await button("Keep editing").click();
+    await vi.waitFor(() => expect(visit.win.location.pathname).toBe(path));
+    await expect.element(chat).toBeVisible();
+    await expect.element(field).toHaveValue(updated);
+    expect(changes).toEqual([]);
+
+    await button("Save changes").click();
+    await expect.element(button("Create PDF")).toBeEnabled();
+    expect(changes).toEqual([
+      { action: "save", applicationId: b.application.id, kind, document: snapshot(updated, 3) },
+    ]);
+    visit.history.back();
+    await expect.element(chat).not.toBeInTheDocument();
+    await expect.element(field).toHaveValue(updated);
+    expect(router.state.location.pathname).toBe("/");
+    await field.fill("Undo by hand");
+    await field.fill(updated);
+    await expect.element(button("Save changes")).toBeDisabled();
+    await field.fill("Not saved");
+    visit.history.forward();
+    await expect.element(dialog).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => expect(visit.win.location.pathname).toBe("/"));
+    await expect.element(field).toHaveValue("Not saved");
+    visit.history.forward();
+    await button("Discard changes").click();
+    await expect.element(chat).toBeVisible();
+    await expect.element(field).toHaveValue(updated);
+    expect(visit.history.length).toBe(length);
+    // Opening the panel from the overview goes through both a local control and the router.
+    visit.history.back();
+    await expect.element(chat).not.toBeInTheDocument();
+    await field.fill("Discard once");
+    await button("Toggle right panel").click();
+    await button("Discard changes").click();
+    await expect.element(chat).toBeVisible();
+    await expect.element(field).toHaveValue(updated);
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(changes).toHaveLength(1);
+    expect(dispatchedCommands().filter((command) => command.type === "message.dispatch")).toEqual(
+      [],
+    );
+  },
+);
+
+it("finds and opens a general chat behind 50 newer application matches", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await page.viewport(1400, 900);
+  const target = threadWithHistory("visible-answer", 1);
+  const application = ProjectId.make("application-00000000-0000-4000-8000-000000000044");
+  const hidden = Array.from({ length: 50 }, (_, index) => ({
+    ...threadWithHistory("private-" + index, 1),
+    projectId: application,
+  }));
+  await using _server = installFakeServer([target, ...hidden], {
+    applications: [],
+    extraProjects: [{ id: application, title: "Hidden application" }],
+  });
+  const requests: Array<ReadonlyArray<ProjectId> | undefined> = [];
+  using _search = answerRpc(ORCHESTRATION_V2_WS_METHODS.searchThreads, (input) => {
+    requests.push(input.projectIds);
+    const matches = [...hidden, target].map((thread) => ({
+      threadId: thread.id,
+      projectId: thread.projectId ?? PROJECT_ID,
+      source: "assistant" as const,
+      snippet: "checked Sidebar.tsx",
+      messageCreatedAt: null,
+    }));
+    return Effect.succeed({
+      matches: matches
+        .filter((hit) => input.projectIds?.includes(hit.projectId) ?? true)
+        .slice(0, 50),
+    });
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/chats"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await userEvent.fill(page.getByRole("combobox", { name: "Search threads" }), "checked");
+  await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0));
+  expect(requests.at(-1)).toEqual([PROJECT_ID]);
+  const result = page.getByRole("option", { name: /Thread visible-answer/ });
+  await expect.element(result).toBeVisible();
+  await expect
+    .element(page.getByRole("option", { name: /Thread private-/ }))
+    .not.toBeInTheDocument();
+  await result.click();
+  await expect.element(page.getByText("visible-answer: question 0", { exact: true })).toBeVisible();
+  expect(router.state.location.pathname).toBe("/threads/" + target.id);
+});
+
+it("blocks a second general chat start and enables both controls after a failure", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await using server = installFakeServer([], { applications: [] });
+  server.config = { ...server.config, scratchWorkspaceRoot: "/workspace/render" };
+  const held = Promise.withResolvers<void>();
+  using _reply = { [Symbol.dispose]: () => held.resolve() };
+  const ensure = vi.fn(() =>
+    Effect.promise(() => held.promise).pipe(
+      Effect.andThen(
+        Effect.fail(new OrchestrationDispatchCommandError({ message: "Workspace unavailable" })),
+      ),
+    ),
+  );
+  using _scratch = answerRpc(WS_METHODS.projectsEnsureScratch, ensure);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/chats"] }));
+  await router.load();
+  // AppRoot owns the router for the failed start.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const home = page.getByRole("main").getByRole("button", { name: "New chat", exact: true });
+  const sidebar = page
+    .getByRole("navigation", { name: "Threads", exact: true })
+    .getByRole("button", { name: "New chat", exact: true });
+  await home.click();
+  await vi.waitFor(() => expect(ensure).toHaveBeenCalledOnce());
+  await expect.element(home).toBeDisabled();
+  await expect.element(sidebar).toBeDisabled();
+  // Hit the disabled control now instead of waiting for the reply to enable it.
+  await sidebar.click({ force: true });
+  held.resolve();
+  await expect.element(home).toBeEnabled();
+  await expect.element(sidebar).toBeEnabled();
+  expect(ensure).toHaveBeenCalledOnce();
+  expect(router.state.location.pathname).toBe("/chats");
+  await expect.element(page.getByTestId("composer-editor")).not.toBeInTheDocument();
+});
+
+it("starts a general chat without applications and keeps it through first send and reload", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await using server = installFakeServer([], { applications: [] });
+  server.config = { ...server.config, scratchWorkspaceRoot: "/workspace/render" };
+  // Starting through the project command reads workspace settings before launching.
+  using _file = answerRpc(WS_METHODS.projectsReadFile, ({ relativePath }) =>
+    Effect.succeed({ relativePath, contents: "{}", byteLength: 2, truncated: false }),
+  );
+  const ensure = vi.fn(() => Effect.succeed({ projectId: PROJECT_ID }));
+  using _scratch = answerRpc(WS_METHODS.projectsEnsureScratch, ensure);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  using _promotion = {
+    [Symbol.dispose]: subscribeDraftThreadPromotion({
+      registry: appAtomRegistry,
+      threadShellAtom: threadShells.quietThreadShellAtom,
+      threadRefsAtom: threadShells.threadRefsAtom,
+    }),
+  };
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  await router.load();
+  // AppRoot owns the router for both visits.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const switcher = page.getByRole("group", { name: "Workspace", exact: true });
+  const chats = switcher.getByRole("button", { name: "Chats", exact: true });
+  await expect.element(chats).toBeVisible();
+  await act(() => chats.element().focus());
+  await userEvent.keyboard("{Enter}");
+  const home = page.getByRole("main");
+  await expect.element(home.getByRole("heading", { name: "Chats" })).toBeVisible();
+  expect(ensure).not.toHaveBeenCalled();
+  await home.getByRole("button", { name: "New chat" }).click();
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  expect(ensure).toHaveBeenCalledOnce();
+  const draftId = DraftId.make(router.state.location.pathname.slice("/draft/".length));
+  const draft = useComposerDraftStore.getState().getDraftSession(draftId);
+  expect(draft?.projectId).toBe(PROJECT_ID);
+  if (!draft) throw new Error("Missing general draft");
+  const thread = { ...threadWithHistory("General", 1), id: draft.threadId };
+  const launch = vi.fn((request: Parameters<Launch>[0]) =>
+    server.launch(firstReply(thread, request)),
+  );
+  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+  expect(editor.element().closest("[data-chat-column]")).not.toBeNull();
+  await expect.element(page.getByRole("button", { name: /GPT-5\.4/ })).toBeVisible();
+  await editor.click();
+  await insertText("General: question 0");
+  await userEvent.keyboard("{Enter}");
+  const path = "/threads/" + thread.id;
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe(path), { timeout: 4000 });
+  const answer = page.getByText("Answer 0 for General.", { exact: false });
+  const question = page.getByText("General: question 0", { exact: true });
+  await expect.element(answer).toBeVisible();
+  await expect.element(question).toBeVisible();
+  expect(question.elements()).toHaveLength(1);
+  await _app.unmount();
+  const reopened = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await reopened.load();
+  // Re-enter via the saved server link, without first visiting a project or settings.
+  await using _restored = await render(<AppRoot router={reopened} />, { router: false });
+  await expect.element(answer).toBeVisible();
+  await expect.element(question).toBeVisible();
+  expect(question.elements()).toHaveLength(1);
+  await expect.element(chats).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .element(page.getByRole("button", { name: "Application context" }))
+    .not.toBeInTheDocument();
+  expect(launch).toHaveBeenCalledOnce();
+  expect(ensure).toHaveBeenCalledOnce();
+});
+
+it("separates the native chat list from applications without losing drafts or replacing existing chats", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  const a = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8174", "Haven");
+  const general = threadWithHistory("Interview", 1);
+  const management = threadWithHistory("Template help", 1);
+  await using server = installFakeServer([a.thread, general, management], {
+    extraProjects: [a.project],
+    applications: [a.application],
+  });
+  server.config = { ...server.config, scratchWorkspaceRoot: "/workspace/render" };
+  const ensure = vi.fn(() => Effect.succeed({ projectId: PROJECT_ID }));
+  using _scratch = answerRpc(WS_METHODS.projectsEnsureScratch, ensure);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  useRightPanelStore.getState().open(threadRef(a.thread.id), "assistant");
+  const history = createMemoryHistory({ initialEntries: ["/threads/" + a.thread.id] });
+  const router = getRouter(history);
+  await router.load();
+  // AppRoot owns the router for the application and the two independent conversations.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const switcher = page.getByRole("group", { name: "Workspace", exact: true });
+  const apps = switcher.getByRole("button", { name: "Applications", exact: true });
+  const chats = switcher.getByRole("button", { name: "Chats", exact: true });
+  const list = page.getByRole("navigation", { name: "Applications", exact: true });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(list.getByText("Haven")).toBeVisible();
+  await expect.element(page.getByText(management.title, { exact: true })).not.toBeInTheDocument();
+  await editor.click();
+  await insertText("Only for Haven");
+  await chats.click();
+  await expect.element(list).not.toBeInTheDocument();
+  await expect.element(page.getByText(general.title, { exact: true })).toBeVisible();
+  await expect.element(page.getByText(a.thread.title, { exact: true })).not.toBeInTheDocument();
+  await page.getByText(management.title, { exact: true }).click();
+  await expect.element(page.getByText("Template help: question 0")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/threads/" + management.id);
+  expect(ensure).not.toHaveBeenCalled();
+  await editor.click();
+  await insertText("Only for templates");
+  await apps.click();
+  await expect.element(list.getByText("Haven")).toBeVisible();
+  await act(() => history.back());
+  await expect.element(editor).toHaveTextContent("Only for templates");
+  await page
+    .getByRole("navigation", { name: "Threads", exact: true })
+    .getByRole("button", { name: "New chat", exact: true })
+    .click();
+  await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));
+  expect(ensure).toHaveBeenCalledOnce();
+  expect(
+    useComposerDraftStore
+      .getState()
+      .getDraftSession(DraftId.make(router.state.location.pathname.slice("/draft/".length)))
+      ?.projectId,
+  ).toBe(PROJECT_ID);
+  await act(() => router.navigate({ to: "/threads/$threadId", params: { threadId: a.thread.id } }));
+  await expect.element(editor).toHaveTextContent("Only for Haven");
+  await expect.element(apps).toHaveAttribute("aria-pressed", "true");
+  expect(
+    dispatchedCommands().filter(
+      (command) => command.type === "thread.create" || command.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+});
+
+it("keeps the task behind a scheduled result when switching between chats, template help and a CV", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await page.viewport(1760, 980);
+  const app = applicationFixture("e32b122e-5d1b-4258-afbc-20a3652d8178", "Meadow");
+  const general = threadWithHistory("Interview practice", 1);
+  // A copied template question is an ordinary conversation. Only the scheduled message is attributed.
+  const help = threadWithHistory("Template question", 1);
+  const taskId = ScheduledTaskId.make("scheduled-result");
+  const history = threadWithHistory("Opportunities", 1);
+  const result = {
+    ...history,
+    projectId: ProjectId.make("separate-search"),
+    items: history.items.map((item) =>
+      item.type === "user_message" ? { ...item, scheduledTaskId: taskId } : item,
+    ),
+  };
+  await using _server = installFakeServer([app.thread, general, help, result], {
+    extraProjects: [app.project, { id: result.projectId, title: "Research" }],
+    applications: [app.application],
+    documentRequest: async () =>
+      Response.json({
+        type: "library",
+        library: { profile: { revision: 0, fields: [] }, document: null, templates: [] },
+      }),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/threads/" + app.thread.id] }));
+  await router.load();
+  // AppRoot owns the router for the entire visit.
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await page.getByRole("button", { name: "CV", exact: true }).click();
+  const editor = page.getByTestId("composer-editor");
+  await editor.click();
+  await insertText("Only Meadow");
+  await expect.element(editor).toHaveTextContent("Only Meadow");
+  await page
+    .getByRole("group", { name: "Workspace", exact: true })
+    .getByRole("button", { name: "Chats", exact: true })
+    .click();
+  const list = page.getByRole("navigation", { name: "Threads", exact: true });
+  const automation = page.getByRole("button", { name: /^Automation/ });
+  for (const chat of [general, help, result]) {
+    await list.getByText(chat.title, { exact: true }).click();
+    await expect
+      .element(page.getByText("Answer 0 for " + chat.id + ".", { exact: true }))
+      .toBeVisible();
+    expect(router.state.location.pathname).toBe("/threads/" + chat.id);
+    expect(editor.element().textContent).not.toContain("Only Meadow");
+    await expect
+      .element(page.getByRole("button", { name: "Application context" }))
+      .not.toBeInTheDocument();
+    if (chat !== result) await expect.element(automation).not.toBeInTheDocument();
+  }
+  await automation.click();
+  const link = page.getByRole("link", { name: "Open automation" });
+  await expect.element(link).toBeInTheDocument();
+  expect(link.element().getAttribute("href")).toContain("taskId=" + taskId);
+  await act(() =>
+    router.navigate({ to: "/threads/$threadId", params: { threadId: app.thread.id } }),
+  );
+  await expect.element(editor).toHaveTextContent("Only Meadow");
+  await expect
+    .element(page.getByLabelText("Application navigation").getByRole("heading"))
+    .toHaveTextContent("CV");
+  expect(
+    dispatchedCommands().filter(
+      (command) => command.type === "thread.create" || command.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+});
 
 async function revealClosedChats() {
   const recent = page.getByRole("button", { name: /^Recently closed/ });

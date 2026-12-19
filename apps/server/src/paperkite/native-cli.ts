@@ -39,7 +39,8 @@ if (import.meta.main) {
       return yield* new Isolation.InvalidRuntimeLocation({
         reason: "an explicit data home is required",
       });
-    yield* Isolation.resolve(root, home);
+    const location = yield* Isolation.resolve(root, home);
+    yield* Isolation.checkCliHome(location.home);
     return args[0];
   }).pipe(Effect.provide(NodeServices.layer), Effect.runPromise);
   if (["thread", "project", "providers"].includes(command ?? "")) {

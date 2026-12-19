@@ -12,7 +12,7 @@ import { msg } from "gt-react";
 import { useContext } from "react";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
-import { readServer, useServer, type ServerPresentation } from "~/state/environments";
+import { useServer, type ServerPresentation } from "~/state/environments";
 import { projectCommands } from "~/state/projects";
 import { useNewThreadHandler, type NewThreadHandler } from "./useHandleNewThread";
 
@@ -62,8 +62,8 @@ export function createScratchProjectActions(input: {
   return { scratchWorkspaceRootFor, openScratchProject, startScratchThread };
 }
 export function useScratchProject() {
-  useServer();
+  const server = useServer();
   const registry = useContext(RegistryContext);
   const handleNewThread = useNewThreadHandler();
-  return createScratchProjectActions({ server: readServer, registry, handleNewThread });
+  return createScratchProjectActions({ server: () => server, registry, handleNewThread });
 }

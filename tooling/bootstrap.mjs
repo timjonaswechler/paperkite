@@ -7,6 +7,7 @@ import * as NodeURL from "node:url";
 
 const root = NodeURL.fileURLToPath(new URL("../", import.meta.url));
 const json = (file) => JSON.parse(NodeFS.readFileSync(file, "utf8"));
+const digest = (bytes) => NodeCrypto.createHash("sha256").update(bytes).digest("hex");
 const git = (cwd, ...args) =>
   NodeChildProcess.execFileSync("git", ["-C", cwd, ...args], {
     encoding: "utf8",
@@ -56,6 +57,45 @@ function filesAt(base, relative) {
     .flatMap((name) => filesAt(base, `${relative}/${name}`));
 }
 
+// A clean merge at the old T3 path says nothing about code moved into another module.
+function resolveSourceChecks(project, composition, sources, readOriginal) {
+  const seen = new Set();
+  const { sourceChecks = [] } = composition;
+  if (!Array.isArray(sourceChecks)) throw new Error("Expected an array of source checks.");
+  return sourceChecks.map(({ upstream, upstreamSha256, checks }) => {
+    safePath(project, upstream);
+    if (seen.has(upstream)) throw new Error(`Duplicate source checks for ${upstream}`);
+    seen.add(upstream);
+    const base = readOriginal(upstream);
+    if (!base || digest(base) !== upstreamSha256) {
+      throw new Error(`Source check does not match the base pin: ${upstream}`);
+    }
+    if (!Array.isArray(checks) || !checks.length) {
+      throw new Error(`Missing review targets for ${upstream}`);
+    }
+    const targets = new Set();
+    const resolved = checks.map(({ target, test, scenario }) => {
+      const source = sources.get(target);
+      if (!source || target === upstream || targets.has(target)) {
+        throw new Error(`Expected a distinct Paperkite review target for ${upstream}: ${target}`);
+      }
+      targets.add(target);
+      safePath(project, test);
+      if (
+        !sources.has(test) &&
+        (composition.removals?.some((item) => item.target === test) || !readOriginal(test))
+      ) {
+        throw new Error(`Missing review test for ${target}: ${test}`);
+      }
+      if (typeof scenario !== "string" || !scenario.trim()) {
+        throw new Error(`Missing review scenario for ${target}`);
+      }
+      return { source, target, test, scenario };
+    });
+    return { upstream, upstreamSha256, checks: resolved };
+  });
+}
+
 export function planRemovals(upstream, composition) {
   const targets = new Set();
   return (composition.removals ?? []).map((item) => {
@@ -73,9 +113,7 @@ export function planRemovals(upstream, composition) {
     if (!NodeFS.statSync(original, { throwIfNoEntry: false })?.isFile()) {
       throw new Error(`A removal must name exactly one upstream file: ${item.target}`);
     }
-    const hash = NodeCrypto.createHash("sha256")
-      .update(NodeFS.readFileSync(original))
-      .digest("hex");
+    const hash = digest(NodeFS.readFileSync(original));
     if (hash !== item.upstreamSha256) throw new Error(`Upstream removal drift: ${item.target}`);
     return item.target;
   });
@@ -83,7 +121,7 @@ export function planRemovals(upstream, composition) {
 
 export function planOverlay(project, upstream, composition) {
   const entries = [];
-  const targets = new Set();
+  const targets = new Map();
   for (const item of [...composition.additions, ...composition.overrides]) {
     const replacing = composition.overrides.includes(item);
     if (replacing && (!item.reason || !/^[a-f0-9]{64}$/.test(item.upstreamSha256))) {
@@ -97,7 +135,7 @@ export function planOverlay(project, upstream, composition) {
         : item.target;
       const original = safePath(upstream, targetName);
       if (
-        [...targets].some(
+        [...targets.keys()].some(
           (target) =>
             target === targetName ||
             target.startsWith(`${targetName}/`) ||
@@ -106,14 +144,12 @@ export function planOverlay(project, upstream, composition) {
       ) {
         throw new Error(`Duplicate or overlapping target: ${targetName}`);
       }
-      targets.add(targetName);
+      targets.set(targetName, sourceName);
       if (replacing) {
         if (suffix || !NodeFS.existsSync(original) || !NodeFS.statSync(original).isFile()) {
           throw new Error(`An override must replace exactly one upstream file: ${targetName}`);
         }
-        const hash = NodeCrypto.createHash("sha256")
-          .update(NodeFS.readFileSync(original))
-          .digest("hex");
+        const hash = digest(NodeFS.readFileSync(original));
         if (hash !== item.upstreamSha256) throw new Error(`Upstream override drift: ${targetName}`);
       } else if (NodeFS.existsSync(original)) {
         throw new Error(`Addition would overwrite upstream: ${targetName}`);
@@ -123,7 +159,7 @@ export function planOverlay(project, upstream, composition) {
   }
   for (const target of planRemovals(upstream, composition)) {
     if (
-      [...targets].some(
+      [...targets.keys()].some(
         (entry) =>
           entry === target || entry.startsWith(`${target}/`) || target.startsWith(`${entry}/`),
       )
@@ -131,6 +167,12 @@ export function planOverlay(project, upstream, composition) {
       throw new Error(`Removal overlaps an overlay target: ${target}`);
     }
   }
+  resolveSourceChecks(project, composition, targets, (file) => {
+    const path = safePath(upstream, file);
+    return NodeFS.statSync(path, { throwIfNoEntry: false })?.isFile()
+      ? NodeFS.readFileSync(path)
+      : null;
+  });
   return entries;
 }
 
@@ -186,7 +228,7 @@ export function applyOverlay(
 }
 
 function revisionFile(repository, commit, file) {
-  const entry = git(repository, "ls-tree", "-z", commit, "--", file);
+  const entry = git(repository, "--literal-pathspecs", "ls-tree", "-z", commit, "--", file);
   if (!entry.length) return null;
   if (!/^100[0-7]{3} blob /.test(entry)) {
     throw new Error(`Revision path is not a regular file: ${file}`);
@@ -205,8 +247,8 @@ export function planUpstreamUpdate(project, repository, composition, from, to) {
       throw new Error("Revision must identify a commit.");
     }
   }
-  const digest = (bytes) => NodeCrypto.createHash("sha256").update(bytes).digest("hex");
   const collisions = [];
+  const sources = new Map(composition.overrides.map((item) => [item.target, item.source]));
   for (const item of composition.additions) {
     const source = safePath(project, item.source);
     for (const file of filesAt(project, item.source)) {
@@ -215,6 +257,7 @@ export function planUpstreamUpdate(project, repository, composition, from, to) {
         ? `${item.target}/${suffix.split(NodePath.sep).join("/")}`
         : item.target;
       safePath(project, target);
+      sources.set(target, file);
       if (revisionFile(repository, to, target) !== null) collisions.push(target);
     }
   }
@@ -292,7 +335,22 @@ export function planUpstreamUpdate(project, repository, composition, from, to) {
             : "review-removal",
     };
   });
-  return { from, to, collisions, overrides, removals };
+  const tracked = resolveSourceChecks(project, composition, sources, (file) =>
+    revisionFile(repository, from, file),
+  );
+  const sourceReviews = [];
+  for (const { upstream, upstreamSha256, checks } of tracked) {
+    const next = revisionFile(repository, to, upstream);
+    const nextHash = next === null ? null : digest(next);
+    if (nextHash === upstreamSha256) continue;
+    sourceReviews.push({
+      upstream,
+      upstreamSha256: nextHash,
+      status: next === null ? "removed-upstream" : "review-source",
+      checks,
+    });
+  }
+  return { from, to, sourceReviews, collisions, overrides, removals };
 }
 
 export function assertIndexMatchesWorkingTree(project) {
@@ -371,14 +429,7 @@ function verify() {
   return { pin, upstream };
 }
 
-function compose(allowMissingLock = false) {
-  const { pin, upstream } = verify();
-  const output = safePath(root, ".build/t3");
-  const marker = NodePath.join(output, ".paperkite-composition.json");
-  const previous = NodeFS.existsSync(marker) ? json(marker) : null;
-  if (NodeFS.existsSync(output) && !previous) {
-    throw new Error("Refusing to replace an unmanaged .build/t3 directory.");
-  }
+function verifyComposition({ pin, upstream }) {
   const composition = json(NodePath.join(root, "integration/t3/composition.json"));
   for (const item of composition.overrides) {
     if (item.upstreamCommit !== pin.commit) {
@@ -390,7 +441,19 @@ function compose(allowMissingLock = false) {
       throw new Error(`Removal does not match the current pin: ${item.target}`);
     }
   }
-  const sources = planOverlay(root, upstream, composition).map((entry) => ({
+  return { composition, entries: planOverlay(root, upstream, composition) };
+}
+
+function compose(allowMissingLock = false) {
+  const { pin, upstream } = verify();
+  const output = safePath(root, ".build/t3");
+  const marker = NodePath.join(output, ".paperkite-composition.json");
+  const previous = NodeFS.existsSync(marker) ? json(marker) : null;
+  if (NodeFS.existsSync(output) && !previous) {
+    throw new Error("Refusing to replace an unmanaged .build/t3 directory.");
+  }
+  const { composition, entries } = verifyComposition({ pin, upstream });
+  const sources = entries.map((entry) => ({
     source: NodePath.relative(root, entry.source).split(NodePath.sep).join("/"),
     target: entry.target,
   }));
@@ -466,8 +529,8 @@ function run(cwd, args, env = {}, isolated = false) {
 
 function main(action) {
   if (action === "verify") {
-    verify();
-    console.log("Pinned T3 checkout and toolchain verified.");
+    verifyComposition(verify());
+    console.log("Pinned T3 checkout, toolchain and composition verified.");
     return;
   }
   if (action === "update-plan") {
@@ -486,8 +549,16 @@ function main(action) {
       NodePath.join(directory, "plan.json"),
       `${JSON.stringify(plan, null, 2)}\n`,
     );
+    for (const review of plan.sourceReviews) {
+      const change = review.status === "removed-upstream" ? "removed or moved" : "changed";
+      console.log(`Review Paperkite behavior for ${review.upstream} (${change})`);
+      for (const { source, test, scenario } of review.checks) {
+        console.log(`  ${source}\n    ${scenario}\n    See ${test}`);
+      }
+    }
     console.log(`Update proposal only; no sources or pins changed: ${directory}`);
     if (
+      plan.sourceReviews.length ||
       plan.collisions.length ||
       plan.overrides.some(
         (entry) => !["unchanged-upstream", "merge-proposal"].includes(entry.status),

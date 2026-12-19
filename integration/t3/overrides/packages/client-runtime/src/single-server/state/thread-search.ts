@@ -1,3 +1,4 @@
+import { THREAD_OPEN_DEDUPE_MS } from "@t3tools/shared/paletteSearch";
 import {
   OrchestrationSearchThreadsInput,
   ProjectId,
@@ -9,11 +10,11 @@ import type {
   OrchestrationV2SearchThreadsResult,
   OrchestrationV2ThreadFamily,
 } from "@t3tools/contracts/single-server";
-import { THREAD_OPEN_DEDUPE_MS } from "@t3tools/shared/paletteSearch";
+
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { claimThreadOpenAtKey } from "../../core/threadOpens.ts";
+
 import {
   buildThreadSearchSubject,
   createThreadSearchSubjectCache,
@@ -24,13 +25,23 @@ import {
 import type { ThreadShell } from "../../core/models.ts";
 export { nextShownOrder, type ShownOrder } from "../../core/threadSearch.ts";
 
-const sent = new Map<ThreadId, number>();
+let activeThread: { id: ThreadId; at: number } | null = null;
 const local = new Map<ThreadId, number>();
 let localOpensVersion = 0;
+// A palette pick and its mount share one open. Only the server deduplicates
+// search frequency across tabs. Returning after leaving is a new open.
 export const claimThreadOpen = (threadId: ThreadId, now: number) => {
-  localOpensVersion += 1;
-  return claimThreadOpenAtKey(sent, local, threadId, now, THREAD_OPEN_DEDUPE_MS);
+  if (now > (local.get(threadId) ?? Number.NEGATIVE_INFINITY)) {
+    local.set(threadId, now);
+    localOpensVersion += 1;
+  }
+  if (activeThread?.id === threadId && now - activeThread.at < THREAD_OPEN_DEDUPE_MS) return false;
+  activeThread = { id: threadId, at: now };
+  return true;
 };
+export function releaseThreadOpen(threadId: ThreadId) {
+  if (activeThread?.id === threadId) activeThread = null;
+}
 export const localThreadOpenedAt = (threadId: ThreadId) => local.get(threadId);
 
 export type ThreadSearchMatch = OrchestrationThreadSearchMatch;

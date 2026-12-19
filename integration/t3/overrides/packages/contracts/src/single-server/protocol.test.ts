@@ -491,3 +491,18 @@ test("actual RPC/HTTP codecs remain local while provider login remains available
     projection: { thread: { delegatedFrom: { threadId: "thread-parent" } } },
   });
 });
+
+test("visit events retain both legacy and separately scored opens on the single server", () => {
+  expect(NativeO.isKnownOrchestrationV2EventType("thread.visit-recorded")).toBe(true);
+  expect(O.isKnownOrchestrationV2EventType("thread.visit-recorded")).toBe(true);
+  for (const opens of [
+    { openedAt: 100, score: 1, picks: [] },
+    { openedAt: 200, scoredAt: 100, score: 1, picks: [] },
+  ]) {
+    const visit = { lastVisitedAt: null, opens };
+    const native = decode(NativeO.OrchestrationV2ThreadVisitJson)(visit);
+    const single = decode(O.OrchestrationV2ThreadVisitJson)(native);
+    expect(single).toEqual(visit);
+    expect(encode(O.OrchestrationV2ThreadVisitJson)(single)).toEqual(visit);
+  }
+});

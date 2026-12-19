@@ -4,7 +4,11 @@ import { isApplicationProject } from "@t3tools/contracts/single-server/applicati
 import { ApplicationChats } from "~/paperkite/ApplicationChats";
 import { ChatContextBanner } from "~/paperkite/ChatContextBanner";
 import { useContext } from "react";
-import { ApplicationPanel, ApplicationHeaderRef } from "~/paperkite/ApplicationPanel";
+import {
+  ApplicationPanel,
+  ApplicationHeaderRef,
+  useApplicationPanelEntry,
+} from "~/paperkite/ApplicationPanel";
 import { useDocumentComparisonStore } from "~/paperkite/DocumentComparisonStore";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/single-server";
 import { type AssistantCitation } from "@t3tools/contracts/single-server";
@@ -226,7 +230,6 @@ import {
   type ComposerImageAttachment,
   composerTargetKey,
   useComposerDraftStore,
-  type DraftThreadEnvMode,
   DraftId,
 } from "../composerDraftStore";
 import { type TerminalContextDraft } from "../lib/terminalContext";
@@ -679,12 +682,6 @@ export default function ChatView(props: ChatViewProps) {
   const [workspaceLayoutElement, setWorkspaceLayoutElement] = useState<HTMLDivElement | null>(null);
   const threadPanelPopoverAnchorRef = useRef<HTMLElement | null>(null);
   const applicationHeaderRef = useRef<HTMLDivElement | null>(null);
-  // Overrides chosen before a server thread's first turn; they belong to that thread only.
-  const [, setPendingServerThreadEnvModeEntry] = useState<{
-    readonly threadId: ThreadId;
-    readonly mode: DraftThreadEnvMode;
-  } | null>(null);
-  const [, setPendingServerThreadStartFromOriginByThreadId] = useState<Record<string, boolean>>({});
   const legendListRef = useRef<LegendListRef | null>(null);
   const conversationArea = workspaceAreaProps("conversation", 1, gt("Conversation"));
   const [composerOverlayElement, setComposerOverlayElement] = useState<HTMLDivElement | null>(null);
@@ -1876,9 +1873,6 @@ export default function ChatView(props: ChatViewProps) {
     setLocalDispatchThreadId(threadId);
     resetLocalDispatch();
   }
-  const canOverrideServerThreadEnvMode = false;
-  const envMode: DraftThreadEnvMode = "local";
-  const workspaceModesOffered = false;
   const localCheckoutBranchMismatch = null;
   const publishComposerOverlayHeight = (height: number) => {
     const nextHeight = Math.ceil(height);
@@ -2340,14 +2334,13 @@ export default function ChatView(props: ChatViewProps) {
     fallback: () => undefined,
   });
   usePasteToFocusComposer(embedded || !chatVisible ? null : activeThreadId, composerRef);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consume the initial toolbar click once the native workspace actions are available
-  useLayoutEffect(() => {
-    if (!workspace || !activeThreadRef || !activeProject) return;
-    const request = workspace.takeRequest();
-    if (request === "details")
-      useRightPanelStore.getState().setThreadPanelOpen(activeThreadRef, "popover", true);
-    if (request === "panel" && !rightPanelOpen) toggleRightPanelStable();
-  }, [workspace, activeThreadRef, activeProject, rightPanelOpen, toggleRightPanelStable]);
+  useApplicationPanelEntry({
+    workspace,
+    projectId: activeProject?.id,
+    thread: activeThreadRef,
+    routeKind,
+    togglePanel: toggleRightPanelStable,
+  });
   // A delegated task is a remote thread's subagent.
   const isSubagentThread =
     activeThread?.lineage.relationshipToParent === "subagent" || delegatedFrom !== null;
@@ -2441,25 +2434,18 @@ export default function ChatView(props: ChatViewProps) {
   const {
     getModelDisabledReason,
     handleRuntimeModeChangeStable,
-    onEnvModeChangeStable,
     onProviderModelSelectStable,
     openProviderSetupStable,
   } = useComposerSelection({
     composerDraftTarget,
-    draftThread,
     activeThread,
     activeRuntime,
-    activeProjectSettings,
     settings,
     providerStatuses,
     lockedProvider,
     supportsProviderSwitchingViaHandoff,
-    multipleModelSelections,
     runtimeMode,
     isLocalDraftThread,
-    canOverrideServerThreadEnvMode,
-    setPendingServerThreadEnvModeEntry,
-    setPendingServerThreadStartFromOriginByThreadId,
     scheduleComposerFocus: scheduleComposerFocusStable,
   });
   const { onResume, isResuming } = useComposerResume({
@@ -2775,18 +2761,8 @@ export default function ChatView(props: ChatViewProps) {
       }
       anchor={workspace ? applicationHeaderRef : threadPanelPopoverAnchorRef}
       handle={threadPanelPopoverHandle}
-      forceNewWorktree={false}
       threadId={activeThread.id}
-      projectId={activeThread.projectId}
-      worktreePath={activeThread.worktreePath}
-      isServerThread={isServerThread}
-      {...(draftId
-        ? {
-            draftId,
-          }
-        : {})}
-      composerDraftTarget={composerDraftTarget}
-      activeProjectName={activeProject?.title}
+      draftId={draftId ?? undefined}
       keybindings={keybindings}
       availableEditors={availableEditors}
       showOpenInPicker={showOpenInPicker}
@@ -2798,11 +2774,6 @@ export default function ChatView(props: ChatViewProps) {
         )
       }
       gitCwd={gitCwd}
-      workspaceMutationId={workspaceRevision.revision}
-      isGitRepo={isGitRepo}
-      offersWorkspaceModes={workspaceModesOffered}
-      onEnvModeChange={onEnvModeChangeStable}
-      envMode={envMode}
       usage={{
         providerInstanceId: activeProviderInstanceId,
         model: activeUsageModel,

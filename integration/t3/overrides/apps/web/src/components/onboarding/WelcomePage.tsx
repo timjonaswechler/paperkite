@@ -1,4 +1,3 @@
-import { DocumentSetup } from "../../paperkite/documents/TemplateImport";
 import { useAtomValue } from "@effect/atom-react";
 import type {
   AgentSessionProjectCandidate,
@@ -101,10 +100,7 @@ const SCAN_LIMIT_MESSAGE = msg(
   "Scan limit reached. Some projects or conversations may be missing.",
 );
 
-/**
- * First-run page for one computer: its agents and the projects found in agent history.
- * Every part is optional except one ready agent to start chatting.
- */
+/** Optional agent and project setup. Only this screen scans for importable sessions. */
 export function WelcomePage({
   onDone,
 }: {
@@ -112,7 +108,6 @@ export function WelcomePage({
 }) {
   const current = useServer();
   const gt = useGT();
-  const language = useClientSettings((settings) => settings.language);
   const label = current.label;
   const agentReady = useWelcomeAgents().readyCount > 0;
   // The CLI on PATH belongs to the primary computer.
@@ -231,16 +226,71 @@ export function WelcomePage({
     void projectImport.runImport(selected);
   };
   return (
+    <WelcomeLayout title={gt("Agents and projects")}>
+      <p className="mt-1.5 text-sm text-muted-foreground">
+        <T>
+          Setting up{" "}
+          <span className="text-foreground">
+            <Var>{label}</Var>
+          </span>
+          .
+        </T>
+      </p>
+      <div className="mt-10 border-t border-border/60">
+        <AgentsSection label={label} onImportSourceEnabled={() => scan.refresh()} />
+        <ProjectsSection scan={scan} projectImport={projectImport} isImporting={isImporting} />
+      </div>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        {agentReady ? (
+          <span />
+        ) : (
+          <Button variant="ghost-muted" disabled={isImporting} onClick={start}>
+            <T>Start without an agent</T>
+          </Button>
+        )}
+        <div className="flex items-center gap-3">
+          {agentReady ? null : (
+            <span className="text-xs text-muted-foreground">
+              <T>Set up one agent to start.</T>
+            </span>
+          )}
+          <Button disabled={!agentReady || isImporting} onClick={start}>
+            {isImporting
+              ? selected.length > 0
+                ? gt("Importing…")
+                : gt("Starting…")
+              : newCount > 0
+                ? gt(
+                    "{count, plural, one {Import {count} project and start} other {Import {count} projects and start}}",
+                    {
+                      count: newCount,
+                    },
+                  )
+                : selected.length > 0
+                  ? gt("Import threads and start")
+                  : gt("Start", {
+                      $context: "verb, finishes setup",
+                    })}
+          </Button>
+        </div>
+      </div>
+    </WelcomeLayout>
+  );
+}
+
+export function WelcomeLayout({ title, children }: { title: string; children: ReactNode }) {
+  const gt = useGT();
+  const language = useClientSettings((settings) => settings.language);
+  return (
     <SidebarInset
       {...workspaceAreaProps("home", 1, gt("Welcome"))}
       role="main"
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-        {/* The desktop window only moves where CSS opts in, so keep a titlebar strip. */}
         {isElectron ? <WorkspacePageHeader electron /> : null}
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-          <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 pt-12 pb-8 sm:pt-20">
+          <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-5 pt-6 pb-6 sm:px-6 sm:pt-12">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <img src="/paperkite.svg" alt="" className="size-12" />
               <div className="flex items-center gap-2">
@@ -248,61 +298,8 @@ export function WelcomePage({
                 <LanguageSelect language={language} onChange={persistGTLocale} />
               </div>
             </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              <T>Welcome to Paperkite</T>
-            </h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              <T>
-                Setting up{" "}
-                <span className="text-foreground">
-                  <Var>{label}</Var>
-                </span>
-                .
-              </T>
-            </p>
-            <div className="mt-10 border-t border-border/60">
-              <DocumentSetup />
-              <AgentsSection label={label} onImportSourceEnabled={() => scan.refresh()} />
-              <ProjectsSection
-                scan={scan}
-                projectImport={projectImport}
-                isImporting={isImporting}
-              />
-            </div>
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-              {agentReady ? (
-                <span />
-              ) : (
-                <Button variant="ghost-muted" disabled={isImporting} onClick={start}>
-                  <T>Start without an agent</T>
-                </Button>
-              )}
-              <div className="flex items-center gap-3">
-                {agentReady ? null : (
-                  <span className="text-xs text-muted-foreground">
-                    <T>Set up one agent to start.</T>
-                  </span>
-                )}
-                <Button disabled={!agentReady || isImporting} onClick={start}>
-                  {isImporting
-                    ? selected.length > 0
-                      ? gt("Importing…")
-                      : gt("Starting…")
-                    : newCount > 0
-                      ? gt(
-                          "{count, plural, one {Import {count} project and start} other {Import {count} projects and start}}",
-                          {
-                            count: newCount,
-                          },
-                        )
-                      : selected.length > 0
-                        ? gt("Import threads and start")
-                        : gt("Start", {
-                            $context: "verb, finishes setup",
-                          })}
-                </Button>
-              </div>
-            </div>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
+            {children}
             <TelemetryNotice />
           </div>
         </div>
@@ -377,7 +374,7 @@ type OnboardingAgentDriver = (typeof INSTALLABLE_DRIVERS)[number];
 const isInstallableDriver = (driver: string): driver is OnboardingAgentDriver =>
   (INSTALLABLE_DRIVERS as ReadonlyArray<string>).includes(driver);
 // Shared by the page (to enable Start) and the agents section, so both agree on what is ready.
-function useWelcomeAgents() {
+export function useWelcomeAgents() {
   const providers = useAtomValue(server.providersValueAtom);
   const serverConfig = useAtomValue(server.configValueAtom);
   const managedPolicy = serverConfig?.managedPolicy;

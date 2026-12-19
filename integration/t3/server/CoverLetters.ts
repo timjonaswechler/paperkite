@@ -12,6 +12,7 @@ import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
 import type {
   ApplicationInput,
   ApplicationSave,
+  ApplicationSaveIssue,
 } from "@t3tools/contracts/single-server/applications";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -21,7 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
-import { saveApplication } from "./Applications.ts";
+import { createOrConfirmApplication, saveApplication } from "./Applications.ts";
 import * as DocumentAnalysis from "./DocumentAnalysis.ts";
 import { analyzeText } from "./StructuredAnalysis.ts";
 import * as Runtime from "./Runtime.ts";
@@ -31,7 +32,9 @@ export class CoverLetters extends Context.Service<
   {
     readonly list: Effect.Effect<readonly LetterStatus[]>;
     readonly execute: (request: LetterRequest) => Effect.Effect<LetterResult>;
-    readonly save: (request: ApplicationSave) => Effect.Effect<ApplicationInput | null>;
+    readonly save: (
+      request: ApplicationSave,
+    ) => Effect.Effect<ApplicationInput | ApplicationSaveIssue>;
   }
 >()("t3/paperkite/integration/CoverLetters") {}
 
@@ -152,20 +155,23 @@ export const makeCoverLetters = Effect.fn("CoverLetters.make")(function* (write:
     );
   const save = Effect.fn("CoverLetters.saveApplication")(
     function* (request: ApplicationSave) {
-      const persist = saveApplication(request).pipe(
-        Effect.provideService(SqlClient.SqlClient, sql),
-      );
-      if (request.revision) return yield* persist;
+      if (request.revision)
+        return yield* saveApplication(request).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+        );
       // Capture the preferences with the insert. Queued work uses that version even if
       // the settings change before a slot opens. Interrupted work is never replayed.
       const { row, settings } = yield* sql.withTransaction(
         Effect.gen(function* () {
-          const row = yield* persist;
-          const settings = row ? yield* store.analysisSettings("cover") : null;
+          const { row, created } = yield* createOrConfirmApplication(request).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+          );
+          const settings = created ? yield* store.analysisSettings("cover") : null;
           return { row, settings };
         }),
       );
-      if (row && settings?.enabled) yield* enqueue(row.id, 1, settings.instructions);
+      if (typeof row !== "string" && settings?.enabled)
+        yield* enqueue(row.id, 1, settings.instructions);
       return row;
     },
     Effect.uninterruptible,

@@ -1,10 +1,24 @@
 # Vom eigenen Dokument zur Bewerbung
 
+## Die erste Bewerbung anlegen
+
+Wähle auf der Willkommensseite **Erste Bewerbung anlegen**, gib Unternehmen und Position ein und wähle **Weiter**. Du kannst direkt **Bewerbung anlegen** wählen. Profil, Unterschrift, Vorlagen und KI sind freiwillig.
+
+Die Willkommensseite öffnet die vorhandenen Einstellungen. Speichere dort deine Änderungen und schließe die Einstellungen, um zurückzukehren. Bei einer Unterschrift übernimmst du zuerst das Bild oder die Zeichnung und wählst danach **Profil speichern**. Einen unterbrochenen Vorlagenimport kannst du in den Dokumentvorlagen fortsetzen.
+
+Fehlt die Bestätigung für den Upload, sucht Paperkite zuerst den begonnenen Import. Über **Upload prüfen** kannst du diese Abfrage wiederholen. Wähle die Datei erst dann erneut aus, wenn Paperkite keinen Entwurf gefunden hat.
+
+**Einrichtung überspringen** und **Einrichtung abschließen** gelten für die ganze Installation. Auch mit einem anderen Browser öffnet Paperkite dann direkt den Arbeitsbereich. Das gilt ebenfalls, sobald eine Bewerbung vorhanden ist. Über **Einstellungen → Info → Willkommensseite** kommst du jederzeit zurück.
+
+Deine Angaben und Dateien werden auf dem Server gespeichert. Die Option **Anschreiben bei neuen Bewerbungen vorbereiten** verwendet dieselbe Einstellung wie die Dokumentvorlagen. Bei aktivierter Automatik können mit jeder neuen Bewerbung Kosten beim KI-Anbieter entstehen.
+
 Für den PDF-Export brauchst du pro Dokument eine passende Vorlage. Importiere deinen Lebenslauf oder dein Anschreiben bei der Einrichtung, unter **Einstellungen → Bewerbung → Dokumentvorlagen** oder in der Bewerbung unter **Lebenslauf** und **Anschreiben**. Ohne Bewerbung stehen beide Importe auf der Startseite zur Verfügung.
 
 ## Eine Stelle vorbereiten
 
 Öffne **Neue Bewerbung**. Du kannst Unternehmen und Position direkt eintragen und mit **Weiter** zur Vorlagenauswahl gehen. Für die automatische Erkennung fügst du den öffentlichen HTTPS-Link zur Stellenanzeige ein und wählst **Analyse starten**. Erst damit beauftragst du Codex. Dabei können Kosten entstehen.
+
+Fehlt die Speicherbestätigung, versuche es im selben Dialog mit denselben Angaben erneut. Paperkite erkennt eine bereits gespeicherte Bewerbung wieder. Meldet Paperkite einen Konflikt, sichere deine noch offenen Änderungen und lade die Bewerbung neu. So kannst du die gespeicherte Fassung mit deinen Änderungen vergleichen.
 
 Sobald der Server den Auftrag angenommen hat, schließt sich das Fenster. Deine bisherige Bewerbung bleibt geöffnet. Unter **In Vorbereitung** in der Seitenleiste erkennst du die Stelle zunächst am Namen der Website und einer kurzen Kennung.
 
@@ -108,6 +122,18 @@ Ordne die Adresse des Unternehmens **Empfängeranschrift** zu und bearbeite sie 
 4. Fehlt die erforderliche Grafik, ergänze sie im Import oder öffne **Unterschrift hinzufügen** in der Bewerbung. Dein Entwurf bleibt währenddessen erhalten. Wähle in der Bewerbung **Unterschrift aus Profil übernehmen** und **Änderungen speichern**, um die neue Grafik ohne erneutes Befüllen der anderen Felder zu verwenden.
 
 Die Unterschrift ist eine sichtbare Grafik. Gespeicherte Bewerbungen und Prüf-PDFs behalten ihre eigene Kopie, auch wenn du die Unterschrift im Profil entfernst. Beim Vorlagenvergleich bleibt die bisherige Beispielgrafik erhalten. Fügst du erstmals ein Unterschriftsfeld hinzu, kannst du dafür eine Beispielunterschrift auswählen.
+
+## Allgemeine Chats
+
+Wähle in der Seitenleiste **Chats → Neuer Chat**, wenn du zum Beispiel ein Vorstellungsgespräch üben möchtest. Du kannst direkt starten, auch ohne Bewerbung. Paperkite fügt diesem Gespräch keinen Bewerbungskontext hinzu.
+
+Über **Bewerbungen** kehrst du zu deinen Unterlagen zurück. Ungesendete Chatnachrichten bleiben beim jeweiligen Gespräch.
+
+## Zwischen Bewerbungen wechseln
+
+Wenn du von A zu B wechselst, bringt dich **Zurück** im Browser wieder zu A. **Vorwärts** führt zu B. Innerhalb einer Bewerbung kannst du zwischen Lebenslauf und Anschreiben wechseln, ohne zusätzliche Schritte im Verlauf anzulegen.
+
+Lädst du den Tab neu, öffnet sich wieder dieselbe Bewerbung in der zuletzt gewählten Rubrik. Das gilt auch, wenn du in einem anderen Tab eine zweite Bewerbung geöffnet hast. Speichere vor dem Neuladen deine Änderungen am Dokument.
 
 ## Chats und Subagenten einer Bewerbung
 
@@ -232,3 +258,15 @@ Wenn das Portal „max. 2 MB je Datei“ anzeigt, trage bei **Diese PDF (MB)** e
 Prüfe die fertigen PDFs unter **Letztes Versandpaket → Vorschau**, insbesondere kleine Schrift und gescannte Zeugnisse. Unter **Enthaltene Dokumente** siehst du die Quellen und die Seitenfolge. Du kannst die PDFs einzeln oder bei mehreren Dateien zusammen als ZIP herunterladen. Die PDFs werden neu erzeugt. Interaktive Elemente und digitale Signaturen der Originaldateien können dabei verloren gehen. Verwende für ein unverändertes Original den Download unter **Anlagen**.
 
 **Aufteilung übernehmen** holt eine frühere Zusammenstellung in den Entwurf. Bei geänderten Quellen prüfe die Änderungen vor **Aktuelle Fassungen übernehmen**. Bei einer geänderten Anlage gilt dann die aktuelle Seitenauswahl aus **Anlagen**. Fehlende Dokumente müssen aus dem Entwurf entfernt oder ersetzt werden. Vorherige Downloads bleiben auch nach Änderungen, Löschen einer Anlage oder fehlgeschlagenen Versuchen erhalten.
+
+## Abgabe und Nachreichungen festhalten
+
+Beim Wechsel zu **Beworben** bietet dir Paperkite an, die Abgabe festzuhalten. Du kannst das überspringen und jederzeit unter **Übersicht → Abgabe festhalten** nachholen. Prüfe den Tag und wähle den Abgabeweg. Das Datum steht anfangs auf dem heutigen Tag deines Geräts. Paperkite verschickt nichts. Ein Download oder ein Statuswechsel allein legt keine Abgabe an.
+
+- **PDFs auswählen** verbindet die Abgabe mit den angekreuzten Dateien aus deinen Versandpaketen. Du kannst auch nur eine einzelne PDF aus einem Paket wählen. Mit **Mehr laden** findest du ältere Pakete. Bei gleichen Dateinamen helfen dir die Erstellzeit und die enthaltenen Dokumentfassungen.
+- **Ohne Datei** passt beispielsweise, wenn du nur ein Formular im Bewerbungsportal ausgefüllt hast.
+- **Später zuordnen** hält die Dateiauswahl offen. So kannst du den Tag und den Weg schon speichern, auch wenn du die genaue Fassung noch prüfen möchtest.
+
+Mit **PDF herunterladen** erhältst du in der Übersicht weiterhin die gewählte Fassung, auch wenn du den Lebenslauf änderst oder ein neues Paket erstellst.
+
+Ein Versehen korrigierst du über den Stift am Eintrag. Hast du später beispielsweise ein Zeugnis geschickt, wähle **Nachreichung festhalten**. So bleiben beide Vorgänge einzeln sichtbar, auch wenn du den Status danach änderst.
