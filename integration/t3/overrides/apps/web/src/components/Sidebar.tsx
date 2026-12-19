@@ -984,7 +984,9 @@ function ThreadList({
       ? null
       : new Set(
           chosenProjectGroups.flatMap((project) =>
-            project.memberProjectRefs.map((projectRef) => `${projectRef.projectId}`),
+            project.memberProjectRefs
+              .filter((ref) => !isApplicationProject(ref.projectId))
+              .map((ref) => ref.projectId),
           ),
         );
   const threads = useQuietThreadShells().filter(
@@ -1043,24 +1045,19 @@ function ThreadList({
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   // Pinning from a row keeps rows in place while the menu is open.
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
-  const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  // Apply the same boundary to paged, older conversations and their counts.
+  // Search, older pages and counts must all exclude hidden application projects.
   const scopedProjectKeys =
     (revealWidensScope ? null : chosenScopeProjectKeys) ??
     (projects.some((project) => isApplicationProject(project.id))
       ? new Set(
           projects
             .filter((project) => !isApplicationProject(project.id))
-            .map((project) => String(project.id)),
+            .map((project) => project.id),
         )
       : null);
   const threadSearch = useThreadSearch(
     threadSearchQuery,
-    scopedProjectGroups.length === 0
-      ? {}
-      : {
-          projectIds: scopedProjectRefs.map((projectRef) => projectRef.projectId),
-        },
+    scopedProjectKeys === null ? {} : { projectIds: [...scopedProjectKeys] },
   );
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const visibleDraftSessionCount = useComposerDraftStore((store) => {
@@ -1072,7 +1069,7 @@ function ThreadList({
       if (!composerDraftHasUserContent(store.draftsByThreadKey[draftKey])) {
         continue;
       }
-      if (scopedProjectKeys !== null && !scopedProjectKeys.has(`${session.projectId}`)) {
+      if (scopedProjectKeys !== null && !scopedProjectKeys.has(session.projectId)) {
         continue;
       }
       count += 1;

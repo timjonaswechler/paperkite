@@ -2693,6 +2693,56 @@ it.each(["cv", "cover"] as const)(
   },
 );
 
+it("finds and opens a general chat behind 50 newer application matches", async () => {
+  using _drafts = isolatedDrafts();
+  using _style = await installStyles();
+  await page.viewport(1400, 900);
+  const target = threadWithHistory("visible-answer", 1);
+  const application = ProjectId.make("application-00000000-0000-4000-8000-000000000044");
+  const hidden = Array.from({ length: 50 }, (_, index) => ({
+    ...threadWithHistory("private-" + index, 1),
+    projectId: application,
+  }));
+  await using _server = installFakeServer([target, ...hidden], {
+    applications: [],
+    extraProjects: [{ id: application, title: "Hidden application" }],
+  });
+  const requests: Array<ReadonlyArray<ProjectId> | undefined> = [];
+  using _search = answerRpc(ORCHESTRATION_V2_WS_METHODS.searchThreads, (input) => {
+    requests.push(input.projectIds);
+    const matches = [...hidden, target].map((thread) => ({
+      threadId: thread.id,
+      projectId: thread.projectId ?? PROJECT_ID,
+      source: "assistant" as const,
+      snippet: "checked Sidebar.tsx",
+      messageCreatedAt: null,
+    }));
+    return Effect.succeed({
+      matches: matches
+        .filter((hit) => input.projectIds?.includes(hit.projectId) ?? true)
+        .slice(0, 50),
+    });
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: ["/chats"] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await userEvent.fill(page.getByRole("combobox", { name: "Search threads" }), "checked");
+  await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0));
+  expect(requests.at(-1)).toEqual([PROJECT_ID]);
+  const result = page.getByRole("option", { name: /Thread visible-answer/ });
+  await expect.element(result).toBeVisible();
+  await expect
+    .element(page.getByRole("option", { name: /Thread private-/ }))
+    .not.toBeInTheDocument();
+  await result.click();
+  await expect.element(page.getByText("visible-answer: question 0", { exact: true })).toBeVisible();
+  expect(router.state.location.pathname).toBe("/threads/" + target.id);
+});
+
 it("blocks a second general chat start and enables both controls after a failure", async () => {
   using _drafts = isolatedDrafts();
   using _style = await installStyles();

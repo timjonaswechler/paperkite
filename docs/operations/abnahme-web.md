@@ -91,6 +91,21 @@ Im erfolgreichen Fall vor und nach F5 die Zuordnung im Browser und in der **eige
 
 In `orchestration_command_receipts` muss die Befehls-ID genau eine Annahme für den Zielchat ergeben. Ein bestehender Chat verwendet `message.dispatch`, ein neuer Chat hier `thread.create`. Die Bestätigungen derselben ID müssen dieselbe `result_sequence` liefern. Die Nachrichten-ID in `orchestration_v2_projection_messages` und `userMessageId` in `orchestration_v2_projection_runs` müssen denselben Lauf ergeben. Über die Lauf-ID in `orchestration_v2_projection_run_attempts` und die Versuchs-ID in `orchestration_v2_projection_provider_turns` genau einen abgeschlossenen Replay-Aufruf nachweisen. Bereits vorhandene Antworten des Ausgangschats getrennt zählen.
 
+### Suche in der Chatliste
+
+Für [#44](https://github.com/timjonaswechler/paperkite/issues/44) im isolierten Prüfprofil zuerst einen allgemeinen Chat und dann einen Bewerbungschat anlegen. Beide sollen dieselbe Zeichenfolge nur in der Antwort enthalten. Bei Replay eignet sich „replay“ aus „This turn is a replay.“.
+
+1. Unter „Chats“ ohne Projektauswahl nach der Zeichenfolge suchen. In der Suchanfrage dürfen nur allgemeine Projekt-IDs stehen. Den einzigen Treffer öffnen und Adresse und Verlauf mit dem allgemeinen Chat vergleichen.
+2. Unter „Bewerbungen“ die Stelle wieder öffnen. Dokument und Bewerbungschat müssen weiterhin zusammengehören.
+3. Die folgenden Tests prüfen mit festen Daten 49, 50 und 51 neuere Treffer aus einem anderen Projekt. Ohne Filter verdrängt der 50. Treffer die ältere Antwort. Bei Auswahl des ersten Projekts bleibt sie erhalten. Titel, Nachrichten, ältere erledigte Chats, leere Auswahl, Trefferzahl und Seitenwechsel getrennt prüfen.
+
+```bash
+(cd .build/t3/apps/server && pnpm exec vp test run src/orchestration-v2/{ThreadSearch,ProjectionStore}.test.ts -t 'ThreadSearch|reserves the message limit|SQL list older settled')
+(cd .build/t3/apps/web && pnpm exec vp test run --project browser src/components/ChatView.browser.test.tsx -t 'behind 50 newer')
+```
+
+Die Suche begrenzt den Aufwand weiterhin vorab auf die neuesten 10.000 Indexkandidaten oder beim direkten Lesen auf ein Fenster von 20.000 Nachrichtenzeilen über alle Projekte. Die Probe belegt keine vollständige Archivsuche.
+
 ### Lesestatus und letzte Öffnung
 
 Für [#43](https://github.com/timjonaswechler/paperkite/issues/43) zwei Bewerbungen mit je einem Chat und einer abgeschlossenen Replay-Antwort vorbereiten. Nur das isolierte Prüfprofil verwenden. Die [automatischen Tests](upstream.md#den-tatsächlich-verwendeten-pfad-nachweisen) trennen die feste Testuhr, einen Verbindungswechsel und den gespeicherten Zustand.

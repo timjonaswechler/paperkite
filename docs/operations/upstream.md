@@ -69,6 +69,8 @@ Für [#42](https://github.com/timjonaswechler/paperkite/issues/42) gehören die 
 
 Für [#43](https://github.com/timjonaswechler/paperkite/issues/43) beim nächsten Update die T3-Korrekturen [Öffnungsfolge](https://github.com/pingdotgg/t3code/commit/8c1f7510270da84da68622af8b9744d7c4b83e11) und [verlorene Bestätigung](https://github.com/pingdotgg/t3code/commit/3e0efbd7e6) vergleichen. Sobald der Pin beide enthält, die Ersetzungen für `orchestrationV2.ts`, `paletteSearch.ts` und dessen Test auf Entfall prüfen. Die Webprobe muss bei schneller Rückkehr zu A auch die dritte Meldung sehen. Der isolierte Clienttest allein erkennt eine noch lebende Registrierung aus der vorigen Ansicht nicht.
 
+Für [#44](https://github.com/timjonaswechler/paperkite/issues/44) die Übernahme von [T3 56d7f8df87](https://github.com/pingdotgg/t3code/commit/56d7f8df87736a095622020e3e90f706c04f08f0) in Client und Server vergleichen. Auch wenn T3 die explizite Projektwahl vor dem Trefferlimit berücksichtigt, bleibt in Paperkite die Einschränkung auf allgemeine Chats ohne manuelle Projektwahl erforderlich. Die [Bereichsprobe](abnahme-web.md#suche-in-der-chatliste) prüft beide Wege.
+
 ## Was automatisch übernommen wird
 
 Die verwendeten unveränderten T3-Module stammen nach dem Pinwechsel aus dem neuen Stand. Kein manuelles Übertragen ihrer Implementierung ist nötig. Ersetzte Dateien bleiben dagegen unsere Wartungsverantwortung. Die Hashprüfung erzwingt deren erneute Prüfung; sie löst Konflikte nicht selbst.

@@ -139,8 +139,7 @@ it("requests and retains real older settled rows with project/title scope only w
     expect(registry.get(search.rows(key))).toEqual([]);
     expect(requests).toHaveLength(1);
     registry.get(search.results(makeThreadSearchKey("needle", scope)));
-    // Scope is for omitted older rows; the ordinary message endpoint still searches the loaded shell.
-    expect(requests[1]).toEqual({ query: "needle" });
+    expect(requests[1]).toEqual({ query: "needle", projectIds: scope.projectIds });
   } finally {
     unmount();
     registry.dispose();

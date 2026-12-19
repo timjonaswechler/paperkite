@@ -10,7 +10,7 @@ Den Fortschritt, die Zuständigkeit und die nächste Prüfung im passenden Teil-
 
 Ein technischer Fund gehört zur [T3-Prüfung #40](https://github.com/timjonaswechler/paperkite/issues/40). Er ändert die Reihenfolge der Produktarbeit, wenn er den aktuellen Nutzerweg nachweislich behindert. Der Grad der Textähnlichkeit oder die Zahl der Konflikte entscheidet das nicht.
 
-## Geprüfter Stand vom 18. Dezember 2026
+## Geprüfter Stand vom 19. Dezember 2026
 
 **Arbeitsfläche.** Bei [#1](https://github.com/timjonaswechler/paperkite/issues/1) steuert Paperkite den Dokumentbereich und das rechte Panel. Allgemeine Chats nutzen unter `/chats` die Mitte. Die [Zuordnung](docs/internals/chat-navigation.md) verwendet auch lokale Entwürfe und ältere Chatdetails. Beim Neuladen im selben Tab bleiben Bewerbung und Rubrik erhalten. Für „Zurück“ erproben wir einen Schritt je Bewerbungswechsel. Der [Wechsel ohne Assistenten](docs/operations/abnahme-web.md#wechsel-ohne-geöffneten-assistenten) funktioniert auch bei zwei Tabs mit verschiedenen Bewerbungen.
 
@@ -19,6 +19,8 @@ Ein technischer Fund gehört zur [T3-Prüfung #40](https://github.com/timjonaswe
 **[Chatlinks](https://github.com/timjonaswechler/paperkite/issues/36).** Bei einem fehlenden Chat bleibt die Adresse stehen. „Bewerbungen“ und „Chats“ bieten einen Rückweg. Bei einem Verbindungsfehler öffnet „Erneut versuchen“ dieselbe Adresse. Erst wenn das Ziel feststeht, darf ein mitgegebener Text in den Entwurf gelangen.
 
 **[Chatbestätigung #41](https://github.com/timjonaswechler/paperkite/issues/41).** Bei ausbleibender Antwort prüft Paperkite die gesendete Nachricht im gespeicherten Verlauf des Zielchats. Nur nach einem Verbindungswechsel sind bis zu zwei Wiederholungen mit denselben IDs möglich. Spätestens 60 Sekunden nach dem Sendeaufruf wird die Warteschlange wieder frei. Bleibt die Zustellung unklar, soll die Person vor erneutem Senden den Chat prüfen. Die [Replay-Probe](docs/operations/abnahme-web.md#fehlende-chatbestätigung) vergleicht Eingaben, Anhänge und tatsächlich ausgeführte Läufe.
+
+**[Chatsuche #44](https://github.com/timjonaswechler/paperkite/issues/44).** Die Seitenleiste verwendet für Nachrichtensuche, Anzahl und weitere Seiten älterer Chats dieselbe Projektauswahl. Unter „Chats“ belegen ausgeblendete Bewerbungschats keine der 50 Trefferpositionen. Die [Gegenprobe](docs/operations/abnahme-web.md#suche-in-der-chatliste) vergleicht die eingeschränkte Suche mit der globalen Suche.
 
 **[Lesestatus #43](https://github.com/timjonaswechler/paperkite/issues/43).** Die letzte Öffnung bestimmt die Reihenfolge der zuletzt genutzten Chats. Schnelle Wiederholungen zählen innerhalb von zehn Minuten nur einmal für das Suchgewicht. Die [Prüfung](docs/operations/abnahme-web.md#lesestatus-und-letzte-öffnung) trennt Chatwechsel, erneutes Öffnen und verlorene Bestätigungen.
 

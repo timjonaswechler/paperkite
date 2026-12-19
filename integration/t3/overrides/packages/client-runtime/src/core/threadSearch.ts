@@ -27,11 +27,11 @@ export function threadSearchRequest(
   if (!searchMessages && before === null) return null;
   return {
     query,
+    ...(scope.projectIds === undefined ? {} : { projectIds: scope.projectIds }),
     ...(before === null
       ? {}
       : {
           olderSettledBefore: before,
-          ...(scope.projectIds === undefined ? {} : { projectIds: scope.projectIds }),
           ...(searchMessages ? {} : { titlesOnly: true }),
         }),
   };
