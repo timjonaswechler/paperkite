@@ -10087,6 +10087,27 @@
       "reason": "Check the standard Paperkite surfaces after the same palette application as the web entry point.",
       "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
       "upstreamSha256": "02b3426b1601256a0ed9a54324327b3ec45ec92d4efa302ea71657a6f667f701"
+    },
+    {
+      "source": "integration/t3/overrides/packages/contracts/src/orchestrationV2.ts",
+      "target": "packages/contracts/src/orchestrationV2.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "6d2fca7202d9e5316d5a80355d7ab569f2497f0eef654ea0879f6726e98e31a0",
+      "reason": "Backport T3 8c1f751027 for #43 so the latest open persists independently of the deduplicated search score. Share visit and delegation helpers across both thread shapes."
+    },
+    {
+      "source": "integration/t3/overrides/packages/shared/src/paletteSearch.test.ts",
+      "target": "packages/shared/src/paletteSearch.test.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "168a551c9081b0bf5b6cf2b817e64a5c2e9ba9dd574c29b47f51aaa3564477f6",
+      "reason": "Backport T3 8c1f751027 for #43 so the latest open persists independently of the deduplicated search score."
+    },
+    {
+      "source": "integration/t3/overrides/packages/shared/src/paletteSearch.ts",
+      "target": "packages/shared/src/paletteSearch.ts",
+      "upstreamCommit": "43a0e74fb97672caed8b92fc38fc832bda4a5628",
+      "upstreamSha256": "6d80bd85f09178cede413af53e8792b2f7bbd178b5569348dfe572e7635a17d6",
+      "reason": "Backport T3 8c1f751027 for #43 so the latest open persists independently of the deduplicated search score."
     }
   ],
   "removals": [

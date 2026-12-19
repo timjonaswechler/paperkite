@@ -252,20 +252,8 @@ export const OrchestrationV2ThreadVisit = Native.OrchestrationV2ThreadVisit.mapF
 }));
 export type OrchestrationV2ThreadVisit = typeof OrchestrationV2ThreadVisit.Type;
 
-export function applyOrchestrationV2ThreadVisit<Thread extends OrchestrationV2AppThread>(
-  thread: Thread,
-  visit: OrchestrationV2ThreadVisit,
-): Thread {
-  return {
-    ...thread,
-    lastVisitedAt: visit.lastVisitedAt,
-    ...(visit.opens === undefined ? {} : { opens: visit.opens }),
-  };
-}
-
-export const isDelegatedAppThread = (
-  thread: Pick<OrchestrationV2AppThread, "lineage" | "delegatedFrom">,
-): boolean => thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom != null;
+export const applyOrchestrationV2ThreadVisit = Native.applyOrchestrationV2ThreadVisit;
+export const isDelegatedAppThread = Native.isDelegatedAppThread;
 
 export const OrchestrationV2Subagent = Native.OrchestrationV2Subagent.mapFields((fields) => ({
   ...Struct.omit(fields, ["remoteChild"]),

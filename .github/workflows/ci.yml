@@ -52,6 +52,8 @@ jobs:
           src/single-server/connection.test.ts src/rpc/session.test.ts
           src/single-server/state/thread-inbox.test.ts src/state/threadHistoryMerge.test.ts
           src/state/threadWorkflows.test.ts
+          src/single-server/state/thread-visits.test.ts
+          src/single-server/state/thread-search.test.ts
       - name: Product Web translation catalogs (including client-runtime/shared)
         run: pnpm check:i18n
       - name: Product catalog regression tests

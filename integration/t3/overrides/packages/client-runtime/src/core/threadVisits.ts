@@ -15,6 +15,7 @@ export interface VisitedShell {
   readonly id: ThreadId;
   readonly updatedAt: string;
   readonly lastVisitedAt?: string | null | undefined;
+  readonly opens?: { readonly openedAt: number } | null | undefined;
   readonly latestRun: { readonly completedAt: string | null } | null;
   /**
    * When a scheduled wake the user is looking at took effect. A wake later
@@ -30,6 +31,7 @@ export interface ThreadVisitTrackerPorts<Ref, Key extends string, Shell extends 
   readonly ref: (key: Key) => Ref;
   readonly threadShellAtom: (ref: Ref) => Atom.Atom<Shell | null>;
   readonly sessionGenerationAtom: (ref: Ref) => Atom.Atom<number>;
+  readonly releaseOpen?: (ref: Ref) => void;
   readonly claimOpen: (ref: Ref, now: number) => boolean;
   readonly dispatch: (
     ref: Ref,
@@ -65,6 +67,10 @@ export function createThreadVisitTracker<Ref, Key extends string, Shell extends 
       let lastDispatchedUpdatedAt: string | null = null;
       let lastAcceptedUpdatedAt: string | null = null;
       let retryPending = false;
+      let pendingOpenConfirmation: {
+        readonly openedAtBefore: number | null;
+        readonly alreadySeenBefore: boolean;
+      } | null = null;
       const sessionGenerationAtom = options.sessionGenerationAtom(ref);
       let lastDispatchGeneration = registry.get(sessionGenerationAtom);
       let active = true;
@@ -77,6 +83,7 @@ export function createThreadVisitTracker<Ref, Key extends string, Shell extends 
       };
       get.addFinalizer(() => {
         active = false;
+        options.releaseOpen?.(ref);
         clearTimer();
       });
 
@@ -87,28 +94,79 @@ export function createThreadVisitTracker<Ref, Key extends string, Shell extends 
           lastAcceptedUpdatedAt = visitedAt;
       };
 
-      const dispatch = (shell: Shell, visitedAt: string, opened: boolean) => {
+      const openAdvanced = (currentShell: VisitedShell | null, openedAtBefore: number | null) => {
+        const currentOpenedAt = currentShell?.opens?.openedAt ?? null;
+        return (
+          currentOpenedAt !== null && (openedAtBefore === null || currentOpenedAt > openedAtBefore)
+        );
+      };
+
+      // A lost-ack open followed by a mark-unread looks like another device's open of an
+      // older shell; only the server's rewind to 1ms before the latest completion tells them apart.
+      const markedUnread = (currentShell: VisitedShell | null) => {
+        const completedAt = currentShell?.latestRun?.completedAt;
+        const lastVisitedAt = currentShell?.lastVisitedAt;
+        return (
+          completedAt != null &&
+          lastVisitedAt != null &&
+          Date.parse(lastVisitedAt) === Date.parse(completedAt) - 1
+        );
+      };
+
+      const openConfirmedByShell = (
+        currentShell: VisitedShell | null,
+        baseline: {
+          readonly openedAtBefore: number | null;
+          readonly alreadySeenBefore: boolean;
+        },
+        targetVisitedAtMs: number,
+      ) =>
+        openAdvanced(currentShell, baseline.openedAtBefore) ||
+        (!baseline.alreadySeenBefore &&
+          lastAcceptedUpdatedAt !== null &&
+          Date.parse(lastAcceptedUpdatedAt) >= targetVisitedAtMs);
+
+      const dispatch = (
+        shell: Shell,
+        visitedAt: string,
+        opened: boolean,
+        requestVisitedAt = visitedAt,
+      ) => {
         clearTimer();
         retryPending = false;
+        if (opened) pendingOpenConfirmation = null;
+        const visitedAtMs = Date.parse(visitedAt);
+        const alreadySeenBefore =
+          !Number.isNaN(visitedAtMs) &&
+          ((lastAcceptedUpdatedAt !== null && Date.parse(lastAcceptedUpdatedAt) >= visitedAtMs) ||
+            (shell.lastVisitedAt != null && Date.parse(shell.lastVisitedAt) >= visitedAtMs));
+        const openedAtBefore = shell.opens?.openedAt ?? null;
         lastDispatchedUpdatedAt = visitedAt;
         lastDispatchAt = Date.now();
         lastDispatchGeneration = registry.get(sessionGenerationAtom);
-        void options.dispatch(ref, shell, visitedAt, opened, registry).then((result) => {
+        void options.dispatch(ref, shell, requestVisitedAt, opened, registry).then((result) => {
           if (!active) return;
           if (!AsyncResult.isFailure(result)) {
-            accept(visitedAt);
+            accept(requestVisitedAt);
             return;
           }
+          const currentShell = registry.get(options.threadShellAtom(ref));
+          const baseline = { openedAtBefore, alreadySeenBefore };
+          const openConfirmed =
+            !opened || openConfirmedByShell(currentShell, baseline, visitedAtMs);
+          const watermarkConfirmed =
+            lastAcceptedUpdatedAt !== null && Date.parse(lastAcceptedUpdatedAt) >= visitedAtMs;
           // Keep acceptance across a subsequent mark-unread, even if the ack was lost.
-          if (
-            lastAcceptedUpdatedAt !== null &&
-            Date.parse(lastAcceptedUpdatedAt) >= Date.parse(visitedAt)
-          )
+          if (openConfirmed && watermarkConfirmed) return;
+          if (opened && openAdvanced(currentShell, openedAtBefore) && markedUnread(currentShell))
             return;
           if (lastDispatchedUpdatedAt !== visitedAt) return;
-          if (opened) openPending = true;
+          if (opened && !openConfirmed) {
+            openPending = true;
+            pendingOpenConfirmation = baseline;
+          }
           retryPending = true;
-          onShell(registry.get(options.threadShellAtom(ref)));
+          onShell(currentShell);
         });
       };
 
@@ -129,13 +187,30 @@ export function createThreadVisitTracker<Ref, Key extends string, Shell extends 
         }
         if (shell.lastVisitedAt) accept(shell.lastVisitedAt);
         if (
+          openPending &&
+          pendingOpenConfirmation !== null &&
+          openAdvanced(shell, pendingOpenConfirmation.openedAtBefore)
+        ) {
+          openPending = false;
+          pendingOpenConfirmation = null;
+          if (markedUnread(shell)) retryPending = false;
+        }
+        if (
           retryPending &&
           lastAcceptedUpdatedAt !== null &&
           lastDispatchedUpdatedAt !== null &&
           Date.parse(lastAcceptedUpdatedAt) >= Date.parse(lastDispatchedUpdatedAt)
         ) {
-          retryPending = false;
-          openPending = false;
+          const dispatchedAtMs = Date.parse(lastDispatchedUpdatedAt);
+          if (
+            !openPending ||
+            (pendingOpenConfirmation !== null &&
+              openConfirmedByShell(shell, pendingOpenConfirmation, dispatchedAtMs))
+          ) {
+            openPending = false;
+            pendingOpenConfirmation = null;
+            retryPending = false;
+          }
         }
         // A rejected visit waits for a new session, even if streaming changes the shell.
         if (retryPending && registry.get(sessionGenerationAtom) === lastDispatchGeneration) return;
@@ -151,7 +226,20 @@ export function createThreadVisitTracker<Ref, Key extends string, Shell extends 
         // the shell arrives, so it still counts toward search ranking.
         if (openPending) {
           openPending = false;
-          dispatch(shell, visitedAt, true);
+          pendingOpenConfirmation = null;
+          const acceptedWatermark =
+            lastAcceptedUpdatedAt !== null && Date.parse(lastAcceptedUpdatedAt) >= updatedAtMs
+              ? lastAcceptedUpdatedAt
+              : null;
+          // Retry an open without replaying an accepted watermark over a subsequent mark-unread.
+          dispatch(
+            shell,
+            acceptedWatermark ?? visitedAt,
+            true,
+            acceptedWatermark !== null && shell.lastVisitedAt != null
+              ? shell.lastVisitedAt
+              : visitedAt,
+          );
           return;
         }
         const lastVisitedAtMs = shell.lastVisitedAt ? Date.parse(shell.lastVisitedAt) : NaN;

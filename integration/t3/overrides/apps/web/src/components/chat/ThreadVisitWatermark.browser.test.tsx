@@ -1,4 +1,7 @@
-import { claimThreadOpen } from "@t3tools/client-runtime/single-server/state/thread-search";
+import {
+  claimThreadOpen,
+  localThreadOpenedAt,
+} from "@t3tools/client-runtime/single-server/state/thread-search";
 import { threadRef } from "@t3tools/client-runtime/single-server/references";
 import type { ThreadShell } from "@t3tools/client-runtime/single-server/state/models";
 import type { RpcInput, RpcSuccess } from "@t3tools/client-runtime/single-server/rpc";
@@ -124,7 +127,7 @@ async function setup(scenarios: readonly Scenario[]) {
     ),
   );
   const visits: Visit[] = [];
-  const arrivals = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const arrivals = Array.from({ length: 3 }, () => Promise.withResolvers<void>());
   let streamSequence = transport.sequence;
   stack.use(
     answerRpc(dispatchTag, (command) =>
@@ -217,13 +220,13 @@ it("records the visit of the next thread at once after switching threads", async
   using _timers = fakeTimers();
   vi.setSystemTime(NOW);
   await using _tracker = { [Symbol.asyncDispose]: fixture.unmount };
-  // A palette pick already sent B's open with its query, so B's visit is a plain watermark advance.
-  claimThreadOpen(threadB.threadId, NOW);
-
   await fixture.track(threadA);
   await fixture.arrival(0);
   expect(vi.getMockedSystemTime()?.toISOString()).toBe("2026-01-04T00:00:00.000Z");
   expect(fixture.visitedThreadIds()).toEqual(["a"]);
+
+  // A palette pick already sent B's open with its query, so B's visit is a plain watermark advance.
+  claimThreadOpen(threadB.threadId, NOW);
 
   await fixture.track(threadB);
   await fixture.arrival(1);
@@ -278,4 +281,24 @@ it("does not mark a run that finishes in a background window as seen", async () 
   await fixture.arrival(1);
 
   expect(fixture.visitedThreadIds()).toEqual(["c", "c"]);
+});
+
+it("reports A, B and the return to A within a single scoring window", async () => {
+  await using fixture = await setup([
+    { ref: threadA, updatedAt: "2026-01-02T00:00:00.000Z" },
+    { ref: threadB, updatedAt: "2026-01-03T00:00:00.000Z" },
+  ]);
+  using _focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  using _timers = fakeTimers();
+  await using _tracker = { [Symbol.asyncDispose]: fixture.unmount };
+  vi.setSystemTime(NOW);
+  for (const [index, ref] of [threadA, threadB, threadA].entries()) {
+    const time = NOW + (index + 1) * 1000;
+    vi.setSystemTime(time);
+    await fixture.track(ref);
+    expect(localThreadOpenedAt(ref.threadId)).toBe(time);
+    await fixture.arrival(index);
+  }
+  expect(fixture.visitedThreadIds()).toEqual(["a", "b", "a"]);
+  expect(fixture.visits.map((visit) => visit.opened)).toEqual([true, true, true]);
 });

@@ -6,7 +6,7 @@ import {
   createThreadVisitTracker as createTracker,
   type VisitedShell,
 } from "../../core/threadVisits.ts";
-import { claimThreadOpen } from "./thread-search.ts";
+import { claimThreadOpen, releaseThreadOpen } from "./thread-search.ts";
 export interface ThreadVisitTrackerOptions {
   readonly threadShellAtom: (ref: ThreadRef) => Atom.Atom<VisitedShell | null>;
   readonly sessionGenerationAtom: Atom.Atom<number>;
@@ -24,6 +24,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
     ref: (threadId) => ({ threadId }),
     threadShellAtom: options.threadShellAtom,
     sessionGenerationAtom: () => options.sessionGenerationAtom,
+    releaseOpen: (ref) => releaseThreadOpen(ref.threadId),
     claimOpen: (ref, now) => claimThreadOpen(ref.threadId, now),
     dispatch: (_ref, shell, visitedAt, opened, registry) =>
       runAtomCommand(

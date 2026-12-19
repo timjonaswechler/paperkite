@@ -91,6 +91,15 @@ Im erfolgreichen Fall vor und nach F5 die Zuordnung im Browser und in der **eige
 
 In `orchestration_command_receipts` muss die Befehls-ID genau eine Annahme für den Zielchat ergeben. Ein bestehender Chat verwendet `message.dispatch`, ein neuer Chat hier `thread.create`. Die Bestätigungen derselben ID müssen dieselbe `result_sequence` liefern. Die Nachrichten-ID in `orchestration_v2_projection_messages` und `userMessageId` in `orchestration_v2_projection_runs` müssen denselben Lauf ergeben. Über die Lauf-ID in `orchestration_v2_projection_run_attempts` und die Versuchs-ID in `orchestration_v2_projection_provider_turns` genau einen abgeschlossenen Replay-Aufruf nachweisen. Bereits vorhandene Antworten des Ausgangschats getrennt zählen.
 
+### Lesestatus und letzte Öffnung
+
+Für [#43](https://github.com/timjonaswechler/paperkite/issues/43) zwei Bewerbungen mit je einem Chat und einer abgeschlossenen Replay-Antwort vorbereiten. Nur das isolierte Prüfprofil verwenden. Die [automatischen Tests](upstream.md#den-tatsächlich-verwendeten-pfad-nachweisen) trennen die feste Testuhr, einen Verbindungswechsel und den gespeicherten Zustand.
+
+1. Innerhalb von zehn Minuten A → B → A wählen und jeweils das Chatpanel öffnen. Die Bewerbungsübersicht allein ist kein Besuch. Im WebSocket je ein `thread.visit` mit `opened: true` erwarten. Laufende Antworten können zusätzlich reine Lesemeldungen auslösen.
+2. Im Prüfprofil die Projektion in `orchestration_v2_projection_threads.payload_json` vor und nach jedem Wechsel vergleichen. Die Serverzeit `opens.openedAt` von A muss zuletzt neuer sein als die von B. Ohne neue Nachrichten bleibt die Lesemarke gleich. Bei beiden neu angelegten Chats bleibt `opens.score` bei 1.
+3. Neuladen und A in einem zweiten Tab öffnen. Das erste für die Wertung verwendete Datum bleibt als `scoredAt` erhalten. Die zuletzt benutzten Chats von einer Ansicht ohne aktiven Chat aus prüfen, da die Befehlspalette den aktiven Chat ausblendet.
+4. In `thread-visits.test.ts` die Bestätigung nach Annahme verlieren, den Lesestand zurücksetzen und die Verbindung erneuern. Die markierte Unterhaltung muss ungelesen bleiben. In der Gegenprobe ohne Serverannahme darf die fehlende Öffnung nachgeholt werden. Die Serverfälle unter `visited projection` prüfen das tatsächliche Zurücksetzen.
+
 ### Wartende Nachricht beim Stoppen
 
 Für [#42](https://github.com/timjonaswechler/paperkite/issues/42) mit der [isolierten Instanz](#zweiter-chat-und-neustart) und einer erfundenen Bewerbung arbeiten. Die [automatisierten Prüfungen](#ausgewählte-automatisierte-prüfungen) testen Klick, Tastatur, abgewiesenen Stopp und Bearbeitung. Die [Serverfälle](upstream.md#den-tatsächlich-verwendeten-pfad-nachweisen) unterscheiden automatisches Einreihen und explizites Steuern.
