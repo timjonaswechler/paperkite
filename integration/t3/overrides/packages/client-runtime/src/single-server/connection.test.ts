@@ -6,6 +6,8 @@ import { request, subscribe } from "./rpc.ts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Socket from "effect/socket/Socket";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -18,7 +20,12 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import { ConnectionError } from "./model.ts";
 import { CurrentServerSource, ServerConnection, SessionOwner, layer } from "./connection.ts";
-import { RpcSessionFactory, type ProtocolClient, type RpcSession } from "./session.ts";
+import {
+  make as makeSession,
+  RpcSessionFactory,
+  type ProtocolClient,
+  type RpcSession,
+} from "./session.ts";
 
 const fixture = Effect.fn("SingleServerTest.fixture")(function* (
   ready = Effect.void,
@@ -170,6 +177,58 @@ describe("single-server connection", () => {
       yield* Deferred.await(resumed);
       expect(opens).toBe(2);
     }),
+  );
+  it.effect(
+    "ends an unanswered write on the single-server socket without replaying it on replacement",
+    () =>
+      Effect.gen(function* () {
+        const sockets = yield* Queue.unbounded<TestSocket>();
+        const requests = yield* Queue.unbounded<string>();
+        class TestSocket extends EventTarget {
+          readyState = 1;
+          send(data: string | Uint8Array) {
+            const frame = JSON.parse(
+              typeof data === "string" ? data : new TextDecoder().decode(data),
+            );
+            if (frame._tag === "Request") Queue.offerUnsafe(requests, frame.tag);
+          }
+          close(code = 1000) {
+            if (this.readyState === 3) return;
+            this.readyState = 3;
+            this.dispatchEvent(Object.assign(new Event("close"), { code }));
+          }
+        }
+        const factory = yield* makeSession().pipe(
+          Effect.provideService(Socket.WebSocketConstructor, () => {
+            const socket = new TestSocket();
+            Queue.offerUnsafe(sockets, socket);
+            return socket;
+          }),
+        );
+        const target = {
+          httpUrl: "http://fixture.test",
+          socketUrl: "ws://fixture.test/ws",
+          label: "Fixture",
+        };
+        const first = yield* factory.connect(target);
+        const old = yield* Queue.take(sockets);
+        expect(yield* Queue.take(requests)).toBe(WS_METHODS.subscribeServerConfig);
+        const write = yield* Effect.forkScoped(
+          first.client[WS_METHODS.serverUpdateSettings]({ patch: {} }),
+        );
+        expect(yield* Queue.take(requests)).toBe(WS_METHODS.serverUpdateSettings);
+        old.close(1006);
+        yield* Effect.flip(first.closed);
+        expect(Exit.isFailure(yield* Fiber.await(write))).toBe(true);
+        const second = yield* factory.connect(target);
+        const replacement = yield* Queue.take(sockets);
+        expect(yield* Queue.take(requests)).toBe(WS_METHODS.subscribeServerConfig);
+        yield* Effect.forkScoped(second.client[WS_METHODS.serverProbe]({}));
+        expect(yield* Queue.take(requests)).toBe(WS_METHODS.serverProbe);
+        replacement.close(1006);
+        yield* Effect.flip(second.closed);
+        expect(yield* Queue.size(requests)).toBe(0);
+      }),
   );
   it.effect("never replays a failed mutation when a replacement session becomes ready", () =>
     Effect.gen(function* () {

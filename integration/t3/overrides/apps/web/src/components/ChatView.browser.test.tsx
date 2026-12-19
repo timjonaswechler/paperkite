@@ -759,7 +759,7 @@ it("a rejected send leaves the timeline when a new draft was typed meanwhile", a
   expect(editor.element().textContent).toContain("Next draft");
 });
 
-it.each(["click", "shortcut", "stopping", "stop rejected"] as const)(
+it.each(["click", "shortcut", "stopping", "live stop", "stop rejected"] as const)(
   "promotes the queued message only before Stop (%s)",
   async (action) => {
     using _drafts = isolatedDrafts();
@@ -797,6 +797,16 @@ it.each(["click", "shortcut", "stopping", "stop rejected"] as const)(
     const editor = page.getByTestId("composer-editor");
     const sendNow = page.getByRole("button", { name: "Send now", exact: true });
     await expect.element(page.getByText("Queued message", { exact: true })).toBeVisible();
+    if (action === "live stop") {
+      const status = threadDetails.runStopAtom(threadRef(thread.id));
+      await expect.element(sendNow).toBeEnabled();
+      expect(appAtomRegistry.get(status)).toBeNull();
+      await act(() => emitThreadEvent(thread.id, { type: "turn-item.updated", payload: stop }));
+      await vi.waitFor(() =>
+        expect(appAtomRegistry.get(status)).toMatchObject({ state: "stopping", runId: active.id }),
+      );
+      await expect.element(sendNow).not.toBeInTheDocument();
+    }
     if (action === "stop rejected") {
       await userEvent.click(page.getByRole("button", { name: "Stop generation" }));
       await vi.waitFor(() => expect(server.pendingCommands).toHaveLength(1));
@@ -811,7 +821,7 @@ it.each(["click", "shortcut", "stopping", "stop rejected"] as const)(
     }
     const promotions = () =>
       dispatchedCommands().filter((command) => command.type === "queued-message.promote-to-steer");
-    if (action === "stopping") {
+    if (action === "stopping" || action === "live stop") {
       await expect.element(sendNow).not.toBeInTheDocument();
       await userEvent.keyboard(" intact{Enter}");
       const dispatch = () =>
@@ -1850,6 +1860,7 @@ it("keeps the first application send in its tab through draft promotion", async 
   const { api, changes } = savedDocument(id, "cv");
   await using server = installFakeServer([], {
     ...api,
+    acceptCommands: true,
     extraProjects: [{ id: projectId, title: "Old title" }],
     applications: [
       {
@@ -1943,6 +1954,11 @@ it("keeps the first application send in its tab through draft promotion", async 
   expect(reopened.state.location.pathname).toBe(path);
   expect(launch).toHaveBeenCalledOnce();
   expect(messages()).toEqual(sent);
+  await editor.click();
+  await userEvent.keyboard("Follow up after reload{Enter}");
+  await vi.waitFor(() => expect(messages()).toHaveLength(sent.length + 1));
+  expect(messages().at(-1)).toMatchObject({ threadId: thread.id, text: "Follow up after reload" });
+  expect(launch).toHaveBeenCalledOnce();
 
   await page.getByRole("button", { name: "Toggle right panel" }).click();
   await expect.element(context).not.toBeInTheDocument();

@@ -78,7 +78,7 @@
       "checks": [
         {
           "target": "apps/web/src/state/threadDetails.ts",
-          "test": "apps/web/src/state/threads.test.ts",
+          "test": "apps/web/src/components/ChatView.browser.test.tsx",
           "scenario": "Check that the chat and queue update when only the stop request changes."
         }
       ]
